@@ -1,1 +1,4 @@
-{"buildCommand":"node music-catalog.mjs"}
+{
+  "buildCommand": "node music-catalog.mjs",
+  "outputDirectory": "."
+}

@@ -198,7 +198,8 @@ function lootRulePool(rule){
     return Object.values(defs).filter(item=>{
         if(!item?.id || item.skillRole || item.kind==='skill') return false;
         const level=Number(item.levelReq)||0;
-        return itemCategory(item,item.kind)===rule.category && level>=rule.minLevel && level<=rule.maxLevel;
+        const matches=rule.category==='Armaduras' ? item.armorPart && !['arma','holo'].includes(item.armorPart) : itemCategory(item,item.kind)===rule.category;
+        return matches && level>=rule.minLevel && level<=rule.maxLevel;
     });
 }
 
@@ -467,7 +468,8 @@ function showCastZone(group,c){
     bar.canvas.height=56;
     bar.sprite.scale.set(2,.29,1);
     bar.sprite.material.depthTest=false;
-    bar.sprite.renderOrder=20;
+    bar.sprite.material.depthWrite=false;
+    bar.sprite.renderOrder=-1;
     group.add(bar.sprite);
     const missile=c.projectileFx && c.projectileFx!=='none'?makeMissile(c.projectileFx):null;
     if(missile){ missile.visible=false; scene.add(missile); }
@@ -616,7 +618,7 @@ async function deliverLoot(key,d){
     if(tradingNow || walletOwner!==myId) return;
     const bag=new Map([...Object.entries(universalBag),...getZoneItems('bag').map(i=>[i.id,i])]);
     const used=new Set([...bag.values()].map(i=>Number(i.slot)));
-    const records=new Map(),updates={},received=new Map();
+    const records=new Map(),updates={};
     let slot=0;
     const drops=key ? [[key,d]] : Object.entries(lootDrops);
     for(const [k,drop] of drops){
@@ -634,7 +636,6 @@ async function deliverLoot(key,d){
         bag.set(id,record);
         records.set(id,record);
         updates['runtime/loot/'+k+'/delivered']=true;
-        received.set(drop.defId,(received.get(drop.defId)||0)+1);
     }
     if(!records.size) return;
     tradingNow=true;
@@ -649,16 +650,16 @@ async function deliverLoot(key,d){
             ['playerInventoryState/'+myId+'/wallet']:{...wallet,revision:wallet.revision+1}
         });
         for(const [id,record] of records) universalBag[id]=record;
-        for(const [defId,count] of received) spawnPickupReceived(defs[defId].name,count);
     }finally{
         for(const id of records.keys()) pendingShopItems.delete(id);
         tradingNow=false;
     }
 }
+let lootRetryAt=0;
 function tickLoot(){
     const now=serverNow(), host=Dungeon.host(players)===myId;
-    if(!tradingNow && Object.values(lootDrops).some(d=>d.result?.winner===myId && !d.delivered))
-        deliverLoot().catch(()=>showToast('No se pudo guardar el botín.'));
+    if(now>=lootRetryAt && !tradingNow && Object.values(lootDrops).some(d=>d.result?.winner===myId && !d.delivered))
+        deliverLoot().catch(error=>{lootRetryAt=serverNow()+5000;console.warn('Botín',error);showToast('Reintentando guardar el botín…');});
     for(const [key,d] of Object.entries(lootDrops)){
         if(lootBusy.has(key)) continue;
         const ref=db.ref('runtime/loot/'+key);

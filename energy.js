@@ -17,11 +17,20 @@ const Energy = (() => {
             rooms[room]={value:character.max,at:now,max:character.max,regen:character.regen,jobs:{...state.jobs}};
         return {character,rooms,batteries:{...(state.batteries||{})}};
     }
+    function production(pool,battery,now){
+        return (pool?.regen||0)+(battery||0)+(pool?.linkUntil>now ? pool.links*.18 : 0);
+    }
     function generation(state,room) {
         const s=state?.character?state:normalize(state,room,Date.now());
         if (!s) return 0;
         if (!room) return s.character.regen||0;
-        return (s.rooms?.[room]?.regen||0)+(s.batteries?.[room]||0);
+        return production(s.rooms?.[room],s.batteries?.[room],s.rooms?.[room]?.at);
+    }
+    function usage(pool,jobs=pool?.jobs||{}){
+        const keys=Object.keys(jobs);
+        if(!keys.length) return 0;
+        const modules=(pool.controls||0)+keys.filter(k=>pool.boosters?.[k]).length;
+        return consumption(pool)*keys.length+modules*.01;
     }
     function advancePool(pool,now,production) {
         const jobs={...(pool.jobs||{})};
@@ -30,7 +39,7 @@ const Energy = (() => {
             value=Math.max(0,Math.min(pool.max,value+production*Math.max(0,now-at)/1000));
             return {...pool,jobs,value,at:Math.max(at,now)};
         }
-        const perMachine=consumption(pool);
+
         // La espera persiste entre sesiones. outages sólo contiene los cambios
         // pendientes de aplicar a los relojes de las máquinas de esta sala.
         const waiting={...pool.waiting}, outages={...pool.outages};
@@ -48,23 +57,32 @@ const Energy = (() => {
             }
             if(!(at<now)) break;
             const ends=Object.values(jobs);
-            const rate=production-perMachine*ends.length;
+            const rate=production-usage(pool,jobs);
             const recharge=rate>0 && target>value && Object.keys(waiting).length
                 ? at+(target-value)*1000/rate : Infinity;
-            const cut=rate<0 ? at+value*1000/(-rate) : Infinity;
+            // Con estabilizador, desconectar primero las cargas menos importantes.
+            const reserve=pool.stabilizer && ends.length>1 ?
+                Math.min(pool.max*.20,target?target*.8:Infinity)*(1-1/ends.length) : 0;
+            const cut=rate<0 && ends.length ? at+Math.max(0,value-reserve)*1000/(-rate) : Infinity;
             const until=Math.min(now,cut,recharge,...ends);
             value=Math.min(pool.max,Math.max(0,value+rate*(until-at)/1000));
             at=until;
             if(at===recharge) value=target;
             if(at===cut){
-                value=0;
-                for(const [key,end] of Object.entries(jobs)){
+                const order=pool.priority||[];
+                const rank=key=>order.findIndex(id=>['grow_'+id,'craft_'+id,'recycle_'+id].includes(key));
+                const weight=k=>rank(k)<0?4:rank(k);
+                const loads=Object.entries(jobs);
+                if(reserve>0) loads.sort(([a],[b])=>weight(b)-weight(a));
+                if(loads.some(([,end])=>end<=at) && reserve>0) continue;
+                for(const [key,end] of loads){
                     if(end>at){
                         const original=outages[key]?.end ?? end;
                         outages[key]={at,end:original,shift:end-original};
                         if(target>0) waiting[key]={at,end};
                     }
                     delete jobs[key];
+                    if(reserve>0) break;
                 }
             }
         }
@@ -88,8 +106,12 @@ const Energy = (() => {
         if (room && !rooms[room])
             rooms[room]={value:s.character.max,at:now,max:s.character.max,regen:s.character.regen,jobs:{}};
         const next={...s,character:advancePool(s.character,now,s.character.regen||0),rooms:{},batteries};
-        for(const [id,pool] of Object.entries(rooms))
-            next.rooms[id]=advancePool(pool,now,(pool.regen||0)+(batteries[id]||0));
+        for(const [id,pool] of Object.entries(rooms)){
+            let p=pool;
+            if(pool.linkUntil>pool.at && pool.linkUntil<now)
+                p=advancePool(pool,pool.linkUntil,production(pool,batteries[id],pool.at));
+            next.rooms[id]=advancePool(p,now,production(p,batteries[id],p.at));
+        }
         return next;
     }
     function poolOf(state,room) {
@@ -120,7 +142,7 @@ const Energy = (() => {
         }
         return spend(state,0,key,end,room)?.rooms[room]||null;
     }
-    return {advance,spend,generation,drain,consumption,timeFactor,planGrowth};
+    return {advance,spend,generation,drain,usage,consumption,timeFactor,planGrowth};
 })();
 
 let powerState=null, powerOwner=null, powerRef=null, roomPowerReady=false;
@@ -197,7 +219,8 @@ function checkRoomPower(now,force=false){
     if(!pool.outages || !Object.keys(pool.outages).length) return;
     savingOutage=true;
     db.ref().update(outagePatch(pool,instances,myId,room)).then(()=>{
-        const message=pool.waiting ? 'Sin energía. Reencendido al '+pool.autoStart.percent+' %.' :
+        const message=pool.stabilizer && Object.values(pool.outages).some(o=>o.at) && pool.value>0 ?
+            'El estabilizador pausó una máquina para conservar energía.' : pool.waiting ? 'Sin energía. Reencendido al '+pool.autoStart.percent+' %.' :
             pool.autoStart ? 'Se reanudó la producción automática.' : 'Se agotó la energía. Las máquinas quedaron en pausa.';
         showToast(message,'info');
     },()=>showToast('No se pudo guardar la pausa por falta de energía.')).finally(()=>{
@@ -211,13 +234,34 @@ function syncEnergy(stats){
     if(checkRoomPower(serverNow(),true)) return;
     stats=stats||computeStats();
     const max=stats.energy, regen=stats.energyRegen, room=activeDungeonId;
-    let output=0;
+    let output=0,controls=0,links=0,stabilizer='',priority=[];
+    const boosters={};
     for(const item of Object.values(items)){
+        if(item.ownerId===myId && item.location?.type==='world' && !item.location.picking){
+            if(item.boostTarget){
+                const partner=Astra.boostPartner(item,items);
+                if(partner) boosters[(partner.craftStation?'craft_':'grow_')+partner.id]=true;
+            }else if(item.utility){
+                const pool=powerState?.rooms?.[room];
+                if(item.utility==='regulator'?pool?.regulator===item.id:
+                   item.utility==='restart'?pool?.autoStart?.id===item.id:
+                   item.utility==='siphon'?siphonLinks.has(item.id):true) controls++;
+            }
+            if(item.utility==='siphon' && siphonLinks.has(item.id)) links++;
+            if(item.utility==='stabilizer' && (!stabilizer || item.id<stabilizer)){
+                stabilizer=item.id;
+                priority=item.location.priority||[];
+            }
+        }
         if(item.battery && item.ownerId===myId && item.location?.type==='world' && !item.location.picking && !item.location.pausedAt)
             output+=1+(item.location.tier||0);
     }
     const roomPool=powerState?.rooms?.[room];
-    if(powerState?.character?.max===max && powerState?.character?.regen===regen &&
+    const sameNetwork=(roomPool?.controls||0)===controls && !roomPool?.standby &&
+        Object.keys(roomPool?.boosters||{}).length===Object.keys(boosters).length && Object.keys(boosters).every(k=>roomPool.boosters[k]) && (roomPool?.stabilizer||'')===stabilizer &&
+        JSON.stringify(roomPool?.priority||[])===JSON.stringify(priority) && (roomPool?.links||0)===links &&
+        (!links || roomPool.linkUntil>serverNow()+2000);
+    if(sameNetwork && powerState?.character?.max===max && powerState?.character?.regen===regen &&
         roomPool?.max===max && roomPool?.regen===regen && (powerState.batteries?.[room]||0)===output) return;
     changeEnergy((s,at)=>{
         const batteries={...s?.batteries};
@@ -227,7 +271,7 @@ function syncEnergy(stats){
         const currentRoom=s?.rooms?.[room]||{value:max,at,jobs:{}};
         return {...s,batteries,
             character:{...character,max,regen,value:Math.min(max,Math.max(0,character.value))},
-            rooms:{...s?.rooms,[room]:{...currentRoom,max,regen,value:Math.min(max,Math.max(0,currentRoom.value))}}};
+            rooms:{...s?.rooms,[room]:{...currentRoom,max,regen,standby:null,controls,boosters,stabilizer,priority,links,linkUntil:links?at+6000:0,value:Math.min(max,Math.max(0,currentRoom.value))}}};
     });
 }
 function energyAvailable(cost,key,end,commit=true,updates=null){
@@ -293,7 +337,7 @@ function updateEnergy(){
     renderEnergyBar('player',me);
     updateHealthBar(me);
     const key=energy+'/'+maxEnergy;
-    const rate=Energy.generation(s,room)-Energy.consumption(roomPool)*Object.keys(roomPool.jobs||{}).length;
+    const rate=Energy.generation(s,room)-Energy.usage(roomPool);
     const label=(roomPool.regulator?'❄ ECO ':'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
     const hud=document.getElementById('energy-count');
     if(hud.textContent!==label) hud.textContent=label;

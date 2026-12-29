@@ -193,7 +193,7 @@ function armorPartById(partId) {
                 if (entry.original) entry.original.visible = true;
             });
             character.armorCopies = [];
-            character.weapon=null;character.orb=null;
+            character.weapon=null;character.orb=null;character.twoHanded=false;character.holstered=0;
         }
 
         function cloneArmorPiece(node) {
@@ -554,8 +554,10 @@ function armorPartById(partId) {
             const open=channel?easePose((elapsed-buffDur+.47)/.23):0;
             p.supportWeight=(p.supportWeight||0)+(lift-(p.supportWeight||0))*(1-Math.exp(-step*26));
             const spell=p.supportWeight;
-            const workStart=(local?p.handsWorkAt:p.syncedHandsWork)||0;
-            const workDur=(local?p.handsWorkDur:p.syncedHandsWorkDur)||.6;
+            const job=p.id && typeof stationJobs!=='undefined' && stationJobs.get('manual_'+p.id);
+            const recycling=job?.manual && !job.pausedAt && now<job.end && !movement && !aimHold && !channel && !p.punchAt;
+            const workStart=recycling?job.start:(local?p.handsWorkAt:p.syncedHandsWork)||0;
+            const workDur=recycling?job.duration/1000:(local?p.handsWorkDur:p.syncedHandsWorkDur)||.6;
             const workTime=(now-workStart)/1000;
             const work=workStart?easePose(workTime/.13)*easePose((workDur-workTime)/.17)*(1-spell):0;
             // Impulso al extender la zancada y compresión al apoyar el pie.
@@ -620,6 +622,14 @@ function armorPartById(partId) {
                 pitch+=(1.08+.08*side*Math.sin(workTime*10)-pitch)*work;
                 bend+=(1.15+.22*side*Math.cos(workTime*10)-bend)*work;
                 yaw+=(side*.34-yaw)*work;
+                if(recycling){
+                    // La izquierda sujeta la pieza y la derecha gira y tira de ella.
+                    const turn=Math.sin(workTime*7.5),pull=Math.max(0,Math.sin(workTime*3.75))**4;
+                    pitch+=work*(left?-.08:.12*turn+.19*pull);
+                    bend+=work*(left?.08:-.27*pull);
+                    spread+=work*(left?-.08:.11*turn);
+                    yaw+=work*(left?.15:-.14+.3*pull);
+                }
                 pitch+=(.69+.23*side+.07*pulse+.63*open-pitch)*spell;
                 bend+=(1.53-.12*side-.78*open-bend)*spell;
                 yaw+=(side*(.47-.76*open)-yaw)*spell;
@@ -638,7 +648,27 @@ function armorPartById(partId) {
                 if (punchElapsed >= punchDur) { if (p.id === myId) { p.punchAt = 0; p.punchDur = 0; } }
                 else { applyPunchAnimation(c, punchElapsed / punchDur, punchSide); }
             }
+            const shotAge=performance.now()-(p.castAt||-10000);
+            const recoil=shotAge>=0 && shotAge<320 ? Math.sin(shotAge*Math.PI/320) : 0;
+            const combat=aimHold || channel || punchAt || shotAge<1300 || p.combatUntil>now;
+            const dodge=combat ? idle*Math.sin(now*.0042)*.052 : 0;
+            c.pelvisG.position.z+=dodge;
+            c.torsoG.rotation.x+=dodge*.85;
+            c.torsoG.rotation.y+=recoil*(Math.sin((p.castAt||0)*.023)*.13);
+            c.shoulderR.rotation.z+=recoil*.17;
+            if(c.weapon && (c.twoHanded || c.cannon)){
+                const parked=recycling || (!combat && amp>.22 && !work);
+                c.holstered+=(Number(parked)-c.holstered)*(1-Math.exp(-step*19));
+                if(c.holstered<.005) c.holstered=0;
+                c.bladeTilt=.41*amp+.64*recoil;
+                if(c.twoHanded && !recycling && !punchAt && !channel && c.holstered<.5){
+                    c.shoulderR.rotation.set(.09,twist*.12-.36,.62+.2*aimA);
+                    c.elbowR.rotation.z=1.18-.32*aimA;
+                }
+            }
             alignWeapon(c,aimHold?fullAim:fullAim*aimA,spell);
+            if(c.weapon && c.holstered) carryWeapon(c);
+            if(c.weapon && c.twoHanded && c.holstered<.15 && !channel && !recycling) supportGrip(c);
         }
 
 // Todas las piezas de un mismo slot se montan juntas cuando termina la carga.

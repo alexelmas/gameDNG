@@ -680,7 +680,7 @@ test('Cancelar un personaje nuevo restaura al personaje del lobby incluso si era
             appendChild(el){this.children.push(el)},append(...els){this.children.push(...els)},setAttribute(){},set textContent(v){this.children=[];this.text=v}};
     }
     const document={createElement:node,querySelectorAll:()=>[],getElementById:id=>nodes[id]??=node()};
-    const selected={id:'p',key:'p',name:'Luna',role:'caster'};
+    const selected={id:'p',key:'p',name:'Luna',role:'caster',level:7};
     const ctx=vm.createContext({document,window:{_gameStarted:true},Dungeon:rules,currentUser:{id:'u',characterCount:1},
         activeDungeonId:rules.lobby('u'),myId:'p',characterAccounts:[selected],previewAccount:selected,previewAccountKey:'p',
         pendingDungeonAccount:selected,pendingRole:'tanque',ROLE_IDS:['caster'],ROLE_LABELS:{caster:'DPS'},setCharacterStatus(){},
@@ -696,7 +696,10 @@ test('Cancelar un personaje nuevo restaura al personaje del lobby incluso si era
         assert.equal(nodes['character-list'].hidden,false);
         assert.equal(nodes['character-form'].hidden,true);
         assert.equal(nodes['character-list'].children.length,count);
-        assert.equal(nodes['character-list'].children[0].dataset.accountKey,'p');
+        const row=nodes['character-list'].children[0];
+        assert.equal(row.dataset.accountKey,'p');
+        assert.equal(row.children[1].children[0].text,'Luna');
+        assert.equal(row.children[2].children[1].text,'7');
     }
 });
 
@@ -1101,6 +1104,18 @@ test('La niebla permanece al abrir Más y al pintar y se recalcula al ampliar el
     const me={x:1,z:1};
     view.update(me,true);
     assert.equal(view.visible({x:7,z:1}),false);
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <dithering_fragment>'};
+    view.shadeFloor(shader);
+    assert.ok(shader.fragmentShader.includes('mix(0.45, 1.0, light)'));
+    const tile={visible:true,userData:{appliedKey:'losa'},position:{x:7,z:1}};
+    const actors=['enemy','player','visitor'].map(type=>({visible:true,userData:{type},position:{x:7,z:1}}));
+    Object.assign(ctx,{players:{},myId:'p',brushPreviewGroup:null,brushCircle:null,placementPreview:null,
+        hoverWorldBox:null,aimCone:null,rangeIndicator:null});
+    view.render({children:[tile,...actors]},null,{render(){
+        assert.equal(tile.visible,true);
+        assert.ok(actors.every(a=>!a.visible));
+    }});
+    assert.ok(actors.every(a=>a.visible));
     cells.add('2_0');
     view.invalidate();
     view.update(me,true);
@@ -1718,7 +1733,7 @@ test('Cosecha: pasar lo que espera en la máquina a la mochila avisa sobre la ca
         slotOf:o=>o.slot??0,getZoneItems:()=>bagItems,freeBagSlots:()=>[0],bagCapacity:()=>10,
         containerContents:id=>Object.values(ctx.items).filter(o=>o.location?.containerId===id),
         universalBag:{},universalEquipment:{},defs:{'astra-brote':{name:'Brote'}},
-        spawnPickupReceived:(name,count,lift)=>overhead.push([name,count,lift]),
+        spawnPickupReceived:(name,count)=>overhead.push([name,count]),
         db:{ref:()=>({update:async patch=>writes.push(patch)})},showToast:m=>messages.push(m),scheduleRenderUI(){},renderCraftPlayerPanel(){}});
     vm.runInContext(read('inventory.js')+'\n'+read('services.js')+'\n'+read('production.js')+"\nwalletOwner='p';",ctx);
     assert.equal(ctx.collectHarvestOutputs('station'),false);
@@ -1731,7 +1746,8 @@ test('Cosecha: pasar lo que espera en la máquina a la mochila avisa sobre la ca
     assert.equal(writes[0]['instances/items/sprout'].location.type,'inventory');
     assert.equal(writes[0]['instances/items/sprout'].slot,0);
     assert.equal(writes[0]['instances/items/sprout'].location.pending,undefined);
-    assert.deepEqual(overhead,[['Brote',2,0]]);
+    simulateReceipt(ctx,[]);
+    assert.deepEqual(overhead,[['Brote',2]]);
 });
 
 test('Recicladora: la armadura guardada dentro y su componente se intercambian en una escritura de sala y mochila',async()=>{
@@ -1845,6 +1861,7 @@ test('Crafteo: al terminar el item espera en la mesa y recolectar lo pasa a la m
     assert.equal(writes[1]['instances/items/made1'].location.type,'inventory');
     assert.equal(writes[1]['instances/items/made1'].slot,1);
     assert.equal(writes[1]['instances/items/made1'].location.pending,undefined);
+    simulateReceipt(ctx,[]);
     assert.deepEqual(overhead,[['Barra',1]]);
 });
 
@@ -1861,7 +1878,7 @@ test('Recicladora: lo terminado espera adentro y al recolectar avisa sobre la ca
         containerContents:id=>Object.values(ctx.items).filter(o=>o.location?.containerId===id),
         worldItemStatus:()=>({busy:false}),startPowerJob:()=>true,stopPowerJob(){},
         myRef:{child:()=>({set:v=>activity=v,remove:()=>activity=null})},
-        spawnPickupReceived:(name,count,lift)=>overhead.push([name,count,lift]),
+        spawnPickupReceived:(name,count)=>overhead.push([name,count]),
         universalBag:{},universalEquipment:{},
         defs:{'astra-bobina':{name:'Bobina de cobre'},'astra-chip':{name:'Microcontrolador'}},
         db:{ref:()=>({update:async patch=>writes.push(patch)})},showToast:m=>messages.push(m),scheduleRenderUI(){},renderCraftPlayerPanel(){}});
@@ -1882,7 +1899,8 @@ test('Recicladora: lo terminado espera adentro y al recolectar avisa sobre la ca
     assert.equal(patch['instances/items/bobina'].location.pending,undefined);
     assert.equal(patch['instances/items/chipBag/stackCount'],2);
     assert.equal(patch['instances/items/chip'],null);
-    assert.deepEqual(overhead,[['Bobina de cobre',2,0],['Microcontrolador',1,0.35]]);
+    simulateReceipt(ctx,[chipBag]);
+    assert.deepEqual(overhead,[['Bobina de cobre',2],['Microcontrolador',1]]);
 });
 
 test('El crecimiento se configura por ítem y la recogida conserva su duración al mejorar',()=>{
@@ -1944,18 +1962,17 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
         canBuild:true,worldItemDespawns:()=>false,isAdmin:false,
         stationJobs:new Map(),worldItemStatus:()=>({busy:false}),harvestOf:()=>null,
         recyclePending:()=>[],craftPendingAt:()=>[],harvestPendingAt:()=>[],recycleStoredAmount:e=>e.stackCount||1,
-        Astra,...powerDefaults,fmtNum:String,
+        Astra,...powerDefaults,fmtNum:String,renderPriorities(){},
         window:{innerWidth:800,innerHeight:600}});
     const game=read('index.html');
     vm.runInContext(game.slice(game.indexOf('function updateWorldItemControlsPosition'),game.indexOf('function findBagStack')),ctx);
     ctx.updateWorldItemControlsPosition();
     assert.equal(els['world-item-controls'].hidden,false);
     assert.equal(els['world-controls-expand'].textContent,'>');
-    // La recolección vive fuera del desplegable: visible siempre, plegado o no.
-    assert.equal(els['collect-item'].hidden,false);
+    assert.equal(els['collect-item'].hidden,true);
     assert.equal(els['world-rot-left'].hidden,true);
     assert.equal(els['world-reposition'].hidden,true);
-    assert.equal(els['delete-world-item'].hidden,false);
+    assert.equal(els['delete-world-item'].hidden,true);
     ctx.worldControlsExpandedFor='it';
     ctx.updateWorldItemControlsPosition();
     assert.equal(els['world-controls-expand'].textContent,'<');
@@ -1978,14 +1995,14 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     assert.equal(els['world-item-controls'].hidden,false);
     assert.equal(els['world-item-controls'].controlId,'printer');
     assert.equal(els['machine-name'].textContent,'Impresora 3D');
-    assert.equal(els['machine-rate'].textContent,'Consume 0 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
     ctx.instances={job:{ownerId:'p'}};
     ctx.stationJobs.set('printer',{end:6000,outputId:'job'});
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'Consume 1,25 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
     ctx.stationJobs.get('printer').pausedAt=900;
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'Consume 0 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
     assert.equal(ctx.selectedWorldItemId,'it');
     t+=2;
     ctx.updateWorldItemControlsPosition();
@@ -2396,7 +2413,7 @@ test('La música de combate requiere que un NPC vivo apunte al jugador y luego r
     npc.x=11;npc.targetId='p';tick(16);
     const [normal,battle]=audio;
     assert.ok(normal.paused && battle.loop && !battle.paused && fs.existsSync(battle.src));
-    assert.equal(battle.volume,.25);
+    assert.equal(battle.volume,.18);
     npc.health=0;me.combatUntil=clock+3000;tick(25);
     assert.ok(normal.paused);
     tick(30);
@@ -2559,7 +2576,7 @@ test('El faro extiende la visión y al retirarlo vuelve la niebla',()=>{
     }
 });
 
-test('El tubo médico respeta el máximo, el intervalo y la muerte',()=>{
+test('El tubo médico respeta el máximo, el intervalo y la muerte',async()=>{
     let now=1000,hp=96;
     const ctx=vm.createContext({Astra,applyPassives:()=>({}),myId:'p',serverNow:()=>now,sight:{visible:()=>true,setBonus(){}},
         auraDevices:[{...Astra.catalog['astra-tubo'],location:{type:'world',x:0,z:0}}],
@@ -2567,6 +2584,7 @@ test('El tubo médico respeta el máximo, el intervalo y la muerte',()=>{
     vm.runInContext(game.slice(game.indexOf('let nextAuraCheck='),game.indexOf('function connectEffects()')),ctx);
     const tick=()=>ctx.updateDecorAuras({x:0,z:0,health:hp,maxHealth:100});
     tick();assert.equal(hp,99);
+    await new Promise(resolve=>setImmediate(resolve));
     now+=500;tick();assert.equal(hp,99);
     now+=500;tick();assert.equal(hp,100);
     hp=0;now+=1000;tick();assert.equal(hp,0);
@@ -2631,7 +2649,8 @@ test('Las últimas casillas de mochila y caja aceptan objetos y pilas sin solapa
     assert.equal(writes[0]['instances/items/b/slot'],0);
     ctx.assignItemSlot('a','bag',32);
     assert.equal(writes.length,1);
-    ctx.handlePartialStackDrop(ctx.items.a,'bag',31,{from:'bag',amount:2});
+    ctx.prompt=()=> '2';
+    ctx.handlePartialStackDrop(ctx.items.a,'bag',31,{from:'bag',split:true});
     assert.equal(writes[1]['instances/items/split'].slot,31);
     assert.equal(writes[1]['instances/items/b/slot'],1);
     assert.equal(writes[1]['instances/items/a/stackCount'],3);
@@ -2969,6 +2988,12 @@ test('La puerta abre a una loseta, se cierra al alejarse y se libera al borrar',
     assert.ok(ctx.tile.leaves.every(l=>l.scale.x>0 && l.scale.x<1));
     ctx.animateGates(.3);
     assert.ok(ctx.tile.leaves.every(l=>!l.visible));
+    ctx.hasFloorAt=()=>true;
+    ctx.npcLineBlocked=()=>false;
+    const npc={id:'n',x:1,z:4};
+    assert.equal(ctx.npcGateExit(npc,ctx.players.p).z,-1);
+    npc.z=-.5;
+    assert.equal(ctx.npcGateExit(npc,ctx.players.p),undefined);
     ctx.players.p.x=3.1;
     ctx.animateGates(.4);
     assert.ok(ctx.tile.leaves.every(l=>l.visible && l.scale.x===1));
@@ -2999,7 +3024,7 @@ test('Las etiquetas distinguen pasivas del mismo tipo y la curación se muestra 
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(numbers,['+1']);
     now+=1000;p.health=100;ctx.updateDecorAuras(p);
-    assert.match(labels[0],/Vida llena/);
+    assert.deepEqual(labels,[]);
     now+=1000;p.combatUntil=now+2000;ctx.updateDecorAuras(p);
     assert.deepEqual(labels,[]);
 });
@@ -3354,19 +3379,22 @@ test('Al recargar se reanuda desde el corte sin perder el lote',async()=>{
     assert.ok(ctx.stationOutputReady('desk',now));
 });
 
-test('Las balizas garantizan componentes, dan recursos al 2 % y detectan a ocho metros',()=>{
+test('Las balizas dan componentes al 32 %, recursos al 2 % y detectan a ocho metros',()=>{
     const ctx=vm.createContext({defs:Astra.catalog,Dungeon:rules,itemCategory:d=>d.category});
     vm.runInContext(read('combat.js')+game.slice(game.indexOf('function normalizeNpcLoot('),game.indexOf('function addNpcLootRow('))+
         game.slice(game.indexOf('function npcVisionRadius('),game.indexOf('}',game.indexOf('function npcOuterVisionRadius('))+1),ctx);
     const id='astra-npc-baba';
     const all=Astra.npcCatalog({}, {[id]:{name:'Editado',vision:5,loot:[{itemId:'extra',chance:50},{category:'Recursos',chance:100}]}});
     assert.equal(all[id].name,'Editado');
-    assert.equal(Astra.npcCatalog({},all)[id].loot.length,3);
+    assert.equal(Astra.npcCatalog({},all)[id].loot.length,4);
     for(const npc of Object.values(all)){
         assert.equal(ctx.npcVisionRadius(npc),8);
         assert.equal(ctx.npcOuterVisionRadius(npc),8);
         const drops=ctx.normalizeNpcLoot(npc.loot).map(r=>ctx.rollLootRule(r,()=>.99999));
-        assert.ok(drops.some(d=>Astra.parts.includes(d)));
+        assert.ok(!drops.some(d=>Astra.parts.includes(d)));
+        const parts=ctx.normalizeNpcLoot(npc.loot).find(r=>r.category==='Componentes de reciclaje');
+        assert.ok(Astra.parts.includes(ctx.rollLootRule(parts,()=>.31)));
+        assert.equal(ctx.rollLootRule(parts,()=>.32),null);
         assert.ok(!drops.some(d=>Astra.harvests.includes(d)));
         const rule=ctx.normalizeNpcLoot(npc.loot).find(r=>r.category==='Recursos');
         assert.equal(ctx.rollLootRule(rule,()=>.02),null);
@@ -3390,10 +3418,10 @@ test('Cinco módulos económicos aceleran solo el proceso correspondiente sin ac
             const machine={...base,ownerId:'p'};
             const matches=(base.craftStation?'print':base.collectInto)===mod.boostTarget;
             const items={boost,duplicate:{...boost}};
-            assert.equal(Astra.productionFactor(machine,items),matches ? .75 : 1);
+            assert.equal(Astra.productionFactor(machine,items),matches ? .8 : 1);
             assert.equal(Astra.productionFactor({...machine,ownerId:'q'},items),1);
-            if(base.renewable) assert.equal(Astra.unitTime(machine,0,items),matches?45000:60000);
-            else assert.equal(ctx.printSeconds({craftTime:60},Astra.productionFactor(machine,items)),matches?45:60);
+            if(base.renewable) assert.equal(Astra.unitTime(machine,0,items),matches?48000:60000);
+            else assert.equal(ctx.printSeconds({craftTime:60},Astra.productionFactor(machine,items)),matches?48:60);
         }
     }
 });
@@ -3432,7 +3460,7 @@ test('Sin suelo exterior, las cuatro conexiones se mantienen sobre las bases',()
     const walls=read('walls.js');
     vm.runInContext(walls.slice(walls.indexOf('function cablePaths('))+'\nrefreshMachineCables();',ctx);
     for(const tile of Object.values(tileMeshes)){
-        const edges=new Set(tile.cable.filter(p=>p[2]>.25).map(([x,z])=>Math.abs(x)===1?'x':Math.abs(z)===1?'z':null));
+        const edges=new Set(tile.cable.filter(p=>p[2]>.04 && p[2]<.06).map(([x,z])=>Math.abs(x)===1?'x':Math.abs(z)===1?'z':null));
         assert.ok(edges.has('x') && edges.has('z'));
     }
 });
@@ -3809,4 +3837,360 @@ test('El copo del contador de energía solo aparece en modo ECO',()=>{
     delete home.regulator;
     vm.runInContext('nextPowerFrame=0;updateEnergy()',ctx);
     assert.ok(hud.textContent.startsWith('⚡ 35/100'));
+});
+
+test('El estabilizador conserva la primera prioridad y la antena deja de aportar sin enlace',()=>{
+    const {Energy}=powerDefaults;
+    const pool={at:0,max:100,value:11,regen:0,stabilizer:'s',priority:['p'],
+        jobs:{craft_p:50000,grow_b:50000}};
+    const state={character:{at:0,max:100,value:100,regen:0},rooms:{home:pool}};
+    const after=Energy.advance(state,1000,'home').rooms.home;
+    assert.equal(after.jobs.craft_p,50000);
+    assert.ok(after.outages.grow_b);
+    Object.assign(pool,{jobs:{},links:1,linkUntil:1000,standby:.01});
+    assert.ok(Math.abs(Energy.advance(state,2000,'home').rooms.home.value-11.18)<1e-6);
+});
+
+test('Dos antenas no comparten enemigo y descartan objetivos fuera de alcance',()=>{
+    const ctx=vm.createContext({});
+    vm.runInContext(read('technology.js'),ctx);
+    const antennas=['a','b'].map(id=>({id,location:{x:0,z:0}}));
+    const targets=[{id:'n',x:1,z:0,health:3},{id:'far',x:7,z:0,health:2}];
+    const links=ctx.antennaTargets(antennas,targets);
+    assert.equal(links.size,1);
+    assert.equal(links.get('a'),'n');
+    targets[1].x=4;
+    assert.equal(ctx.antennaTargets(antennas,targets).size,2);
+});
+
+test('Cada mejora tiene una máquina propia y las sobrantes quedan apagadas',()=>{
+    const machine=id=>({id,craftStation:true,ownerId:'p',location:{type:'world'}});
+    const mod=id=>({id,boostTarget:'print',ownerId:'p',location:{type:'world'}});
+    const list={a:machine('a'),b:machine('b'),u:mod('u')};
+    assert.equal(Astra.productionFactor(list.a,list),.8);
+    assert.equal(Astra.productionFactor(list.b,list),1);
+    list.v=mod('v');list.w=mod('w');
+    assert.equal(Astra.boostPartner(list.v,list),list.b);
+    assert.equal(Astra.boostPartner(list.w,list),undefined);
+});
+test('El consumo de módulos termina exactamente con cada trabajo incluso sin conexión',()=>{
+    const {Energy}=powerDefaults;
+    const pool={at:0,max:100,value:80,regen:0,controls:1,boosters:{craft_p:true},jobs:{craft_p:1000,grow_b:2000}};
+    const state={character:{at:0,max:100,value:100,regen:0},rooms:{home:pool}};
+    const after=Energy.advance(state,60000,'home').rooms.home;
+    assert.ok(Math.abs(after.value-(80-2.52-1.26))<1e-6);
+    assert.equal(Energy.usage(after),0);
+});
+test('Visitas escalonadas, ofertas válidas y armaduras de nivel 1 a 30',()=>{
+    const ctx=vm.createContext({Dungeon:rules});
+    vm.runInContext(read('assets/armor/catalog.js')+'\n'+read('gear.js'),ctx);
+    const catalog={...ctx.withStarterGear({}),...Astra.catalog};
+    const V=vm.runInNewContext(read('social.js')+';Visitors');
+    assert.equal(V.schedule(0,2,()=>0).at,600000);
+    assert.equal(V.schedule(0,2,()=>.99999).at,900000);
+    for(let level=1;level<=30;level++) for(let i=0;i<5;i++){
+        const offers=V.offers(i,level,catalog,Astra);
+        assert.ok(offers.length);
+        for(const o of offers){
+            if(o.take) assert.ok(catalog[o.take]);
+            if(o.give) assert.ok(catalog[o.give]);
+            if(i===1){
+                const d=catalog[o.give];
+                assert.ok(d.armorPart && d.levelReq<=level && d.levelReq>=level-4);
+                assert.ok(o.cost<=[200,500,900,1400,2000,2700][Math.floor((level-1)/5)]);
+            }
+        }
+    }
+});
+test('El reciclaje a mano descuenta una unidad y jamás permite usar la bandeja de depósito',()=>{
+    const ore={id:'ore',ownerId:'p',defId:'astra-mena',stackCount:3,slot:1,location:{type:'inventory'}};
+    let changes;
+    const ctx=vm.createContext({Astra,items:{ore},myId:'p',tradingNow:false,serverNow:()=>100,
+        containerContents:()=>[],isInventoryBagItem:()=>true,slotOf:e=>e.slot,showToast:assert.fail,
+        scheduleRenderUI(){},makeCraftInstance:(defId,location,slot)=>({id:'out',data:{defId,location,slot}}),
+        commitInventory:updates=>{changes=updates;}});
+    vm.runInContext(read('production.js'),ctx);
+    assert.equal(ctx.storeInRecycler('manual_p',0,ore,2),false);
+    ctx.toggleManualRecycle();ctx.recycleByHand('ore');
+    assert.equal(changes['instances/items/ore/stackCount'],2);
+    assert.equal(changes['instances/items/out'].location.work.end,30100);
+});
+
+test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finalizar despide solo a uno',()=>{
+    const nodes=[],models={},listeners={},scene=new Set(),storage=new Map();
+    storage.set('astra.visits.p',JSON.stringify(Array.from({length:5},(_,index)=>({index,at:620000+index*1000,until:1211000}))));
+    let now=10000;
+    class Node {
+        constructor(){this.children=[];this.style={};nodes.push(this);}
+        append(el){this.children.push(el);}
+        replaceChildren(){this.children=[];}
+        remove(){this.removed=true;}
+        focus(){} blur(){}
+    }
+    class Point{
+        set(x,y,z){Object.assign(this,{x,y,z});return this;}
+        project(){return this.set(0,0,0);}
+    }
+    class Group{
+        constructor(){this.position=new Point();this.rotation={};this.scale={setScalar:n=>this.size=n};}
+        add(){} traverse(){}
+    }
+    const chat={on:(type,fn)=>listeners[type]=fn,off(){},child:id=>({set:async msg=>listeners.child_added({key:id,val:()=>msg})})};
+    const ctx=vm.createContext({
+        document:{body:new Node(),getElementById:()=>new Node(),createElement:()=>new Node(),querySelector:()=>null},
+        window:{addEventListener:(type,cb)=>listeners[type]=cb},setTimeout(){},camera:{},innerWidth:800,innerHeight:600,
+        localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+        THREE:{Vector3:Point,Group,SkeletonUtils:{clone:()=>({})},AnimationMixer:class{update(){}stopAllAction(){}}},
+        scene:{add(root){scene.add(root);root.parent={remove:r=>scene.delete(r)};}},
+        requestModel:id=>{models[id]={};return false;},worldModelTemplates:models,worldModelAnimations:{},
+        normalizeSkinnedModelScale(){},autoNpcClip(){},isStartScreenOpen:()=>false,serverNow:()=>now,
+        myId:'p',players:{p:{x:1,z:1,level:1},q:{x:1,z:2}},activeDungeonId:'home_p',playerReady:true,
+        db:{ref:path=>{assert.equal(path,'runtime/chat');return chat;}},Dungeon:rules,defs:Astra.catalog,Astra,
+        items:{},getZoneItems:()=>[],isInventoryBagItem:()=>true,floorTiles:{},terrainHeightAt:()=>0,npcPathCache:{},tradingNow:false,
+        pointerOnCanvas:true,sight:null,raycaster:{ray:{distanceSqToSegment:()=>.2}},setItemTooltip(){},
+        placeTargetRing:(ring,actor)=>({visible:!!actor}),findBagStack:()=>null,freeBagSlots:()=>[1],
+        makeCraftInstance:defId=>({id:'item',data:{defId}}),commitInventory:(updates,done)=>done(),scheduleRenderUI(){},showToast(){},
+        CELL_SIZE:2,lockedFloor:()=>false,blockedByHitbox:()=>false,npcLineBlocked:()=>false,
+        npcNextStep:(actor,x,z)=>({x,z})
+    });
+    vm.runInContext(read('social.js'),ctx);
+    ctx.updateSocial(now);
+    assert.equal(scene.size,0);
+    now+=901000;ctx.updateSocial(now);
+    assert.equal(scene.size,5);
+    for(const guest of scene) assert.equal(guest.size,.5);
+    now+=180000;ctx.updateSocial(now);
+    assert.equal(scene.size,5);
+    ctx.sight={visible:()=>false};
+    assert.equal(ctx.hoverVisitor(),false);
+    assert.equal(ctx.clickVisitor(),false);
+    ctx.sight=null;
+    assert.ok(ctx.hoverVisitor());
+    assert.ok(ctx.clickVisitor());
+    const shop=nodes.find(n=>n.className==='visit-shop');
+    const offers=()=>shop.children.filter(n=>n.className==='visit-offer');
+    assert.equal(offers().length,2);
+    const purchased=offers()[0].textContent;
+    offers()[0].onclick();
+    assert.equal(offers().length,1);
+    assert.notEqual(offers()[0].textContent,purchased);
+    shop.children.find(n=>n.className==='visit-close').onclick();
+    assert.equal(scene.size,5);
+    ctx.clickVisitor();
+    assert.equal(offers().length,1);
+    offers()[0].onclick();
+    assert.equal(offers().length,0);
+    assert.equal(scene.size,5);
+    ctx.floorTiles={'0_0':1,'1_0':1};
+    const departing=[...scene][0];
+    nodes.filter(n=>n.textContent==='Finalizar').at(-1).onclick();
+    assert.equal(scene.size,5);
+    assert.ok(nodes.some(n=>n.textContent==='¡Hasta la próxima!'));
+    now+=1500;ctx.updateSocial(now);
+    assert.equal(departing.position.x,3);
+    now+=200;ctx.updateSocial(now);
+    now+=1200;ctx.updateSocial(now);
+    assert.equal(scene.size,4);
+    ctx.playerReady=false;ctx.updateSocial(now);
+    assert.equal(scene.size,0);
+    ctx.playerReady=true;ctx.updateSocial(now);
+    assert.equal(scene.size,4);
+    const event={key:'Enter',target:{},preventDefault(){},stopImmediatePropagation(){}};
+    listeners.keydown(event);
+    const input=nodes.find(n=>n.className==='room-chat');
+    assert.equal(input.hidden,false);
+    input.value='¡Hola!';listeners.keydown(event);
+    assert.ok(nodes.some(n=>n.textContent==='¡Hola!'));
+    listeners.child_added({key:'q',val:()=>({text:'Hola de vuelta',at:now})});
+    const bubble=nodes.find(n=>n.textContent==='Hola de vuelta');
+    assert.ok(bubble);
+    now+=6100;ctx.updateSocial(now);
+    assert.ok(bubble.removed);
+    ctx.floorTiles={'0_0':1,'1_0':1,'2_0':1,'3_0':1,'4_0':1};
+    ctx.items.printer={id:'printer',craftStation:true,location:{type:'world',x:11,z:1}};
+    now+=15000;ctx.updateSocial(now);
+    now+=500;ctx.updateSocial(now);
+    assert.ok(nodes.some(n=>n.textContent?.includes('esta impresora')));
+    ctx.clickVisitor();
+    now=1211100;ctx.updateSocial(now);
+    assert.ok(nodes.some(n=>n.textContent?.includes('vendré la próxima')));
+    assert.equal(shop.hidden,false);
+    now+=19000;ctx.updateSocial(now);
+    assert.equal(scene.size,1);
+    now+=901000;ctx.updateSocial(now);
+    assert.ok(scene.size<=2);
+});
+
+test('Reciclaje manual: dos caminatas congelan la barra y solo cuentan los 30 s quieto',()=>{
+    let now=1000,moving=false,writes=0;
+    const work={manual:true,kind:'recycle',start:1000,end:31000,inputs:[]};
+    const out={id:'out',ownerId:'p',location:{type:'container',containerId:'manual_p',pending:true,work}};
+    const button={style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}}},status={};
+    const actor={x:0,z:0};
+    const ctx=vm.createContext({myId:'p',players:{p:actor},instances:{out},serverNow:()=>now,
+        playerReady:true,updateMovement(){if(moving) actor.x++;},
+        document:{getElementById:id=>id==='manual-recycle'?button:status},
+        db:{ref:()=>({update:async changes=>{
+            writes++;
+            out.location.work=changes['instances/items/out/location/work'];
+            ctx.restoreStationJobs(now);
+        }})}});
+    vm.runInContext(read('production.js')+game.slice(game.indexOf('function moveAndRecycle()'),game.indexOf('function updateMovement()')),ctx);
+    ctx.restoreStationJobs();
+    now=8500;moving=true;ctx.moveAndRecycle();
+    now=38500;ctx.moveAndRecycle();
+    assert.equal(button.style['--progress'],'25.00%');
+    assert.equal(status.textContent,'En pausa');
+    assert.equal(writes,1);
+    moving=false;ctx.moveAndRecycle();
+    now=46000;moving=true;ctx.moveAndRecycle();
+    now=51000;moving=false;ctx.moveAndRecycle();
+    assert.equal(button.style['--progress'],'50.00%');
+    assert.equal(writes,4);
+    now=52000;ctx.moveAndRecycle();
+    assert.equal(status.textContent,'Reciclando…');
+    assert.equal(out.location.work.end,66000);
+    assert.equal(ctx.stationOutputReady('manual_p',65999),false);
+    ctx.restoreStationJobs(66000);
+    ctx.renderManualRecycle(66000);
+    assert.equal(status.hidden,true);
+    assert.equal(button.textContent,'RETIRAR RECICLAJE MANUAL');
+});
+
+test('Inicio: versión y correcciones separadas de los consejos',()=>{
+    const createElement=tag=>({tag,children:[],append(...els){this.children.push(...els);}});
+    const panel=createElement('aside');
+    const ctx=vm.createContext({document:{createElement,addEventListener(){}}});
+    vm.runInContext(read('updates.js'),ctx);
+    ctx.renderWelcomeReleases(panel);
+    const first=panel.children[0];
+    assert.equal(first.tag,'details');
+    assert.equal(first.open,true);
+    assert.equal(first.children[0].textContent,'Release '+JSON.parse(read('package.json')).version);
+    assert.equal(first.children[1].textContent,'Cambios');
+    assert.equal(first.children[3].textContent,'Correcciones');
+    assert.ok(ctx.astraTips.length>1);
+});
+
+test('El enemigo apuntado gana al más cercano solamente si sigue vivo y dentro del cono',()=>{
+    const ctx=vm.createContext({myId:'p',players:{p:{x:0,z:0}},enemies:{near:{x:1,z:0,health:1},far:{x:6,z:0,health:1}},
+        AIM_RANGE:8,AIM_ANGLE:.3,Dungeon:rules,sight:null,enemyMeshes:{},getEnemyHitRadius:()=>0,
+        getEnemyHitboxBox:()=>null,pressedEnemyId:null});
+    vm.runInContext(game.slice(game.indexOf('function isTargetInCone('),game.indexOf('function cooldownReadyAt(')),ctx);
+    const choose=()=>ctx.getTargetInCone({x:1,z:0},{targetMode:'charge'}).id;
+    assert.equal(choose(),'near');
+    ctx.pressedEnemyId='far';
+    assert.equal(choose(),'far');
+    ctx.enemies.far.z=5;
+    assert.equal(choose(),'near');
+    ctx.enemies.far.z=0;ctx.enemies.far.health=0;
+    assert.equal(choose(),'near');
+});
+
+test('Se separan las llegadas vencidas sin extender una visita en curso',()=>{
+    const V=vm.runInNewContext(read('social.js')+';Visitors');
+    const now=900000;
+    const saved=V.people.map((_,index)=>({index,at:5000+index*20}));
+    saved[1].until=now+40000;
+    const plans=V.schedules(now,saved);
+    assert.equal(plans[1].until,now+40000);
+    const pending=plans.filter(p=>!p.until);
+    for(let i=1;i<pending.length;i++) assert.ok(pending[i].at-pending[i-1].at>=120000);
+    assert.equal(V.stay,300000);
+});
+
+// Reproducir la actualización agrupada de mochila tras la confirmación de Firebase.
+function simulateReceipt(ctx,before){
+    vm.runInContext(game.slice(game.indexOf('let bagSnapshot=null;'),game.indexOf('function showBagReceipts(')),ctx);
+    ctx.trackBagReceipts(before);
+    ctx.trackBagReceipts(Object.values(ctx.universalBag));
+    ctx.announceBagGains();
+}
+
+test('Los avisos de obtención esperan la compra y muestran cantidades sin repetir equipo ni bolsas',()=>{
+    const shown=[];
+    const ctx=vm.createContext({myId:'p',players:{p:{x:2,z:3,y:0}},scene:{},document:{hidden:false},
+        damageSprites:[],tradingNow:false,defs:{iron:{name:'Hierro'},helm:{name:'Casco'}},
+        spawnDamageNumberSprite:(x,y,z,label)=>shown.push(label)});
+    vm.runInContext(game.slice(game.indexOf('let bagSnapshot=null;'),game.indexOf('function showBagReceipts('))+
+        game.slice(game.indexOf('function spawnPickupReceived('),game.indexOf('function damageNumberLabel(')),ctx);
+    const ore={id:'stack',defId:'iron',stackCount:2},hat={id:'hat',defId:'helm'};
+    function receive(list){ctx.trackBagReceipts(list);ctx.announceBagGains();ctx.displayPickupQueue();}
+    receive([ore]);
+    ctx.tradingNow=true;
+    receive([ore,hat]);
+    ctx.tradingNow=false;
+    receive([ore]);
+    assert.deepEqual(shown,[]);
+    receive([hat,{...ore,stackCount:5}]);
+    receive([{...hat,equipped:true},ore,{...ore,id:'split',stackCount:3}]);
+    assert.deepEqual(shown,['+1 × Casco','+3 × Hierro']);
+});
+
+test('Caja abierta: pila entera, separación con Shift y doble clic antes de equipar o consumir',()=>{
+    const panel={hidden:false},writes=[],messages=[];
+    const box={id:'box',containerSlots:2,ownerId:'p',location:{type:'world'}};
+    const ore={id:'ore',instId:'ore',defId:'plate',stackable:true,stackCount:9,ownerId:'p',slot:0};
+    const coat={id:'coat',ownerId:'p',slot:1,armorPart:'torso',armorDesign:'Cobre'};
+    const potion={id:'med',ownerId:'p',slot:2};
+    const stored={...ore,id:'stored',slot:1,stackCount:4,location:{type:'container',containerId:'box'}};
+    const items={box,ore,coat,med:potion,stored};
+    let data,answer,consumed=0;
+    const ctx=vm.createContext({items,myId:'p',selectedWorldItemId:'box',draggingItemId:null,
+        document:{getElementById:()=>panel,createElement:()=>({dataset:{},appendChild(){},addEventListener(k,f){this[k]=f;}})},
+        applySlotBackground(){},appendSlotIcon(){},setItemTooltip(){},showToast:m=>messages.push(m),
+        isCapsule:o=>o===potion,useCapsule:()=>consumed++,prompt:()=>answer,
+        db:{ref:()=>({push:()=>({key:'split'}),update:patch=>writes.push(patch)})}});
+    const section=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
+    vm.runInContext(section('function stackQuantity(','function statsText(')+
+        section('const SLOT_HARD_MAX','function copyShopItemToZone(')+section('function handleDrop(','function runtimeItem('),ctx);
+    const event={preventDefault(){},stopPropagation(){},dataTransfer:{setData:(k,v)=>data=v,getData:()=>data}};
+    const cell=o=>ctx.makeSlot(o,o.slot,'bag','bag',true);
+    const src=cell(ore),dest=ctx.makeSlot(null,0,'container','container',false);
+    assert.equal(src.contextmenu,undefined);
+    src.dragstart(event);dest.drop(event);
+    assert.equal(writes[0]['instances/items/ore/location'].containerId,'box');
+    assert.equal(writes[0]['instances/items/ore/stackCount'],undefined);
+    src.dragstart({...event,shiftKey:true});answer=null;dest.drop(event);
+    assert.equal(writes.length,1);
+    answer='3';dest.drop(event);
+    assert.equal(writes[1]['instances/items/ore/stackCount'],6);
+    assert.equal(writes[1]['instances/items/split'].stackCount,3);
+    src.dblclick(event);
+    assert.equal(writes[2]['instances/items/stored/stackCount'],13);
+    cell(coat).dblclick(event);
+    assert.equal(writes[3]['instances/items/coat/location'].containerId,'box');
+    assert.equal(writes[3]['instances/items/coat/equipped'],false);
+    cell(potion).dblclick(event);
+    assert.equal(writes[4]['instances/items/med/location'].containerId,'box');
+    items.extra={id:'extra',slot:0,location:stored.location};
+    cell(potion).dblclick(event);
+    assert.equal(writes.length,5);
+    assert.match(messages.at(-1),/llena/);
+    assert.equal(consumed,0);
+    panel.hidden=true;
+    cell(potion).dblclick(event);
+    assert.equal(consumed,1);
+});
+
+test('Vida baja: al fallar la transacción se cura por la ruta de la cápsula sin pisar otra curación',async()=>{
+    const p={id:'p',role:'tanque',level:2,health:28,maxHealth:100,activePassives:{a:true}};
+    let now=10000,hp=28,attempts=0;
+    const numbers=[],writes=[];
+    const ctx=vm.createContext({Dungeon:rules,Astra,myId:'p',players:{p},serverNow:()=>now,console:{warn(){}},
+        auraDevices:[],sight:{visible:()=>true,setBonus(){}},scheduleRenderUI(){},showToast:assert.fail,
+        document:{createElement:()=>({}),getElementById:()=>({replaceChildren(){}})},
+        spawnDamageNumberSprite:(x,y,z,label)=>numbers.push(label),
+        db:{ref:path=>path?{transaction:async()=>{attempts++;throw Error('maxretry');},get:async()=>({val:()=>hp})}:
+            {update:async patch=>{hp=p.health=patch['players/p/health'];writes.push(hp);}}}});
+    vm.runInContext(read('services.js')+'\n'+game.slice(game.indexOf('let nextAuraCheck='),game.indexOf('function connectEffects()'))+
+        "\nroleSpells=[{id:'a',name:'Recuperación',kind:'skill',passive:true,skillRole:'tanque',passiveCondition:'wounded',passiveStat:'healthRegen',passiveValue:4}];",ctx);
+    async function tick(){ctx.updateDecorAuras(p);await new Promise(resolve=>setImmediate(resolve));now+=1000;}
+    await tick();await tick();await tick();
+    assert.deepEqual(writes,[32,36]);
+    assert.deepEqual(numbers,['+4','+4']);
+    assert.equal(attempts,1);
+    p.health=20;hp=90;await tick();
+    hp=0;await tick();
+    assert.deepEqual(writes,[32,36]);
 });

@@ -213,6 +213,8 @@ function attachHandItem(c,node,copy,design){
     const rank=Number(design.split('-')[1])||0;
     if(node==='arma'){
         c.weapon=copy;
+        c.twoHanded=/^Vanguardia-(1|2|4|5|6|9|10)$/.test(design);
+        c.holstered=0;
         // El martillo tiene las caras sobre Z. Girarlo alrededor del mango
         // local Y conserva el punto de agarre y el eje de los demás diseños.
         copy.userData.hammer=design==='Vanguardia-5';
@@ -243,7 +245,7 @@ function alignWeapon(c,yaw=0,channel=0){
         const correction=c.channelAxis ||= new THREE.Quaternion(0,0,-Math.SQRT1_2,Math.SQRT1_2);
         turn.slerp(hand.multiply(correction),Math.min(1,channel));
     }
-    if(c.cannon){
+    if(c.cannon && !c.holstered){
         // El eje -Y del antebrazo debe coincidir con el eje +X del tubo.
         c.elbowR.quaternion.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
             .multiply(c.shoulderR.quaternion).invert().multiply(turn);
@@ -251,8 +253,44 @@ function alignWeapon(c,yaw=0,channel=0){
     }
     weapon.quaternion.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
         .multiply(c.shoulderR.quaternion).multiply(c.elbowR.quaternion).invert().multiply(turn);
+    if(c.twoHanded) weapon.rotateZ(-.26-(c.bladeTilt||0));
     if(weapon.userData.hammer) weapon.rotateY(Math.PI/2);
     weapon.position.set(-.029,.322,0).applyQuaternion(weapon.quaternion);
     weapon.position.x+=.029;
     weapon.position.y-=.322;
+}
+
+// Resolver el brazo de apoyo en coordenadas del torso, sin desplazar el arma.
+function supportGrip(c){
+    const v=c.gripVectors ||= Array.from({length:6},()=>new THREE.Vector3());
+    const [hand,axis,out,upper,lower,down]=v;
+    hand.set(.029,-.20,0);
+    c.torsoG.worldToLocal(c.weapon.localToWorld(hand));
+    hand.sub(c.shoulderL.position);
+    const reach=Math.min(.638,hand.length());
+    axis.copy(hand).normalize();
+    out.set(0,-.7,1).addScaledVector(axis,-axis.dot(out)).normalize();
+    upper.copy(axis).multiplyScalar(reach/2).addScaledVector(out,Math.sqrt(.32**2-(reach/2)**2));
+    lower.copy(axis).multiplyScalar(reach).sub(upper);
+    down.set(0,-1,0);
+    c.shoulderL.quaternion.setFromUnitVectors(down,upper.normalize());
+    const inverse=c.gripInverse ||= new THREE.Quaternion();
+    lower.applyQuaternion(inverse.copy(c.shoulderL.quaternion).invert());
+    c.elbowL.quaternion.setFromUnitVectors(down,lower.normalize());
+}
+function carryWeapon(c){
+    const host=c.twoHanded?c.torsoG:c.hipR;
+    const pos=c.carryPos ||= new THREE.Vector3();
+    const rot=c.carryRot ||= new THREE.Quaternion();
+    const q=c.carryLocal ||= new THREE.Quaternion();
+    const axis=c.carryAxis ||= new THREE.Vector3();
+    if(c.twoHanded) pos.set(-.23,.44,-.16);
+    else pos.set(0,-.14,-.18);
+    c.elbowR.worldToLocal(host.localToWorld(pos));
+    c.elbowR.getWorldQuaternion(rot).invert().multiply(host.getWorldQuaternion(q));
+    if(c.twoHanded) rot.multiply(q.setFromAxisAngle(axis.set(1,0,0),.68));
+    else rot.multiply(q.setFromAxisAngle(axis.set(0,0,1),-Math.PI/2));
+    pos.add(axis.set(-.029,.322,0).applyQuaternion(rot));
+    c.weapon.quaternion.slerp(rot,c.holstered);
+    c.weapon.position.lerp(pos,c.holstered);
 }

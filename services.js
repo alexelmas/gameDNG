@@ -239,7 +239,7 @@ function commitCraft(recipe, updates, announce=true, onSuccess=null) {
     const state = 'playerInventoryState/' + myId + '/';
     updates[state + 'workshop'] = Dungeon.advanceCraft(workshop, recipe.requiredLevel);
     return commitInventory(updates, () => {
-        if (announce) spawnPickupReceived(craftDefName(recipe.resultId),1);
+        if (announce && defs[recipe.resultId]?.kind==='skill') spawnPickupReceived(craftDefName(recipe.resultId),1);
         onSuccess?.();
     }, 'No se pudo fabricar.');
 }

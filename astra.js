@@ -25,7 +25,8 @@ const Astra = (() => {
         npcs[id]={id,name,level,role,model:'monster-'+model,creatorId:'system',mechanics,
             health:Math.round((45+level*18+level*level*1.6)*(role==='tanque'?1.15:1)),
             damage,speed:role==='tanque'?1.9:role==='melee'?3.1:2.4,vision:10,shortSight:true,
-            loot:[{category:'Componentes de reciclaje',chance:100},{category:'Recursos',chance:2}],
+            loot:[{category:'Componentes de reciclaje',chance:32},{category:'Recursos',chance:2},
+                {category:'Armaduras',minLevel:Math.max(1,level-4),maxLevel:level,chance:72}],
             patrolSpeed:1,patrolDistance:1,patrolPause:1.5,shooter,shootRange:6,
             scale:.86+level*.014,animSpeed:1,modelYaw:180,xp:10+level*4,gold:2+Math.floor(level/2),
             projectileFx,impactFx,chargeFx,projectileSound:'auto'};
@@ -62,10 +63,8 @@ const Astra = (() => {
             const saved=all[id];
             if(saved===base) continue;
             // Sustituir la regla antigua, incluso en copias guardadas por el editor.
-            const loot=Object.values(saved.loot||{}).filter(r=>r && (r.category!=='Recursos' || r.itemId));
-            for(const rule of base.loot){
-                if(!loot.some(r=>r.category===rule.category && r.chance===rule.chance && !r.minLevel && (r.maxLevel??30)>=30)) loot.push(rule);
-            }
+            const loot=Object.values(saved.loot||{}).filter(r=>r && (r.itemId || !base.loot.some(b=>b.category===r.category)));
+            loot.push(...base.loot);
             all[id]={...base,...saved,loot,vision:base.vision,shortSight:true,
                 patrolDistance:Math.min(saved.patrolDistance??base.patrolDistance,base.patrolDistance)};
         }
@@ -187,11 +186,11 @@ const Astra = (() => {
         ['switch','Interruptor general','Enciende recolectores y reanuda trabajos propios de la sala. También permite pausarlos.',[[coil],[plate],[chip]]],
         ['restart','Relé de autoencendido','Reanuda tus máquinas tras un corte de energía. Elegí la carga necesaria desde el módulo. Las pausas manuales se respetan.',[[coil],[chip],[cell]]],
         ['regulator','Regulador de consumo','Activá el ahorro en esta sala. Tus máquinas consumen 0,25 de energía/s y tardan cuatro veces más. Conservan el progreso. No se acumula.',[[coil],[cell],[plate]]],
-        ['sensor','Monitor de cosecha','Muestra la producción disponible y cuántos recolectores están llenos.',[[lens],[plate]]],
-        ['meter','Medidor de red','Indica la generación, el consumo y la energía sin reservar de la sala.',[[coil],[cell]]]
+        ['stabilizer','Estabilizador de energía','Desconecta las máquinas por etapas al bajar del 20 % de energía. Elegí hasta tres prioridades.',[[chip,3],[cell,2],[coil,3],[plate,2]]],
+        ['siphon','Antena de absorción','Extrae 0,18 de energía/s de un único enemigo a 6 m. Cada enemigo alimenta una sola antena.',[[core,5],[lens,4],[coil,6],[cell,4],[chip,4]]]
     ]){
         const id=item('red-'+utility,name,'Tecnología',lore,{utility,stackable:false,gridWidth:1});
-        recipe(id,name,inputs);
+        recipe(id,name,inputs,utility==='siphon'?5:utility==='stabilizer'?3:1);
     }
     for(const [code,name,target,task,inputs,color] of [
         ['riego','Riego por goteo',aloe,'cultivo de aloe',[[water,2],[resin]],0x70ed80],
@@ -200,7 +199,7 @@ const Astra = (() => {
         ['catalizador','Catalizador orgánico',resin,'producción de resina',[[aloe,2],[water]],0xda7bff],
         ['turbo','Controlador de impresión','print','impresión 3D',[[coil],[chip]],0xffdc50]
     ]){
-        const lore='Reduce un 25 % el tiempo de '+task+' en tus máquinas de esta sala. Desde el próximo lote. No se acumula.';
+        const lore='+25 % de velocidad de '+task+'.';
         const id=item('red-'+code,name,'Tecnología',lore,{utility:code,boostTarget:target,boostColor:color,stackable:false,gridWidth:1});
         recipe(id,name,inputs);
     }
@@ -275,11 +274,23 @@ const Astra = (() => {
         return {idle:false,tier,yieldTier:tier,startAt:now,readyAt:now+duration};
     }
     const capacity=5;
+    // El orden por ID conserva las parejas aunque Firebase entregue otra enumeración.
+    function boostPartner(item,devices){
+        const target=item?.boostTarget || (item?.craftStation?'print':item?.collectInto);
+        if(!target || !item.ownerId || !devices) return;
+        const machines=[],modules=[];
+        for(const d of Object.values(devices)){
+            if(d.ownerId!==item.ownerId || d.location?.type!=='world' || d.location.picking) continue;
+            if(d.boostTarget===target) modules.push(d);
+            else if((d.craftStation?'print':d.collectInto)===target) machines.push(d);
+        }
+        const [own,other]=item.boostTarget?[modules,machines]:[machines,modules];
+        const sort=(a,b)=>String(a.id).localeCompare(String(b.id));
+        const index=own.sort(sort).findIndex(d=>d.id===item.id);
+        return other.sort(sort)[index<0 && !item.location ? 0 : index];
+    }
     function productionFactor(machine,devices){
-        const target=machine?.craftStation?'print':machine?.collectInto;
-        if(!target || !machine.ownerId || !devices) return 1;
-        return Object.values(devices).some(d=>d.boostTarget===target && d.ownerId===machine.ownerId &&
-            d.location?.type==='world' && !d.location.picking) ? .75 : 1;
+        return boostPartner(machine,devices) ? .8 : 1;
     }
     function unitTime(item,tier=item.location?.tier ?? item.machineTier ?? 0,devices){
         return Math.max(1,Math.round(1000*growthSeconds(item,tier)*productionFactor(item,devices)/harvestAmount(item,tier)));
@@ -338,6 +349,6 @@ const Astra = (() => {
         }
         return {changes,outputs,rewards};
     }
-    return {catalog,npcs,npcCatalog,shopSpawn,recipes,machine,starterMachines,parts,harvests,craftGroup,auraAt,craftDuration,migrateHarvest,growthSeconds,harvestAmount,cycle,capacity,productionFactor,unitTime,stock,upgrade,upgradeCost,salvage};
+    return {catalog,npcs,npcCatalog,shopSpawn,recipes,machine,starterMachines,parts,harvests,craftGroup,auraAt,craftDuration,migrateHarvest,growthSeconds,harvestAmount,cycle,capacity,boostPartner,productionFactor,unitTime,stock,upgrade,upgradeCost,salvage};
 })();
 if (typeof module!=='undefined') module.exports=Astra;

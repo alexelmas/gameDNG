@@ -17,7 +17,71 @@ function exposedEdges(tiles,x,z) {
     return edges;
 }
 
-const activeGates=new Set();
+const activeGates=new Set(),animatedTiles=new Set();
+let gateLocks={};
+function toggleGateAtPointer(){
+    if(!activeGates.size) return false;
+    const hit=raycaster.intersectObjects([...activeGates],true)[0];
+    if(!hit) return false;
+    let tile=hit.object;
+    while(tile && !activeGates.has(tile)) tile=tile.parent;
+    if(!tile) return false;
+    const key=tile.gateKey,me=players[myId];
+    if(!me || Math.hypot(me.x-tile.position.x,me.z-tile.position.z)>12){
+        showToast('Acercate a menos de 12 m para bloquear la puerta.');
+        return true;
+    }
+    const lock=!gateLocks[key];
+    if(lock && Object.values(players).some(p=>Math.hypot(p.x-tile.position.x,p.z-tile.position.z)<1.3)){
+        showToast('Despejá el paso antes de bloquear la puerta.');
+        return true;
+    }
+    db.ref('world/gateLocks/'+key).set(lock||null).then(()=>showToast(lock?'Puerta bloqueada':'Puerta desbloqueada','info'),
+        ()=>showToast('No se pudo guardar el bloqueo.'));
+    return true;
+}
+function lockedFloor(x,z){
+    const key=tileKey(Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE));
+    return floorTiles[key]==='t:puerta' && gateLocks[key];
+}
+function installTileEffect(tile,style,gx,gz){
+    const vapor=style.name==='Muelle';
+    const mesh=new THREE.Mesh(vapor?new THREE.SphereGeometry(.1,6,4):new THREE.PlaneGeometry(.31,.035),
+        new THREE.MeshBasicMaterial({color:vapor?0xc5eaf9:style.light,transparent:true,depthWrite:false}));
+    tile.fx={mesh,style:style.name,offset:tileRandom(gx,gz)()*8};
+    animatedTiles.add(tile);
+    addDetail(tile,mesh);
+}
+function animateFloorDetails(){
+    const me=players[myId];
+    if(!me) return;
+    const time=performance.now()/1000;
+    for(const tile of animatedTiles){
+        const {mesh,style,offset}=tile.fx,p=tile.position;
+        mesh.visible=tile.visible && Math.hypot(me.x-p.x,me.z-p.z)<10 && (!sight || sight.visible(p));
+        if(!mesh.visible) continue;
+        const t=(time+offset)%5/5;
+        let x=0,y=.68,h=.035,opacity=.65;
+        if(style==='Muelle'){
+            const f=Math.min(1,t*2.6);
+            x=-.52+.12*Math.sin(f*4);y=.06;h=.05+f*.85;
+            mesh.scale.set(1+f,1+f,1+3*f);
+            opacity=.19*Math.sin(f*Math.PI);
+        }else if(style==='Nexo'){
+            x=.51*Math.sin(t*6.283);y=.83;opacity*=Math.sin(t*Math.PI);
+        }else if(style==='Pulso'){
+            opacity=.15+.8*Math.pow(Math.sin(t*Math.PI),8);
+        }else{
+            const d=t*1.8;
+            x=-.61+Math.min(.37,Math.max(0,d-.75));
+            y=1-Math.min(.75,d)-Math.max(0,d-1.12);
+            mesh.rotation.z=d>.75 && d<1.12?0:Math.PI/2;
+            opacity*=Math.sin(t*Math.PI);
+        }
+        mesh.position.set(x,y,terrainHeightAt(p.x+x,p.z-y)+h);
+        mesh.material.opacity=opacity;
+    }
+}
 let tileDetailMaterial;
 
 function detailMaterial(){
@@ -51,6 +115,16 @@ function facets(){
 
 function clearTileDetails(tile){
     activeGates.delete(tile);
+    animatedTiles.delete(tile);
+    tile.fx?.mesh.material.dispose();
+    tile.gateLight?.material.dispose();
+    if(tile.lockIcon){
+        tile.remove(tile.lockIcon);
+        tile.lockIcon.material.map.dispose();
+        tile.lockIcon.material.dispose();
+        tile.lockIcon=null;
+    }
+    tile.fx=tile.gateLight=null;
     for(const child of tile.details||[]){
         tile.remove(child);
         child.geometry.dispose();
@@ -112,17 +186,81 @@ function installGate(tile,turn,base){
     }
     tile.slideAxis=turn?'y':'x';
     tile.openAmount=0;
+    tile.gateLight=new THREE.Mesh(new THREE.BoxGeometry(.52,.39,.075),new THREE.MeshBasicMaterial({color:0x289aff}));
+    tile.gateLight.position.z=base+2.145;
+    tile.gateLight.rotation.z=turn?Math.PI/2:0;
+    addDetail(tile,tile.gateLight);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=96;
+    const icon=tile.lockIcon=new THREE.Sprite(new THREE.SpriteMaterial({
+        map:new THREE.CanvasTexture(canvas),depthWrite:false,transparent:true
+    }));
+    icon.position.z=base+2.7;
+    tile.add(icon);
     activeGates.add(tile);
+}
+
+// Cruzar una vez por apertura, aunque el tirador ya tenga al jugador a tiro.
+function npcGateExit(enemy,target){
+    for(const tile of activeGates){
+        if(!tile.opening || tile.openAmount<.85 || gateLocks[tile.gateKey]) continue;
+        const center=tile.position;
+        if(Math.hypot(target.x-center.x,target.z-center.z)>CELL_SIZE ||
+           Math.hypot(enemy.x-center.x,enemy.z-center.z)>CELL_SIZE*2.5) continue;
+        const axis=tile.slideAxis==='x'?'z':'x';
+        const crossing=tile.crossing??=new Map();
+        let side=crossing.get(enemy.id);
+        if(side===0) continue;
+        if(!side){
+            side=Math.sign(enemy[axis]-center[axis]);
+            if(!side || (target[axis]-center[axis])*side>CELL_SIZE*.35) continue;
+            crossing.set(enemy.id,side);
+        }
+        if((enemy[axis]-center[axis])*side<=-CELL_SIZE*.55){
+            crossing.set(enemy.id,0);
+            continue;
+        }
+        const goal={x:center.x,z:center.z};
+        goal[axis]-=side*CELL_SIZE;
+        if(hasFloorAt(goal.x,goal.z) && !npcLineBlocked(enemy,goal,.9)) return goal;
+    }
 }
 
 function animateGates(dt){
     if(!activeGates.size) return;
     const people=Object.values(players);
     for(const tile of activeGates){
-        const near=people.some(p=>p.health!==0 &&
+        const near=!gateLocks[tile.gateKey] && people.some(p=>p.health!==0 &&
             (p.x-tile.position.x)**2+(p.z-tile.position.z)**2<=CELL_SIZE**2);
+        if(near!==!!tile.opening){
+            tile.opening=near;
+            if(!near) tile.crossing?.clear();
+            globalThis.gameAudio?.play(near?'gateOpen':'gateClose',tile.position.x,tile.position.z);
+        }
         tile.openAmount=Math.max(0,Math.min(1,tile.openAmount+(near?1:-1)*dt*3));
         const f=tile.openAmount;
+        const locked=!!gateLocks[tile.gateKey];
+        tile.gateLight?.material.color.setHex(locked?0xff293c:f>=.85?0x27ff81:0x289aff);
+        const icon=tile.lockIcon;
+        if(icon){
+            const now=performance.now();
+            if(icon.locked!==locked){
+                icon.locked=locked;
+                icon.changed=now;
+                const ctx=icon.material.map.image.getContext('2d');
+                ctx.clearRect(0,0,96,96);
+                ctx.fillStyle='#101a28';ctx.beginPath();ctx.arc(48,48,45,0,Math.PI*2);ctx.fill();
+                ctx.strokeStyle=ctx.fillStyle=locked?'#ff5965':'#50ffae';
+                ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(32,48);ctx.lineTo(32,34);
+                ctx.arc(48,34,16,Math.PI,Math.PI*2);if(locked)ctx.lineTo(64,48);ctx.stroke();
+                ctx.fillRect(23,44,50,34);ctx.fillStyle='#101a28';ctx.fillRect(44,53,8,15);
+                icon.material.map.needsUpdate=true;
+            }
+            const t=(now-icon.changed)/1000;
+            icon.visible=locked || f>0 || t<1.2;
+            icon.scale.setScalar(.69+.16*Math.sin(Math.min(1,t*2)*Math.PI));
+            icon.position.z=tile.gateLight.position.z+.64+.045*Math.sin(now*.003);
+        }
         for(const leaf of tile.leaves){
             leaf.visible=f<1;
             leaf.scale[tile.slideAxis]=1-f*f*(3-2*f);
@@ -138,6 +276,7 @@ function updateTileWalls(tile,gx,gz,value) {
     clearTileDetails(tile);
     const gate=value==='t:puerta';
     const style=typeof value==='string' && value.startsWith('t:') ? floorCatalog.get(value.slice(2)) : null;
+    if(['Nexo','Muelle','Pulso','Circuito'].includes(style?.name)) installTileEffect(tile,style,gx,gz);
     if(style?.grass) grassPatch(tile,gx,gz,style.grass);
     if (!edges.length && !gate) return;
     const height=2*(style?.wallHeight ?? .68);
@@ -179,6 +318,7 @@ function updateTileWalls(tile,gx,gz,value) {
         // Pórtico orientado según el pasillo. Comparte geometría y material con los muros.
         const turn=edges.some(e=>e.nz) && !edges.some(e=>e.nx);
         const base=(cornerHeight(gx,gz)+cornerHeight(gx+1,gz+1))/2;
+        tile.gateKey=gx+'_'+gz;
         installGate(tile,turn,base);
         function beam(x,w,z,h,depth,shade){
             const ring=y=>[[-w,-depth],[w,-depth],[w,depth],[-w,depth]].map(([u,v])=>
@@ -296,7 +436,8 @@ function cableFlow(grid,nodes){
             }
         }
         if(target && load.boosted){
-            const boosters=keys(n=>n.item.boostTarget===target);
+            const partner=load.partner;
+            const boosters=keys(n=>n.item.boostTarget===target && (partner===undefined || partner===n.item.id));
             if(boosters.size) sources.push(boosters);
         }
         feed(load,true,sources);
@@ -337,7 +478,8 @@ function updateCableFlow(working,now){
         const regulating=pool?.regulator===id;
         const boosted=(job||loc).boosted!==false;
         signature+=Number(!!running)+2*!!loc.pausedAt+4*!!loc.switchedOn+8*regulating+16*!!loc.picking+32*boosted+',';
-        nodes.push({key,item,running,regulating,boosted});
+        const partner=running && typeof Astra!=='undefined' && Astra.boostPartner ? Astra.boostPartner(item,items)?.id||null : undefined;
+        nodes.push({key,item,running,regulating,boosted,partner});
     }
     const eco=!!pool?.regulator;
     if(grid.eco!==eco){
@@ -448,8 +590,8 @@ function refreshMachineCables(floorChanged=false){
                     }
                     if(!side){
                         // Sin suelo libre, mantener el enlace dentro de las bases.
-                        const edge=power ? .78 : .59;
-                        wire.quad(point(.34,edge-width),point(.34,edge+width),
+                        const edge=power ? .38 : .22;
+                        wire.quad(point(.06,edge-width),point(.06,edge+width),
                             point(half,edge+width),point(half,edge-width),color);
                         return;
                     }
@@ -467,7 +609,7 @@ function refreshMachineCables(floorChanged=false){
                     const a=path(-width),b=path(width);
                     for(let i=1;i<a.length;i++) wire.quad(a[i-1],b[i-1],b[i],a[i],color);
                 }
-                const lift=side ? .03 : .26;
+                const lift=side ? .03 : .045;
                 loop(.071,lift,0x121923);
                 core(loop,.03,lift+.009);
                 continue;

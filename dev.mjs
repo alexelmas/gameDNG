@@ -7,6 +7,8 @@ function build() {
     execFileSync(process.execPath, ['assets/models/build-world-models.mjs'], {stdio:'inherit'});
 }
 build();
+import {musicCatalog} from './music-catalog.mjs';
+watch('assets/audio',{recursive:true},musicCatalog);
 let timer;
 watch('assets/models', {recursive:true}, (_, file) => {
     if (file && extname(file) && !/\.glb$/i.test(file)) return;
@@ -16,7 +18,7 @@ watch('assets/models', {recursive:true}, (_, file) => {
     }, 450);
 });
 
-const types = {'.js':'text/javascript', '.html':'text/html', '.glb':'model/gltf-binary',
+const types = {'.mp3':'audio/mpeg','.js':'text/javascript', '.html':'text/html', '.glb':'model/gltf-binary',
     '.png':'image/png', '.jpg':'image/jpeg', '.webp':'image/webp', '.css':'text/css'};
 createServer((req,res) => {
     try {

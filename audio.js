@@ -23,8 +23,15 @@ globalThis.gameAudio = (() => {
             return;
         }
         if(!battle){
-            battle=new globalThis.Audio('assets/audio/combate.mp3');
-            battle.loop=true;
+            if(!tracks.combate.length) return;
+            function pickBattle(){
+                const options=tracks.combate.filter(t=>t!==battleTrack);
+                battleTrack=options[Math.floor(Math.random()*options.length)]||tracks.combate[0];
+                return battleTrack;
+            }
+            battle=new globalThis.Audio(pickBattle());
+            battle.loop=tracks.combate.length===1;
+            battle.onended=()=>{battle.src=pickBattle();if(battleMix && !document.hidden) battle.play().catch(()=>{});};
             battle.volume=0;
         }
         if(danger && battle.paused && volume && musicLevel && !battle.error)
@@ -35,7 +42,8 @@ globalThis.gameAudio = (() => {
         syncMusic();
     }
 
-    const tracks=['refugio','laguna','azoteas','jardines','orbita'];
+    const tracks=globalThis.musicLists || {normal:['refugio','laguna','azoteas','jardines','orbita'].map(t=>'assets/audio/normal/'+t+'.mp3'),combate:['assets/audio/combate/combate.mp3']};
+    let stageName='intro',battleTrack;
     const fadeSeconds=7, silenceMs=4000;
     let gapTimer=null, fadeTimer=null, switchAt=null, intro=fadeSeconds;
     let pendingTracks=[], currentTrack;
@@ -156,6 +164,8 @@ globalThis.gameAudio = (() => {
         xp:[['sine',587,587,.28,.045],['noise',1200,3800,.2,.09]],
         level:[...[147,220,294,440,587].map((f,i)=>['triangle',f,f,1.3,.095,i*.075])],
         build:[['noise',2700,900,.16,.25],['impact',1.2,1.2,.4,.28],['sine',146,55,.33,.22]],
+        gateOpen:[['noise',400,3200,.36,.12],['sine',95,165,.22,.04]],
+        gateClose:[['noise',2700,260,.36,.12],['sine',130,55,.14,.045,.21]],
         start:[['noise',140,1600,.47,.3],['sine',62,113,.45,.17],['noise',2400,480,.12,.19,.16]],
         ready:[['sine',440,440,.35,.12],['sine',660,660,.52,.09,.1]]
     };
@@ -261,8 +271,10 @@ globalThis.gameAudio = (() => {
 
     // Cada ronda incluye todos los temas. El último tampoco se repite al cambiar de ronda.
     function nextTrack(stage){
-        if(!pendingTracks.length) pendingTracks=tracks.slice();
+        if(!pendingTracks.length) pendingTracks=(tracks[stageName]?.length?tracks[stageName]:tracks.normal).slice();
+        if(!pendingTracks.length) return '';
         let choices=pendingTracks.filter(track=>track!==currentTrack);
+        if(!choices.length) choices=pendingTracks.slice();
         // El menú y la aparición pueden sonar en la misma partida. Recordarlos por separado.
         if(stage){
             try{
@@ -275,7 +287,18 @@ globalThis.gameAudio = (() => {
         if(stage){
             try{localStorage.setItem('astra.music.'+stage,currentTrack);}catch{}
         }
-        return 'assets/audio/'+currentTrack+'.mp3';
+        return currentTrack;
+    }
+    function setStage(name){
+        if(stageName===name) return;
+        stageName=name;
+        pendingTracks=[];
+        if(!music) return;
+        clearTimeout(gapTimer);
+        gapTimer=null;
+        dangerUntil=battleMix=0;
+        battle?.pause();
+        advanceTrack(.65,name);
     }
 
     function characterAppeared(){
@@ -303,8 +326,10 @@ globalThis.gameAudio = (() => {
     }
     function enterRoom(lobby){
         dangerUntil=0;
+        const switched=stageName!=='normal';
+        setStage('normal');
         if(!ctx) unlock();
-        else if(lobby) changeTrack();
+        else if(lobby && !switched) changeTrack();
         if(ctx?.state!=='suspended') return play('breath');
         // Si el navegador exige un gesto, evitar que suene después del zoom.
         const start=performance.now();
@@ -323,7 +348,7 @@ globalThis.gameAudio = (() => {
         if(!music) return;
         const muted=document.hidden || !volume || !musicLevel;
         if(battle){
-            battle.volume=volume*musicLevel*battleMix;
+            battle.volume=volume*musicLevel*battleMix*.72;
             if(muted) battle.pause();
         }
         if(muted || battleMix===1 || gapTimer!==null){
@@ -554,5 +579,5 @@ globalThis.gameAudio = (() => {
             engine.pan?.setTargetAtTime(pan,t,.065);
         }
     }
-    return {init,play,update,spell,projectile,charge,stopCharge,changeTrack,enterRoom,characterAppeared};
+    return {init,setStage,play,update,spell,projectile,charge,stopCharge,changeTrack,enterRoom,characterAppeared};
 })();

@@ -1,0 +1,415 @@
+// El chat pertenece a la sala. Las visitas pertenecen al refugio de cada personaje.
+const Visitors=(()=>{
+    const people=[
+        ['Vega','astronaut','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
+        ['Bruno','business-man','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
+        ['Tano','worker','Materiales',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
+        ['Alba','farmer','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
+        ['Luz','adventurer','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
+    ];
+    function offers(index,level,defs,astra,random=Math.random){
+        const tier=Math.min(5,Math.max(0,Math.floor((level-1)/5)));
+        const choose=list=>list[Math.floor(random()*list.length)];
+        const [aloe,water,ore,resin]=astra.harvests;
+        const med=Math.min(3,1+Math.floor((level-1)/10));
+        if(index===0) return [{give:'astra-energia-'+med,cost:20*med},{give:'astra-med-'+med,cost:25*med}];
+        if(index===2) return [ore,resin,water].map((take,i)=>({take,qty:2,give:astra.parts[i]}));
+        if(index===3) return [{take:water,qty:2,give:aloe},{take:aloe,qty:2,give:resin},{take:resin,qty:2,give:water}];
+        if(index===4) return [0,1,2].map(i=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1,cost:-3-i}));
+        const pool=Object.values(defs).filter(d=>d.armorPart && !['arma','holo'].includes(d.armorPart) &&
+            (d.levelReq||1)<=level && (d.levelReq||1)>=Math.max(1,level-4));
+        const cap=[200,500,900,1400,2000,2700][tier];
+        const result=[];
+        while(pool.length && result.length<4){
+            const d=choose(pool);
+            pool.splice(pool.indexOf(d),1);
+            result.push({give:d.id,cost:Math.round(cap*(.65+.35*random()))});
+        }
+        return result;
+    }
+    function schedule(now,index,random=Math.random){
+        return {index,at:now+600000+Math.floor(random()*301)*1000};
+    }
+    const stay=300000,gap=120000;
+    function spread(plans,now){
+        let next=now;
+        for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
+            if(plan.until) continue;
+            plan.at=Math.max(plan.at,next);
+            next=plan.at+gap;
+        }
+    }
+    function schedules(now,saved){
+        const plans=people.map((_,index)=>{
+            const p=saved?.[index];
+            if(p?.index!==index || !Number.isFinite(p.at) || p.until<=now) return schedule(now,index);
+            return {index,at:p.at,level:p.level,until:p.until,sold:Array.isArray(p.sold)?p.sold:[]};
+        });
+        spread(plans,now);
+        return plans;
+    }
+    function stock(plan,level,defs,astra){
+        // La misma visita conserva el surtido sin leer precios del almacenamiento local.
+        let seed=(plan.at+plan.index*997)|0;
+        return offers(plan.index,level,defs,astra,()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296);
+    }
+    return {people,offers,schedule,schedules,stock,spread,stay,gap};
+})();
+if(typeof document!=='undefined') (()=>{
+    const make=(tag,cls,parent=document.body)=>{
+        const el=document.createElement(tag);el.className=cls;parent.append(el);return el;
+    };
+    const input=make('input','room-chat'),clock=make('div','visit-clock',document.getElementById('status-stack')),shop=make('section','visit-shop');
+    const remaining=make('div','visit-clock visit-remaining',document.getElementById('status-stack'));
+    input.hidden=clock.hidden=remaining.hidden=shop.hidden=true;
+    input.maxLength=120;input.placeholder='Mensaje a la sala · Enter para enviar';
+    input.autocomplete='off';
+    const bubbles=new Map(),point=new THREE.Vector3();
+    const guests=new Map();
+    let hovered=null,visitorRing=null;
+    let room='',chat,selected,plans,key,previous=0,second=0,lastSent=0;
+    function say(id,text,at){
+        if(typeof text!=='string' || !Number.isFinite(at) || Math.abs(serverNow()-at)>6000) return;
+        const el=bubbles.get(id)?.el || make('div','room-bubble');
+        el.textContent=text.slice(0,120);
+        bubbles.set(id,{el,until:at+6000});
+    }
+    function receive(snap){
+        const msg=snap.val();
+        if(msg) say(snap.key,msg.text,msg.at);
+    }
+    function hideInput(){input.value='';input.hidden=true;input.blur();}
+    window.addEventListener('keydown',e=>{
+        if(!room || e.isComposing) return;
+        if(!input.hidden){
+            e.stopImmediatePropagation();
+            if(e.key==='Escape'){e.preventDefault();hideInput();}
+            if(e.key!=='Enter' || e.repeat) return;
+            e.preventDefault();
+            const text=input.value.trim(),at=serverNow();
+            if(text && at-lastSent<850) return;
+            hideInput();
+            if(!text) return;
+            lastSent=at;
+            const ref=chat.child(myId);
+            ref.set({text,at}).catch(()=>showToast('No se pudo enviar el mensaje.'));
+            setTimeout(()=>ref.transaction(m=>m?.at===at?null:undefined).catch(()=>{}),6500);
+            return;
+        }
+        if(e.key==='Escape' && !shop.hidden){
+            e.stopImmediatePropagation();e.preventDefault();shop.hidden=true;return;
+        }
+        if(e.key!=='Enter' || e.repeat || e.target.closest?.('input,textarea,select,[contenteditable=true]') ||
+           document.querySelector('dialog[open]')) return;
+        e.preventDefault();e.stopImmediatePropagation();input.hidden=false;input.focus();
+    },true);
+    function leave(v){
+        v.mixer.stopAllAction();
+        v.root.parent?.remove(v.root);
+        v.root.traverse(o=>{if(o.isSkinnedMesh) o.skeleton.boneTexture?.dispose();});
+        guests.delete(v.id);
+        if(hovered===v) hovered=null;
+        if(visitorRing && !guests.size) visitorRing.visible=false;
+        delete npcPathCache[v.id];
+        bubbles.get(v.id)?.el.remove();bubbles.delete(v.id);
+        if(selected===v){selected=null;shop.hidden=true;}
+    }
+    function finish(v,expired=false){
+        if(!guests.has(v.id)) return;
+        if(tradingNow && !expired) return showToast('Esperá a que termine el intercambio.');
+        const now=serverNow(),pos=v.root.position;
+        plans[v.index]=Visitors.schedule(now,v.index);
+        Visitors.spread(plans,now);
+        save();
+        if(selected===v){selected=null;shop.hidden=true;}
+        if(hovered===v) hovered=null;
+        v.machine=null;
+        v.leaving=now;
+        v.next=v.talk=Infinity;
+        delete npcPathCache[v.id];
+        const exits=spots(pos,true).reverse();
+        v.goal=exits.find(p=>!npcLineBlocked(pos,p,.28)) || exits.find(p=>npcPath(pos,p,.28));
+        say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuidá esas plantas!','¡Hasta pronto!'][v.index],now);
+        second=0;
+    }
+    function setRoom(id,now){
+        if(chat){chat.off('child_added',receive);chat.off('child_changed',receive);}
+        chat=null;room=id;for(const v of guests.values()) leave(v);
+        hideInput();clock.hidden=remaining.hidden=true;
+        for(const b of bubbles.values()) b.el.remove();
+        bubbles.clear();plans=null;
+        if(!id) return;
+        chat=db.ref('runtime/chat');
+        chat.on('child_added',receive);chat.on('child_changed',receive);
+        if(!Dungeon.isLobby(activeDungeonId)) return;
+        key='astra.visits.'+myId;
+        let saved;
+        try{saved=JSON.parse(localStorage.getItem(key));}catch{}
+        plans=Visitors.schedules(now,saved);
+        save();
+        second=0;
+    }
+    function save(){try{localStorage.setItem(key,JSON.stringify(plans));}catch{}}
+    function trade(v,offer){
+        if(v!==selected || !guests.has(v.id) || tradingNow || !playerReady || shop.hidden) return;
+        const plan=plans[v.index],sku=offer.give||offer.take;
+        if(v.leaving || plan.sold.includes(sku)) return;
+        const updates={};
+        let free;
+        if(offer.take){
+            let need=offer.qty;
+            for(const entry of getZoneItems('bag')){
+                if(entry.defId!==offer.take || entry.permanent || !isInventoryBagItem(entry,myId)) continue;
+                const count=entry.stackCount||1,path='instances/items/'+entry.id;
+                if(count>need) updates[path+'/stackCount']=count-need;
+                else {updates[path]=null;free=slotOf(entry);}
+                need-=count;
+                if(need<=0) break;
+            }
+            if(need>0) return showToast('Te falta '+need+' × '+defs[offer.take].name+'.');
+        }
+        if(offer.give){
+            if(!defs[offer.give]) return;
+            const stack=findBagStack(offer.give);
+            if(stack) updates['instances/items/'+stack.id+'/stackCount']=(stack.stackCount||1)+1;
+            else{
+                const slot=free??freeBagSlots(1)[0];
+                if(slot==null) return showToast('Necesitás espacio en la mochila.');
+                const made=makeCraftInstance(offer.give,{type:'inventory'},slot,false);
+                updates['instances/items/'+made.id]=made.data;
+            }
+        }
+        commitInventory(updates,()=>{
+            plan.sold.push(sku);
+            plan.until=serverNow()+Visitors.stay;
+            if(plans?.[v.index]===plan) save();
+            if(v===selected && !shop.hidden) openShop(v);
+            scheduleRenderUI();showToast('Intercambio completado.','ready');
+        },
+            'No se pudo completar el intercambio.',offer.cost||0);
+    }
+    function refreshRequirements(){
+        if(shop.hidden) return;
+        const bag=getZoneItems('bag');
+        for(const btn of shop.children){
+            const o=btn.requirement;
+            if(!o) continue;
+            let have=0;
+            for(const item of bag) if(item.defId===o.take && !item.permanent && isInventoryBagItem(item,myId))
+                have+=item.stackCount||1;
+            btn.disabled=have<o.qty;
+            btn.notice.hidden=!btn.disabled;
+            btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tenés '+defs[o.take].name;
+        }
+    }
+    function openShop(v){
+        selected=v;
+        shop.replaceChildren();shop.hidden=false;
+        const plan=plans[v.index];
+        plan.until=serverNow()+Visitors.stay;
+        second=0;
+        if(!plan.level){
+            plan.level=players[myId].level||1;
+            plan.sold=[];
+        }
+        save();
+        const offers=Visitors.stock(plan,plan.level,defs,Astra).filter(o=>
+            !plan.sold.includes(o.give||o.take) && (!o.take||defs[o.take]) && (!o.give||defs[o.give]));
+        const close=make('button','visit-close',shop);close.textContent='×';close.onclick=()=>shop.hidden=true;
+        make('strong','',shop).textContent=v.info[0]+' · '+v.info[2];
+        if(!offers.length) make('p','',shop).textContent='Ofertas agotadas.';
+        for(const o of offers){
+            const btn=make('button','visit-offer',shop);
+            const pay=o.take?o.qty+' × '+defs[o.take].name:o.cost+' CR';
+            btn.textContent=(o.give?defs[o.give].name:'+'+(-o.cost)+' CR')+'  ·  Por '+pay;
+            if(o.take){
+                btn.requirement=o;
+                btn.notice=make('small','visit-missing',btn);
+            }
+            setItemTooltip(btn,defs[o.give||o.take]);
+            btn.onclick=()=>trade(v,o);
+        }
+        refreshRequirements();
+        const end=make('button','visit-offer visit-end',shop);
+        end.textContent='Finalizar';end.onclick=()=>finish(v);
+    }
+    // Cápsula de selección independiente de los huesos animados del GLB.
+    const foot=new THREE.Vector3(),head=new THREE.Vector3();
+    function visitorUnderPointer(){
+        let best=Infinity,hit=null;
+        for(const v of guests.values()){
+            const p=v.root.position;
+            if(v.leaving || (sight && !sight.visible(p))) continue;
+            foot.set(p.x,p.y+.14,p.z);
+            head.set(p.x,p.y+1.05,p.z);
+            const distance=raycaster.ray.distanceSqToSegment(foot,head);
+            if(distance<.52**2 && distance<best){best=distance;hit=v;}
+        }
+        return hit;
+    }
+    globalThis.hoverVisitor=()=>{hovered=visitorUnderPointer();return !!hovered;};
+    globalThis.clickVisitor=()=>{
+        const hit=visitorUnderPointer();
+        if(!hit) return false;
+        openShop(hit);return true;
+    };
+    function spots(me,departure=false){
+        const places=[];
+        for(const key of Object.keys(floorTiles)){
+            const [i,j]=key.split('_').map(Number),x=(i+.5)*CELL_SIZE,z=(j+.5)*CELL_SIZE;
+            const dist=Math.hypot(x-me.x,z-me.z);
+            if(!departure && [...guests.values()].some(v=>{
+                const p=v.goal||v.root.position;
+                return Math.hypot(p.x-x,p.z-z)<1 || Math.hypot(v.root.position.x-x,v.root.position.z-z)<1;
+            })) continue;
+            if(dist>.8 && !lockedFloor(x,z) && !blockedByHitbox(x,z,.32)){
+                const edge=departure && (!floorTiles[(i-1)+'_'+j] || !floorTiles[(i+1)+'_'+j] ||
+                    !floorTiles[i+'_'+(j-1)] || !floorTiles[i+'_'+(j+1)]);
+                places.push({x,z,dist,edge});
+            }
+        }
+        return places.sort((a,b)=>Number(a.edge)-Number(b.edge) || a.dist-b.dist);
+    }
+    function arrive(me,now,plan,id){
+        const info=Visitors.people[plan.index],model='personaje-'+info[1];
+        if(requestModel(model) || !worldModelTemplates[model]) return;
+        const places=spots(me);
+        const start=places.at(-1) || me;
+        if(!start) return;
+        const root=new THREE.Group(),body=THREE.SkeletonUtils.clone(worldModelTemplates[model]);
+        normalizeSkinnedModelScale(body);
+        root.scale.setScalar(.5);
+        root.add(body);
+        root.position.set(start.x,terrainHeightAt(start.x,start.z),start.z);
+        scene.add(root);
+        const mixer=new THREE.AnimationMixer(body),clips=worldModelAnimations[model]||[];
+        const walk=clips.find(c=>/walk/i.test(c.name)) || autoNpcClip(clips,'Run'),idle=autoNpcClip(clips,'Idle');
+        if(!plan.until){
+            plan.until=now+Visitors.stay;
+            Visitors.spread(plans,now+Visitors.gap);
+            save();
+        }
+        guests.set(id,{id,index:plan.index,root,mixer,info,
+            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle),next:now+1200,talk:now+7000+Math.random()*7000,step:0});
+        say(id,info[0]+' · '+info[2],now);
+    }
+    function tour(v,me,now){
+        const pos=v.root.position;
+        const places=spots(me).filter(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>.5);
+        const distant=places.filter(p=>p.dist>=3);
+        const choices=distant.length?distant:places;
+        if(!choices.length){v.next=now+5000;return;}
+        const machines=Object.values(items).filter(m=>Astra.machine(m) && m.location?.type==='world' && !m.location.picking);
+        const stops=[];
+        for(const machine of machines){
+            const loc=machine.location;
+            if([...guests.values()].some(g=>g!==v && g.machine===machine.id)) continue;
+            const near=choices.filter(p=>Math.hypot(p.x-loc.x,p.z-loc.z)<=CELL_SIZE*1.15);
+            if(near.length) stops.push({machine,near});
+        }
+        const fresh=stops.filter(s=>s.machine.id!==v.lastMachine);
+        const options=fresh.length?fresh:stops;
+        const stop=v.step++%4!==3 && options[Math.floor(Math.random()*options.length)];
+        const route=stop?stop.near:choices;
+        v.goal=route[Math.floor(Math.random()*route.length)];
+        v.machine=stop?.machine.id;
+        v.next=now+30000;
+        v.inspecting=false;
+        delete npcPathCache[v.id];
+    }
+    function observation(m){
+        if(m.craftStation) return '¡Con esta impresora podría fabricar repuestos para mi nave!';
+        if(m.recycler) return 'Me vendría bien una recicladora así en el taller.';
+        if(m.battery) return 'Esta batería genera '+(1+(m.location.tier||0))+' de energía por segundo.';
+        if(m.renewable) return 'Mirá cómo funciona el módulo de '+(defs[m.collectInto]?.name||'recolección')+'…';
+        return 'Qué buena instalación. ¿Cómo conectaron '+m.name+'?';
+    }
+    function walk(v,me,now,dt){
+        const pos=v.root.position;
+        const paused=v.leaving ? now-v.leaving<1100 : v===selected && !shop.hidden;
+        if(v.leaving && ((!v.goal && now-v.leaving>2600) || now-v.leaving>18000)){
+            leave(v);
+            return;
+        }
+        if(!v.leaving && !paused && now>=v.next) tour(v,me,now);
+        if(now>=v.talk && !paused && !v.machine){
+            const lines=v.info[3];
+            say(v.id,lines[Math.floor(Math.random()*lines.length)],now);
+            v.talk=now+14000+Math.random()*9000;
+        }
+        let moving=false;
+        if(v.goal && !paused){
+            const {x,z}=v.goal;
+            if(Math.hypot(pos.x-x,pos.z-z)<.14){
+                v.goal=null;
+                if(!v.leaving) v.next=now+9000+Math.random()*5500;
+            }
+            else{
+                const next=npcNextStep({id:v.id,x:pos.x,z:pos.z},x,z,dt*1.1,.28);
+                moving=Math.hypot(next.x-pos.x,next.z-pos.z)>.0001;
+                if(moving){
+                    v.root.rotation.y=Math.atan2(next.x-pos.x,next.z-pos.z);
+                    pos.set(next.x,terrainHeightAt(next.x,next.z),next.z);
+                }
+            }
+        }
+        if(!moving && !v.leaving){
+            const machine=v.machine && items[v.machine];
+            const loc=machine?.location;
+            if(paused) v.root.rotation.y=Math.atan2(me.x-pos.x,me.z-pos.z);
+            else if(v.machine && !v.goal){
+                if(loc?.type==='world' && Math.hypot(loc.x-pos.x,loc.z-pos.z)<=CELL_SIZE*1.3){
+                    v.root.rotation.y=Math.atan2(loc.x-pos.x,loc.z-pos.z);
+                    if(!v.inspecting){
+                        v.inspecting=true;
+                        v.lastMachine=v.machine;
+                        say(v.id,observation(machine),now);
+                        v.talk=now+16000;
+                    }
+                }else {v.machine=null;v.next=now;}
+            }
+        }
+        const action=moving?v.walk:v.idle;
+        if(v.current!==action){
+            v.current?.fadeOut(.18);action?.reset().fadeIn(.18).play();v.current=action;
+        }
+        v.mixer.update(dt);
+    }
+    globalThis.updateSocial=now=>{
+        const me=players[myId],id=playerReady && me && activeDungeonId && !isStartScreenOpen()?activeDungeonId+'/'+myId:'';
+        if(id!==room) setRoom(id,now);
+        if(!id) return;
+        const dt=Math.min(.1,Math.max(0,now-previous)/1000);previous=now;
+        if(plans && now>=second){
+            second=now+1000;
+            const rows=[],here=[];
+            const duration=ms=>{
+                const seconds=Math.max(0,Math.ceil(ms/1000));
+                return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+            };
+            refreshRequirements();
+            for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
+                const id='@'+plan.index,name=Visitors.people[plan.index][0];
+                if(now>=plan.at && !guests.has(id)) arrive(me,now,plan,id);
+                const v=guests.get(id);
+                if(v && !v.leaving && now>=plan.until && !(tradingNow && selected===v)) finish(v,true);
+                if(v) here.push(name+(v.leaving?' · Despidiéndose':' · '+duration(plan.until-now)));
+                else rows.push(name+(plan.at>now?' · '+duration(plan.at-now):' · Llegando…'));
+            }
+            clock.hidden=!rows.length;
+            remaining.hidden=!here.length;
+            clock.textContent='Próximas visitas\n'+rows.join('\n');
+            remaining.textContent='Tiempo de visita\n'+here.join('\n');
+        }
+        for(const v of guests.values()) walk(v,me,now,dt);
+        const focus=!shop.hidden?selected:pointerOnCanvas?hovered:null;
+        if(focus || visitorRing) visitorRing=placeTargetRing(visitorRing,focus,focus?.root,0x72e8ff,false);
+        for(const [key,b] of bubbles){
+            const p=guests.get(key)?.root.position||players[key];
+            if(!p || now>=b.until){b.el.remove();bubbles.delete(key);continue;}
+            point.set(p.x,(p.y||0)+(guests.has(key)?1.45:(p.healthBar?.sprite?.position.y??1.6)+.4),p.z).project(camera);
+            b.el.hidden=!!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
+            b.el.style.left=(point.x+1)*innerWidth/2+'px';b.el.style.top=(1-point.y)*innerHeight/2+'px';
+        }
+    };
+})();

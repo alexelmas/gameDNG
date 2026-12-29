@@ -44,7 +44,18 @@ function astraModel(id) {
             for(let j=0;j<3;j++) box(black,side*.49,.29,.18*j-.18,.035,.16,.085);
         }
         const boost=Astra.catalog[id]?.boostColor;
-        if(code==='red-restart'){
+        if(code==='red-siphon'){
+            drum(iron,0,1.14,0,.085,1.32);
+            for(let i=0;i<5;i++) drum(brass,0,.66+i*.12,0,.21,.06);
+            for(let i=0;i<3;i++) ring(blue,0,1.45+i*.21,0,.4-i*.09,.03,.7).rotation.x=Math.PI/2;
+            drum(mint,0,2,0,.08,.22,.8);
+        }else if(code==='red-stabilizer'){
+            for(let i=-1;i<=1;i++){
+                const h=.69-i*.16;
+                box(iron,i*.28,.52+h/2,0,.24,h,.48);
+                box([mint,amber,red][i+1],i*.28,.5+h,.25,.18,.11,.04,.75);
+            }
+        }else if(code==='red-restart'){
             for(const side of [-1,1]){
                 drum(black,side*.31,.72,0,.14,.39);
                 for(const h of [.57,.72,.87]) drum(brass,side*.31,h,0,.15,.06);
@@ -73,14 +84,30 @@ function astraModel(id) {
             box(rust,0,.064,0,.022,.16,.018);
             parent.rotation.z=-1;
         }else if(boost){
-            const count=code==='red-turbo'?3:2;
-            for(let i=0;i<count;i++){
-                const x=(i-(count-1)/2)*.28;
-                drum(iron,x,.79,0,.128,.54);
-                drum(boost,x,.8,0,.135,.32,.56);
-                for(const h of [.63,.94,1.05]) drum(bone,x,h,0,.14,.045);
+            if(code==='red-broca'){
+                for(let i=0;i<6;i++) drum(i%2?iron:brass,0,.6+i*.11,0,.33-i*.04,.14,0,.28-i*.04);
+                drum(boost,0,.57,0,.36,.06,.6);
+            }else if(code==='red-turbo'){
+                for(const x of [-.35,.35]) box(bone,x,.85,0,.09,.69,.14);
+                box(iron,0,1.15,0,.81,.1,.25);
+                drum(brass,0,.98,0,.05,.22,0,.17);
+                for(let i=0;i<3;i++) box(boost,0,.58+i*.07,0,.54-i*.08,.05,.48,.35);
+            }else if(code==='red-riego'){
+                drum(brass,-.28,.86,0,.06,.69);
+                box(iron,0,1.18,0,.66,.1,.13);
+                for(let i=0;i<3;i++) drum(blue,.26,1-i*.12,0,.035,.07,.7);
+                for(let i=0;i<6;i++) leaf(.03,.55,.06,.29,i);
+            }else if(code==='red-frio'){
+                for(let i=0;i<6;i++) ring(boost,0,.6+i*.094,0,.29,.036,.4).rotation.x=Math.PI/2;
+                drum(bone,0,.81,0,.13,.58);
+            }else{
+                for(const x of [-.21,.21]){
+                    drum(boost,x,.84,0,.15,.53,.5);
+                    for(const y of [.58,1.09]) drum(iron,x,y,0,.18,.09);
+                    drum(brass,x,1.18,0,.063,.14);
+                }
+                box(brass,0,1.24,0,.52,.06,.09);
             }
-            box(boost,0,.315,.43,.52,.065,.03,.7);
         }else if(control){
             for(const side of [-1,1]){
                 box(bone,side*.29,.65,0,.13,.3,.34);

@@ -11,6 +11,9 @@ function setWelcomeScene(visible) {
         clearWelcomeRunner(welcomeView);
         cancelAnimationFrame(welcomeView.frame);
         welcomeView.renderer?.dispose();
+        welcomeView.grid?.geometry.dispose();
+        welcomeView.grid?.material.map.dispose();
+        welcomeView.grid?.material.dispose();
         welcomeView.shadow?.dispose();
         welcomeView.plane?.dispose();
         welcomeView.material?.dispose();
@@ -54,7 +57,10 @@ async function selectWelcomeRunner(account) {
     const view=welcomeView;
     if(!view || view.failed || window._gameStarted) return selectCharacter(account);
     if(view.selection?.id===account.id){
-        if(!view.selection.loading) return selectCharacter(account);
+        if(!view.selection.loading){
+            globalThis.document?.querySelector?.('.character-list-row.enter-ready')?.classList.add('entering');
+            return selectCharacter(account);
+        }
         return;
     }
     clearWelcomeRunner(view);
@@ -174,20 +180,28 @@ function welcomeBackdrop(canvas,w,h,layout) {
     const floor=ctx.createLinearGradient(0,horizon,0,h);
     floor.addColorStop(0,'#948fff');floor.addColorStop(.08,'#514fad');
     floor.addColorStop(.48,'#21265a');floor.addColorStop(1,'#060921');
-    return function drawRoad(phase) {
-        ctx.fillStyle=floor;ctx.fillRect(0,horizon,w,h-horizon);
-        ctx.strokeStyle='#798dfa50';ctx.lineWidth=1;
-        ctx.beginPath();
-        for(let i=-14;i<=14;i++){
-            ctx.moveTo(center,horizon);
-            ctx.lineTo(center+w*i*.18,h);
-        }
-        for(let i=0;i<12;i++){
-            const y=horizon+(h-horizon)*Math.pow((i+phase)/12,2.35);
-            ctx.moveTo(0,y);ctx.lineTo(w,y);
-        }
-        ctx.stroke();
-    };
+    ctx.fillStyle=floor;
+    ctx.fillRect(0,horizon,w,h-horizon);
+}
+
+// La grilla y las sombras comparten el plano XZ y la cámara de los corredores.
+function welcomeGrid(renderer){
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=128;
+    const ctx=tile.getContext('2d');
+    ctx.fillStyle='#a8c6ff';
+    ctx.fillRect(0,0,2,128);
+    ctx.fillRect(0,0,128,2);
+    const map=new THREE.CanvasTexture(tile);
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.repeat.set(70,70);
+    map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    const grid=new THREE.Mesh(new THREE.PlaneGeometry(140,140),
+        new THREE.MeshBasicMaterial({map,transparent:true,opacity:.38,depthWrite:false}));
+    grid.rotation.x=-Math.PI/2;
+    grid.position.y=-.012;
+    grid.renderOrder=-2;
+    return grid;
 }
 
 // Alternar lados evita que un corredor quede oculto en la proyección frontal.
@@ -231,7 +245,7 @@ async function startWelcome(view) {
     const sky=document.getElementById('welcome-sky');
     const canvas=document.getElementById('welcome-party');
     const initialWidth=canvas.clientWidth, initialHeight=canvas.clientHeight;
-    if(initialWidth && initialHeight) welcomeBackdrop(sky,initialWidth,initialHeight,welcomeLayout(initialWidth,initialHeight))(0);
+    if(initialWidth && initialHeight) welcomeBackdrop(sky,initialWidth,initialHeight,welcomeLayout(initialWidth,initialHeight));
     const actors=await welcomeActors(view);
     if(view!==welcomeView) return;
     const renderer=view.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -254,7 +268,9 @@ async function startWelcome(view) {
     view.shadow=new THREE.CanvasTexture(shadow);
     view.plane=new THREE.PlaneGeometry(2.8,1.9);
     view.material=new THREE.MeshBasicMaterial({map:view.shadow,transparent:true,depthWrite:false});
-    const spacing=6.5;
+    view.grid=welcomeGrid(renderer);
+    stage.add(view.grid);
+    const spacing=7.5;
     const offsets=welcomeOffsets();
     function groundShadow(){
         const contact=new THREE.Mesh(view.plane,view.material);
@@ -270,7 +286,10 @@ async function startWelcome(view) {
     });
     const side=Math.sign(offsets[1]);
     const formation=[-1.86,2.42,-5.15,6.08].map(x=>x*side);
-    let width,height,drawRoad,phase=0,shift=0,last=performance.now();
+    const panelTip=document.getElementById('welcome-tip'),caption=document.getElementById('welcome-tip-text');
+    const tips=globalThis.astraTips;
+    let width,height,layout,shift=0,last=performance.now();
+    const started=last;
     function frame(now) {
         if(view!==welcomeView) return;
         view.frame=requestAnimationFrame(frame);
@@ -281,19 +300,21 @@ async function startWelcome(view) {
         if(w!==width || h!==height){
             width=w;height=h;
             renderer.setSize(w,h,false);
-            const layout=welcomeLayout(w,h);
+            layout=welcomeLayout(w,h);
             const halfHeight=Math.max(.14*h/layout.height,.218*h/layout.width);
             camera.fov=2*Math.atan(halfHeight)*180/Math.PI;
-            camera.setViewOffset(w,h,w/2-layout.center,h/2-layout.height*.63,w,h);
-            drawRoad=welcomeBackdrop(sky,w,h,layout);
+            camera.setViewOffset(w,h,w/2-layout.center,h/2-layout.height*.51,w,h);
+            panelTip.style.left=(layout.center-layout.width*.44)+'px';
+            panelTip.style.right=(w-layout.center-layout.width*.44)+'px';
+            welcomeBackdrop(sky,w,h,layout);
         }
-        phase=(phase+dt*1.2)%1;
-        drawRoad(phase);
+        const map=view.grid.material.map;
+        map.offset.y=(map.offset.y+1-dt*.84)%1;
         shift+=((view.selection?1:0)-shift)*(1-Math.exp(-dt*6));
         actors.forEach((actor,i)=>{
             actor.mixer.update(dt);
             const lane=lanes[i];
-            lane.position.set(offsets[i]+(formation[i]-offsets[i])*shift,0,5.5-i*spacing-4*shift);
+            lane.position.set(offsets[i]+(formation[i]-offsets[i])*shift,0,5.5-i*spacing-10*shift);
             const yaw=view.runner?Math.atan2(-lane.position.x,7.1-lane.position.z):0;
             lane.rotation.y+=(yaw-lane.rotation.y)*(1-Math.exp(-dt*6));
         });
@@ -315,6 +336,22 @@ async function startWelcome(view) {
             const step=dt*.48;
             runner.z+=step*3.6;
             updatePlayerAnimation(runner,step);
+        }
+        const focus=runner?.group || lanes[0];
+        if(focus){
+            const shot=Math.floor((now-started)/4600)%3,f=((now-started)%4600)/4600;
+            const angle=[-.23+.46*f,.86+.16*f,-.98+.18*f][shot];
+            const distance=runner ? (shot?14:19) : (shot?22:29);
+            const {x,z}=focus.position;
+            const aim=runner?1.35:1.2;
+            // Mantener el horizonte en el 63 % del área de animación al cambiar de plano.
+            const rise=Math.min(.24*Math.max(.14,.218*layout.height/layout.width),(aim-.35)/distance);
+            camera.position.set(x+Math.sin(angle)*distance,aim-distance*rise,z+Math.cos(angle)*distance);
+            camera.lookAt(x,aim,z);
+        }
+        if(tips?.length){
+            const message=tips[Math.floor((now-started)/8500)%tips.length];
+            if(caption.textContent!==message) caption.textContent=message;
         }
         renderer.render(stage,camera);
         if(!canvas.classList.contains('ready')) canvas.classList.add('ready');

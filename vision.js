@@ -84,7 +84,8 @@ function createDungeonSight(baseRange) {
                     vec2 p = (sightXZ - sightCenter) / sightRadius;
                     float light = 1. - smoothstep(.23, 1., length(p));
                     ${floor ? 'light *= texture2D(sightMask, p * .5 + .5).r;' : ''}
-                    gl_FragColor.rgb = mix(vec3(6.,9.,15.) / 255., gl_FragColor.rgb, light);
+                    // Atenuar el escenario sin cambiar el alcance de visión de los actores.
+                    gl_FragColor.rgb *= mix(0.45, 1.0, light);
                 }`);
     }
 
@@ -126,7 +127,7 @@ function createDungeonSight(baseRange) {
     }
 
     const visible = point => !field || field.visible(point);
-    const seen = root => !field || field.walls.has(root.userData.worldItemId) || visible(root.position);
+    const seen = root => !!root.userData.worldItemId || !field || field.walls.has(root.userData.worldItemId) || visible(root.position);
     function render(scene, camera, renderer, ghost) {
         if (!field) return renderer.render(scene,camera);
         const background = scene.background, hidden = [];
@@ -203,7 +204,7 @@ function crossesFloorEdge(a,b){
     const gx=cell(b.x),gz=cell(b.z);
     const floor=(i,j)=>{
         const tile=floorTiles[tileKey(i,j)];
-        return !!tile && tile!=='t:puerta';
+        return !!tile && (tile!=='t:puerta' || (typeof tileMeshes!=='undefined' && tileMeshes[tileKey(i,j)]?.openAmount>=.85));
     };
     if(!floor(x,z) || !floor(gx,gz)) return true;
     const dx=b.x-a.x,dz=b.z-a.z,sx=Math.sign(dx),sz=Math.sign(dz);

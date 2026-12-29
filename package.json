@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "build": "node music-catalog.mjs",
     "dev": "node dev.mjs",
     "build:assets": "node assets/models/build-world-models.mjs",
     "test": "node --test game.test.js"

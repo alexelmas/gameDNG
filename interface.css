@@ -571,9 +571,10 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #ui #top-buttons button[aria-keyshortcuts]::before {content:attr(aria-keyshortcuts);color:#ffdb52;font-weight:bold;margin-right:5px}
 #balances {position:fixed;right:58px;top:10px;display:flex;gap:5px;z-index:65}
 #balances output {position:static;white-space:nowrap}
-#passive-tags {position:absolute;top:calc(100% + 6px);right:0;display:grid;justify-items:end;gap:4px;pointer-events:none;width:max-content;max-width:min(340px,70vw)}
+#status-stack {position:absolute;top:calc(100% + 6px);right:0;display:grid;justify-items:end;gap:4px;pointer-events:none;width:max-content;max-width:min(340px,70vw)}
+#passive-tags{display:contents}
 #passive-tags span {background:var(--panel-bg);border:1px solid var(--edge);padding:4px 8px;font-size:12px;line-height:1.35;text-align:right;color:var(--signal);overflow-wrap:anywhere}
-@media(max-width:690px){#passive-tags{top:100px;right:-44px}}
+@media(max-width:690px){#status-stack{top:100px;right:-44px}}
 #windows :is(#character-shop,#dungeon-dashboard) {flex:none;height:auto;width:min(595px,94vw);padding:12px!important;background:var(--panel-bg)!important;border:1px solid var(--edge)!important;pointer-events:auto}
 #windows #dungeon-list {display:grid;grid-template-columns:minmax(0,1fr);max-height:60vh;overflow:auto;gap:8px}
 #windows #start-shop-window {max-height:58vh;display:grid}
@@ -588,3 +589,106 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #equip-view #equip-body > :is([data-slot="3"],[data-slot="5"]) {grid-row:2}
 #equip-view #character-portrait {position:absolute;top:49px;left:49px;width:192px;height:240px;margin:0;pointer-events:none}
 @media(max-width:690px){#equip-layout{flex-direction:column-reverse}#ui #top-buttons{max-width:95vw;margin-top:38px}}
+
+#network-control.boost-benefit:disabled {color:#78f7ac;opacity:1}
+#craft-job[data-state=ready]{background:#163944;border-color:#72e6ff}
+#craft-job[data-state=ready] #craft-job-state{color:#80e7ff}
+#craft-collect{background:#26794a;color:white;padding:9px}
+#craft-job[data-state=paused]{background:#492026;border-color:#ff7070}
+#craft-job[data-state=paused] #craft-job-state{color:#ff9696}
+#craft-resume{background:#8d3338;color:white;padding:8px}
+.character-list-row.entering,.character-list-row.enter-ready:hover{background:repeating-linear-gradient(115deg,#106238 0 12px,#22804b 12px 24px)!important;animation:enter-stripes .85s linear infinite}
+@keyframes enter-stripes{to{background-position:53px 0}}
+
+#welcome-tip{position:absolute;bottom:6%;left:8%;right:8%;z-index:4;text-align:center;background:#06141bd9;color:#bceaff;border-bottom:1px solid #71baca;padding:10px;pointer-events:none;font-size:13px}
+
+#priorities select{display:block;width:100%;font-size:11px;margin:3px 0}
+
+#mobile-menu,#move-stick{display:none}
+@media (pointer:coarse), (max-width:720px){
+ #mobile-menu,#move-stick{display:grid;place-items:center;position:fixed;pointer-events:auto;touch-action:none}
+ #mobile-menu{top:8px;left:8px;z-index:210;padding:10px 14px}
+ #ui #top-buttons{display:none}
+ #ui #top-buttons.mobile-open{display:flex;position:fixed;inset:0;z-index:205;max-width:none;max-height:none;padding:64px 18px 20px;background:#071118f5;overflow:auto;align-content:flex-start;justify-content:center;animation:menu-down .18s ease-out}
+ #ui #top-buttons.mobile-open button{min-height:42px}
+ @keyframes menu-down{from{transform:translateY(-100%)}}
+ #move-stick{left:5vw;bottom:8vh;width:106px;height:106px;border:2px solid #aadeef8a;border-radius:50%;background:#0d22399c;z-index:4}
+ #move-stick i{width:44px;height:44px;border-radius:50%;background:#8cc7deac}
+ #bottom-ui{transform:none!important;left:0!important;width:100vw!important;pointer-events:none}
+ #ui #action-strip{position:fixed;right:6px;top:16vh;bottom:5vh;flex-direction:column;justify-content:center;gap:5px;padding:0;z-index:6}
+ #ui #action-bar,#ui #consumable-bar{display:grid;grid-template-columns:repeat(2,1fr);gap:3px;pointer-events:auto}
+ #ui #action-strip .action-slot{width:clamp(34px,9vh,52px);height:clamp(34px,9vh,52px);touch-action:none}
+ #ui #action-lock{position:static;pointer-events:auto}
+ #ui #windows{max-width:calc(100vw - 92px);overflow:auto;max-height:78dvh;zoom:.8}
+ #ui #bottom-panels{zoom:.68;max-width:85vw}
+ #ui:has(#windows .window:not([hidden])) #move-stick{display:none}
+ #ui #balances{zoom:.8}
+ [draggable=true]{touch-action:none;-webkit-touch-callout:none}
+ .touch-drag{outline:2px solid #8eeaff}
+ #ui .window{max-height:78dvh;overflow:auto}
+ #ui #craft-layout{grid-template-columns:minmax(120px,1fr) minmax(165px,1.2fr)}
+}
+
+@media (pointer:coarse),(max-width:720px){
+ #ui #top-buttons.mobile-open{pointer-events:auto}
+ #ui #windows:has(.window:not([hidden])){pointer-events:auto}
+ #ui #action-bar{max-height:58dvh}
+ #ui #action-strip{max-height:82dvh}
+ #ui #action-strip .action-slot{width:clamp(30px,8.6dvh,48px);height:clamp(30px,8.6dvh,48px)}
+}
+
+#world-item-controls,#world-item-controls :is(button,select,span),#world-item-controls #machine-rate{text-align:center}
+#world-item-controls #machine-heading{align-items:center}
+#world-item-controls #world-controls-expand{position:absolute;top:100%;left:-1px;width:28px;height:25px;padding:0;background:#14202a}
+#world-item-actions #upgrade-machine{flex-basis:100%}
+.room-bubble,.visit-clock,.visit-shop,.room-chat{position:fixed;font:14px/1.35 system-ui;box-sizing:border-box}
+.room-bubble{z-index:1;pointer-events:none;transform:translate(-50%,-100%);border:2px solid #f3cc8a;background:#fff7e9;color:#382745;border-radius:20px;padding:7px 15px;max-width:min(250px,65vw);width:max-content;text-align:center;overflow-wrap:anywhere;box-shadow:0 4px 12px #0007}
+.room-bubble:after{content:'';position:absolute;bottom:-7px;left:calc(50% - 6px);width:11px;height:11px;background:#fff7e9;transform:rotate(45deg);border:solid #f3cc8a;border-width:0 2px 2px 0}
+.room-chat,.visit-shop,.visit-clock{background:#111b26f5;border:1px solid #886e42;color:#fff4da}
+.room-chat,.visit-shop{z-index:155;left:50%;transform:translateX(-50%);width:min(390px,92vw);padding:14px}
+.room-chat{bottom:19%;border-radius:18px}
+.visit-shop{top:22%;max-height:65vh;overflow:auto;border-radius:10px}
+.visit-shop button{cursor:pointer;color:#ffedc1;background:#243342;border:1px solid #876d40;padding:9px}
+.visit-offer{display:block;width:100%;margin-top:10px}
+.visit-close{float:right;line-height:10px}
+.visit-clock{position:static;pointer-events:none;border-radius:12px;padding:4px 10px;font-size:12px}
+@media(max-width:720px){.visit-clock{font-size:10px}}
+
+.visit-clock{white-space:pre-line;text-align:right;font-variant-numeric:tabular-nums;line-height:1.5}
+.visit-clock::first-line{color:#f3cc8a;font-weight:700}
+.visit-shop .visit-end{background:#274838;border-color:#69bd8a;color:#d8ffdf}
+.visit-offer:hover{filter:brightness(1.25)}
+
+#manual-recycle:disabled{
+    opacity:1;
+    background:linear-gradient(90deg,#20634f var(--progress),#151f23 var(--progress));
+    border-color:#589581;color:#fff;
+}
+#manual-recycle-status{margin-top:5px;text-align:center;font-size:12px;color:var(--signal)}
+
+#welcome-tip b{color:#8aeeff;font:bold 11px monospace;letter-spacing:1.5px;margin-right:10px}
+#welcome-releases{position:absolute;top:86px;right:28px;z-index:5;pointer-events:auto;max-height:calc(100dvh - 170px);overflow:auto;text-align:left;font:13px/1.45 'Segoe UI',sans-serif;color:#d8e6ff}
+#welcome-releases details{margin:0 0 5px auto;width:max-content;background:#081329ed;border:1px solid #94bdff58;border-radius:6px;max-width:min(340px,88vw)}
+#welcome-releases details[open]{width:min(340px,88vw)}
+#welcome-releases summary{cursor:pointer;padding:10px 14px;color:#c4e6ff;font:bold 12px monospace;text-transform:uppercase;letter-spacing:1px}
+#welcome-releases summary::marker{color:#7ee6ff}
+#welcome-releases h3{margin:0 14px;padding:10px 0 3px;border-top:1px solid #92baff33;color:#81edff;font:bold 11px monospace;letter-spacing:1.3px;text-transform:uppercase}
+#welcome-releases ul{margin:3px 15px 12px;padding-left:17px}
+#welcome-releases li+li{margin-top:6px}
+#welcome-releases li::marker{color:#809ed5}
+#character-list .character-list-row{gap:9px}
+#character-list .character-info{padding-left:16px}
+#character-list .character-level{flex:0 0 45px;border-left:1px solid rgba(var(--tone),.5);text-align:center;padding-left:6px}
+#character-list .character-level small{margin:0;color:#c6d7eb;font-size:9px;letter-spacing:1px}
+#character-list .character-level b{display:block;font:800 26px/1.1 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;color:#fff}
+@media(max-width:1020px){#welcome-releases{top:66px;right:12px}}
+@media(max-width:700px){
+    #welcome-tip{bottom:8px;font-size:12px;padding:7px}
+    #login-modal #character-panel:has(#welcome-scene:not([hidden])){bottom:72px}
+    #welcome-releases summary{font-size:10px;padding:7px 10px}
+}
+
+.visit-shop .visit-offer:disabled{opacity:1;color:#b6c4d0;border-color:#556170;filter:none}
+.visit-missing{display:block;color:#ffac93;margin-top:4px}
+.visit-missing[hidden]{display:none}
+.visit-remaining::first-line{color:#8ff4c3}

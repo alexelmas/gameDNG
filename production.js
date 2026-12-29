@@ -232,9 +232,15 @@ function networkReading(item,now){
     }
     if(item.utility==='regulator'){
         const active=currentRoomPower()?.regulator;
-        return active===item.id?'ECO ACTIVO · VOLVER A NORMAL':active?'OTRO REGULADOR ACTIVO':'ACTIVAR ECO · 0,25 ⚡/s · VELOCIDAD 25 %';
+        return active===item.id?'ECO ACTIVO · VOLVER A NORMAL':active?'OTRO REGULADOR ACTIVO':'ACTIVAR ECO';
     }
-    if(item.boostTarget) return '−25 % · '+(item.boostTarget==='print'?'Impresión':defs[item.boostTarget]?.name)+' · Próximo lote';
+    if(item.boostTarget){
+        const printer=item.boostTarget==='print';
+        if(!Astra.boostPartner(item,items)) return printer?'Sin impresora disponible':'Sin recolector compatible';
+        return '+25 % velocidad de '+(printer?'impresión':'recolección');
+    }
+    if(item.utility==='siphon') return siphonLinks.has(item.id)?'+0,18 ⚡/s':'Sin objetivo';
+    if(item.utility==='stabilizer') return 'PRIORIDADES';
     if(item.utility==='switch') return item.location.switchedOn?'PAUSAR TODO':'ENCENDER TODO';
     if(item.utility==='sensor'){
         let units=0,full=0;
@@ -482,11 +488,9 @@ function collectMachineOutputs(pending,updates={}) {
     const plannedStacks=new Map();
     const placedByDef=new Map();
     const usedSlots=new Set(bag.map(entry=>slotOf(entry)));
-    const received=new Map();
     for (const entry of pending) {
         const qty=recycleStoredAmount(entry);
         const defId=entry.defId||entry.id;
-        received.set(defId,(received.get(defId)||0)+qty);
         const bagStack=entry.stackable
             ? bag.find(o=>o.id!==entry.id && (o.defId||o.id)===defId && o.stackable) : null;
         if (bagStack) {
@@ -510,12 +514,7 @@ function collectMachineOutputs(pending,updates={}) {
         updates['instances/items/'+entry.id]=placed;
         if (entry.stackable) placedByDef.set(defId,placed);
     }
-    return commitInventory(updates,()=>{
-        let i=0;
-        for (const [defId,count] of received)
-            spawnPickupReceived(defs[defId]?.name||defId,count,i++*0.35);
-        scheduleRenderUI();
-    },'No se pudieron pasar los materiales a la mochila.');
+    return commitInventory(updates,()=>scheduleRenderUI(),'No se pudieron pasar los materiales a la mochila.');
 }
 function addProduct(updates,defId,slot,stackCount) {
     const {id,data}=makeCraftInstance(defId,{type:'inventory'},slot,false);
@@ -523,6 +522,69 @@ function addProduct(updates,defId,slot,stackCount) {
 }
 
 let manualRecycleOpen=false;
+let handRetryAt=0,handPaintAt=0;
+function renderManualRecycle(now){
+    const id=manualRecycler().id,job=stationJobs.get(id);
+    const button=document.getElementById('manual-recycle');
+    const status=document.getElementById('manual-recycle-status');
+    button.disabled=!!job;
+    status.hidden=!job;
+    if(!job){
+        button.style.removeProperty('--progress');
+        button.textContent=stationOutputReady(id,now)?'RETIRAR RECICLAJE MANUAL':
+            recycleInputs(id).length?'RECUPERAR OBJETO ANTERIOR':
+            manualRecycleOpen?'SELECCIONÁ UN ÍTEM A RECICLAR':'RECICLAR A MANO';
+        return;
+    }
+    const fraction=Math.max(0,Math.min(1,((job.pausedAt||now)-job.start)/job.duration));
+    button.style.setProperty('--progress',(fraction*100).toFixed(2)+'%');
+    const label='RECICLAR A MANO · '+Math.floor(fraction*100)+' %';
+    if(button.textContent!==label) button.textContent=label;
+    const message=job.pausedAt?'En pausa':'Reciclando…';
+    if(status.textContent!==message) status.textContent=message;
+}
+function updateManualRecycle(now,moving){
+    const id=manualRecycler().id,job=stationJobs.get(id);
+    if(!job?.manual) return;
+    if(now>=handPaintAt){
+        handPaintAt=now+100;
+        renderManualRecycle(now);
+    }
+    if(moving===!!job.pausedAt || now<handRetryAt || (!job.pausedAt && now>=job.end)) return;
+    // Solo escribir al empezar o terminar el movimiento. También abarca lotes antiguos.
+    const shift=moving?0:Math.max(0,now-job.pausedAt);
+    const updates={};
+    for(const entry of Object.values(instances)){
+        if(entry.ownerId!==myId || entry.location?.containerId!==id || !entry.location.pending) continue;
+        const work=entry.location.work;
+        if(!work?.manual || work.start!==job.start || work.end!==job.end) continue;
+        updates['instances/items/'+entry.id+'/location/work']={...work,
+            pausedAt:moving?now:null,start:work.start+shift,end:work.end+shift};
+    }
+    if(!Object.keys(updates).length) return;
+    db.ref().update(updates).catch(()=>{
+        handRetryAt=serverNow()+3000;
+        showToast('No se pudo guardar la pausa del reciclaje.');
+    });
+}
+function toggleManualRecycle(){
+    const id=manualRecycler().id;
+    if(stationJobs.has(id) || tradingNow) return;
+    if(recyclePending(id).length) return collectRecycleOutputs(id);
+    // Permitir retirar las entradas que quedaron en la interfaz anterior.
+    const legacy=recycleContents(id)[0];
+    if(legacy) return takeFromRecycler(id,legacy);
+    manualRecycleOpen=!manualRecycleOpen;
+    scheduleRenderUI();
+}
+function recycleByHand(id){
+    const machineId=manualRecycler().id;
+    if(!manualRecycleOpen || tradingNow || stationJobs.has(machineId) || recycleContents(machineId).length) return;
+    if(!recycleCandidate(id)) return showToast('Elegí un objeto reciclable sin contenido.');
+    manualRecycleOpen=false;
+    const start=serverNow(),inputs=[{id,amount:1,slot:slotOf(items[id]),defId:items[id].defId}];
+    return finishRecycling(machineId,inputs,{kind:'recycle',manual:true,start,end:start+30000,inputs});
+}
 function manualRecycler(){
     return {id:'manual_'+myId,recycler:true,manual:true};
 }
@@ -583,7 +645,7 @@ function recycleCandidate(id) {
 }
 function storeInRecycler(machineId,slot,source,amount) {
     const machine=recyclerFor(machineId);
-    if (!machine?.recycler || (!machine.manual && machine.location?.type!=='world')) return false;
+    if (!machine?.recycler || machine.manual || machine.location?.type!=='world') return false;
     if (stationJobs.has(machineId)) { showToast('La recicladora está trabajando.'); return false; }
     if (!recycleCandidate(source.id)) { showToast('Elegí un objeto de la mochila sin contenido.'); return false; }
     const contents=recycleContents(machineId);
@@ -611,7 +673,7 @@ function storeInRecycler(machineId,slot,source,amount) {
     }
     return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo guardar en la recicladora.');
 }
-function takeFromRecycler(machineId,entry,onDone=null) {
+function takeFromRecycler(machineId,entry) {
     if (stationJobs.has(machineId)) { showToast('La recicladora está trabajando.'); return false; }
     const updates={};
     if (entry.stackable) {
@@ -619,13 +681,13 @@ function takeFromRecycler(machineId,entry,onDone=null) {
         if (stack) {
             updates['instances/items/'+stack.id+'/stackCount']=recycleStoredAmount(stack)+recycleStoredAmount(entry);
             updates['instances/items/'+entry.id]=null;
-            return commitInventory(updates,()=>{scheduleRenderUI();onDone?.();},'No se pudo retirar de la recicladora.');
+            return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo retirar de la recicladora.');
         }
     }
     const free=freeBagSlots(1);
     if (!free.length) return showToast('Mochila llena: no hay donde ponerlo.');
     updates['instances/items/'+entry.id]={...(instances[entry.id]||entry),ownerId:myId,equipped:false,slot:free[0],location:{type:'inventory'}};
-    return commitInventory(updates,()=>{scheduleRenderUI();onDone?.();},'No se pudo retirar de la recicladora.');
+    return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo retirar de la recicladora.');
 }
 // Los materiales terminados esperan dentro de la máquina: al recolectarlos van
 // a la mochila y se anuncia sobre la cabeza qué se recibió.
@@ -657,14 +719,13 @@ function renderRecycler(item) {
             try { data=JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
             const source=data.from==='bag' ? items[data.itemId] : null;
             if (!source || !recycleCandidate(source.id)) return showToast('Elegí un objeto de la mochila sin contenido.');
-            storeInRecycler(item.id,i,source,requestedStackAmount(source,data));
+            if(e.shiftKey) data.split=true;
+            const amount=requestedStackAmount(source,data);
+            if(amount!==null) storeInRecycler(item.id,i,source,amount);
         };
         cell.onclick=()=>{
             if (!entry) return;
-            if (entry.location?.pending) {
-                const defId=entry.defId||entry.id;
-                takeFromRecycler(item.id,entry,()=>spawnPickupReceived(defs[defId]?.name||defId,recycleStoredAmount(entry)));
-            } else takeFromRecycler(item.id,entry);
+            takeFromRecycler(item.id,entry);
         };
         grid.append(cell);
     }

@@ -32,17 +32,22 @@
     <script src="soul.js"></script>
     <script src="impact.js"></script>
     <script src="motor.js"></script>
+    <script src="music-list.js"></script>
     <script src="audio.js"></script>
     <script src="production.js"></script>
     <script src="firebase-config.js"></script>
     <script src="combat.js"></script>
     <script src="services.js"></script>
     <script src="walls.js"></script>
+    <script src="technology.js"></script>
+    <script defer src="mobile.js"></script>
+    <script defer src="social.js"></script>
     <script src="auth.js"></script>
     <script src="friends.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="character.js"></script>
     <script src="inventory.js"></script>
+    <script src="updates.js"></script>
     <script src="welcome.js"></script>
     <script>
         if (location.protocol === 'file:') document.write('<script src="assets/survivor.js"><\/script>');
@@ -1163,6 +1168,8 @@
                     <div id="character-status" role="status"></div>
                 </div>
                 <section id="welcome-scene" hidden aria-label="Bienvenida a PBE Dungeons">
+                    <aside id="welcome-releases" aria-label="Notas de versión"></aside>
+                    <div id="welcome-tip"><b>TIPS</b><span id="welcome-tip-text"></span></div>
                     <canvas id="welcome-sky"></canvas>
                     <canvas id="welcome-party" aria-label="Grupo en marcha"></canvas>
                 </section>
@@ -1209,6 +1216,8 @@
     <div id="tooltip" role="tooltip" hidden></div>
     <div id="comparison-tooltip" role="tooltip" hidden></div>
     <div id="ui" hidden>
+        <button id="mobile-menu" aria-expanded="false">MENÚ</button>
+        <div id="move-stick" aria-label="Movimiento"><i></i></div>
         <div id="top-buttons">
             <button id="dashboard-toggle" hidden>MAZMORRAS</button>
             <button id="shop-toggle" hidden>TIENDA</button>
@@ -1282,7 +1291,7 @@
                 <div class="slots" id="shop-window" role="tabpanel" tabindex="0"></div>
             </div>
 
-            <div id="balances"><output id="coin-count" hidden></output><output id="energy-count"></output><div id="passive-tags" aria-label="Pasivas activas"></div></div>
+            <div id="balances"><output id="coin-count" hidden></output><output id="energy-count"></output><div id="status-stack"><div id="passive-tags" aria-label="Pasivas activas"></div></div></div>
             <div id="inventory-panels">
                 <div class="window" id="equip-panel" hidden>
                     <div class="window-title">EQUIPAMIENTO</div>
@@ -1312,6 +1321,7 @@
                             <span id="craft-job-state"></span>
                             <progress id="craft-timer" aria-label="Progreso de impresión" hidden></progress>
                         </div>
+                        <button id="craft-resume" hidden>REANUDAR</button>
                         <button id="craft-collect" hidden>RECOLECTAR</button>
                     </div>
                     <input type="search" id="craft-search" placeholder="Buscar receta en todas las categorías" aria-label="Buscar receta" autocomplete="off">
@@ -1347,10 +1357,11 @@
                     <div class="window-title">MOCHILA</div>
                     <div class="slots" id="bag-window"></div>
                     <button id="manual-recycle" type="button" style="width:100%;margin-top:8px">RECICLAR A MANO</button>
+                    <div id="manual-recycle-status" role="status" hidden></div>
                 </div>
                 <div id="container-panel" class="window" hidden>
                     <div id="container-title" class="window-title">Contenedor</div>
-                    <div id="manual-hint" hidden style="width:236px;font-size:12px;line-height:1.4">Arrastrá objetos desde la mochila. Cada unidad tarda 30 s y no consume energía. Retirá el resultado en esta sala.</div>
+
                     <div id="selected-container-slots" class="slots"></div>
                     <progress id="recycle-timer" aria-label="Progreso de reciclaje" hidden></progress>
                     <button id="recycle-confirm" hidden>RECICLAR</button>
@@ -1739,6 +1750,7 @@
             <span id="machine-name"></span>
             <span id="machine-rate"></span>
         </div>
+        <div id="priorities" hidden></div>
         <div id="world-item-actions">
         <button id="network-control" hidden></button>
         <select id="restart-percent" aria-label="Carga para el autoencendido" title="Reanudar al alcanzar esta carga" hidden></select>
@@ -1887,6 +1899,8 @@
                 for (const [id,base] of Object.entries(Astra.catalog)) {
                     defs[id] = {...base,...saved[id]};
                 }
+                delete defs['astra-red-meter'];
+                delete defs['astra-red-sensor'];
                 for(const [id,def] of Object.entries(defs)){
                     if(Astra.machine(def) || Astra.harvests.includes(id)) def.published=def.shopListed=false;
                 }
@@ -2254,6 +2268,7 @@
         }
 
         function showAuthPanel() {
+            globalThis.gameAudio?.setStage?.('intro');
             document.getElementById('account-menu-wrap').hidden=true;
             document.getElementById('auth-panel').hidden = false;
             document.getElementById('character-panel').hidden = false;
@@ -2270,6 +2285,7 @@
         }
 
         function showCharacterPanel() {
+            globalThis.gameAudio?.setStage?.('login');
             syncHeaderAccount();
             characterAccounts = [];
             clearCharacterPreview();
@@ -2383,6 +2399,10 @@
                 const previousCount = Number(currentUser.characterCount) || 0;
                 currentUser.characterCount = owned.length;
                 if (previousCount !== owned.length) await profileRef().child('characterCount').set(owned.length);
+                await Promise.all(owned.map(async account=>{
+                    const progress=await db.ref('playerInventoryState/'+account.id+'/progress').once('value').catch(()=>null);
+                    account.level=progress?.val()?.level||account.level||1;
+                }));
                 characterAccounts = owned;
                 renderCharacterList(characterAccounts);
                 setCharacterStatus('');
@@ -2472,6 +2492,7 @@
                 row.setAttribute('aria-busy',String(!!loading));
                 row.title = loading ? 'Cargando personaje…' : enter ? 'Entrar con '+account.name : 'Clic para ver el personaje';
                 row.classList.toggle('enter-ready',enter);
+                row.classList.toggle('entering',loading);
                 row.addEventListener('click', () => selectWelcomeRunner(account));
                 const info = document.createElement('div');
                 info.className = 'character-info';
@@ -2493,7 +2514,14 @@
                 const label = document.createElement('small');
                 label.textContent = ROLE_LABELS[role] || 'Legacy';
                 info.append(name,label);
-                row.append(badge,info);
+                const level=document.createElement('span');
+                level.className='character-level';
+                const levelLabel=document.createElement('small');
+                levelLabel.textContent='Nivel';
+                const value=document.createElement('b');
+                value.textContent=String(account.level||1);
+                level.append(levelLabel,value);
+                row.append(badge,info,level);
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.textContent = '×';
@@ -3447,7 +3475,7 @@
             animate();
             setInterval(() => {
                 if (!playerReady || Date.now() - lastAnimateTime < 200) return;
-                updateMovement();
+                moveAndRecycle();
                 updateRemotePlayers();
                 updateProjectiles();
                 updateWorldItemScale();
@@ -3568,7 +3596,8 @@
             canvas.width = 128;
             canvas.height = withEnergy?24:16;
             const texture = new THREE.CanvasTexture(canvas);
-            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true,depthWrite:false,depthTest:false }));
+            sprite.renderOrder=12;
             sprite.scale.set(.85, withEnergy?.1725:.115, 1);
             sprite.position.set(0, plateY(PLATE_BAR_Y), 0);
             return { withEnergy, sprite: sprite, canvas: canvas, ctx: canvas.getContext('2d'), texture: texture };
@@ -4120,7 +4149,7 @@ function connectFirebaseMultiplayer() {
                     const bounds={id,left:box.min.x,right:box.max.x,top:box.min.z,bottom:box.max.z};
                     if(hit) obstacleGrid.add(bounds);
                     if(hit || wall) coverGrid.add(bounds);
-                    if(wall) sightBoxes.push(bounds);
+                    if(wall && !Astra.machine(item)) sightBoxes.push(bounds);
                 });
             }
         }
@@ -4271,6 +4300,15 @@ function connectFirebaseMultiplayer() {
             syncMyPosition(true);
         }
 
+        function moveAndRecycle(){
+            const actor=players[myId];
+            const oldX=actor?.x,oldZ=actor?.z;
+            updateMovement();
+            if(actor && playerReady && stationJobs.has('manual_'+myId)){
+                updateManualRecycle(serverNow(),actor.x!==oldX || actor.z!==oldZ);
+            }
+        }
+
         function updateMovement() {
             if (!myId || !players[myId] || !myRef) return;
             const me = players[myId];
@@ -4335,7 +4373,7 @@ function connectFirebaseMultiplayer() {
             // Un punto es caminable si no toca un hitbox y tiene loseta pintada.
             // Si quien se mueve ya está en el vacío, se permite salir de él.
             const inVoidNow = !hasFloorAt(me.x, me.z);
-            const canStand = (x, z) => !blockedByHitbox(x, z, 0.35) && (inVoidNow || hasFloorAt(x, z));
+            const canStand = (x, z) => !lockedFloor(x,z) && !blockedByHitbox(x, z, 0.35) && (inVoidNow || hasFloorAt(x, z));
 
             let nextX = me.x;
             let nextZ = me.z;
@@ -4466,14 +4504,16 @@ function connectFirebaseMultiplayer() {
             });
         }
 
-        let nextAuraCheck=0, nextDecorHeal=0, passiveSignature='{}';
+        let nextAuraCheck=0, healingPending=false, nextDecorHeal=0, passiveSignature='{}';
         let passiveLabels='[]', passiveEnergyRate=0;
+        let directHealUntil=0,healWarningAt=0;
         function renderPassiveTags(active,me){
-            const labels=active.map(({name,key,value})=>{
+            const labels=active.filter(({key})=>!(key==='healthRegen' && me.health>=me.maxHealth ||
+                key==='energyRegen' && me.energy>=me.maxEnergy)).map(({name,key,value})=>{
                 const amount='+'+Number(value.toFixed(2));
                 let effect;
-                if(key==='healthRegen') effect=me.health>=me.maxHealth?'Vida llena':'Regenerando vida';
-                else if(key==='energyRegen') effect=me.energy>=me.maxEnergy?'Energía llena':'Regenerando energía';
+                if(key==='healthRegen') effect='Regenerando vida';
+                else if(key==='energyRegen') effect='Regenerando energía';
                 else effect=Dungeon.spellStats[key].replace(' (%)','');
                 const unit=key.endsWith('Regen')?'/s':Dungeon.spellStats[key].includes('(%)')?'%':'';
                 return [name,effect+' '+amount+unit];
@@ -4516,21 +4556,57 @@ function connectFirebaseMultiplayer() {
                 scheduleRenderUI();
             }
             const healing=aura.heal+(bonus.healthRegen||0);
-            if(!healing || now<nextDecorHeal || !(me.health>0 && me.health<me.maxHealth)) return;
+            if(healingPending || !healing || now<nextDecorHeal || !(me.health>0 && me.health<me.maxHealth)) return;
             nextDecorHeal=now+1000;
-            const limit=me.maxHealth;
-            const owner=myId;
-            let before;
-            db.ref('players/'+owner+'/health').transaction(hp=>{
-                if(hp>0 && hp<limit){
-                    before=Number(hp);
-                    return Math.min(limit,before+healing);
+            healingPending=true;
+            applyHealthRegen(me,myId).catch(error=>{
+                console.warn('Regeneración de vida',error);
+                const now=serverNow();
+                if(now>=healWarningAt){
+                    healWarningAt=now+30000;
+                    showToast('No se pudo guardar la curación ('+(error.code||error.message)+').');
                 }
-            }).then(result=>{
-                // Firebase puede reintentar la transacción. Mostrar solo el cambio confirmado.
-                if(result?.committed && bonus.healthRegen && owner===myId && players[owner]===me)
-                    passiveGain(me,result.snapshot.val()-before);
-            },()=>showToast('No se pudo aplicar la regeneración.'));
+            }).finally(()=>{healingPending=false;});
+        }
+
+        async function applyHealthRegen(me,owner){
+            const path='players/'+owner+'/health',ref=db.ref(path);
+            const limit=me.maxHealth,initial=me.health;
+            let before,regen;
+            function heal(hp){
+                if(!(hp>0 && hp<limit)) return;
+                // Volver a evaluar «Vida inferior al 35 %» si Firebase cambió la vida.
+                const actor={...me,health:Number(hp)};
+                regen=applyPassives({},actor).healthRegen||0;
+                const amount=regen+Astra.auraAt(actor,auraDevices,sight.visible,serverNow()).heal;
+                if(!(amount>0)) return;
+                before=actor.health;
+                return Math.min(limit,before+amount);
+            }
+            let after;
+            if(serverNow()>=directHealUntil){
+                try{
+                    const result=await ref.transaction(heal,undefined,false);
+                    if(!result?.committed) return;
+                    after=result.snapshot.val();
+                }catch(error){
+                    console.warn('Transacción de vida rechazada',error);
+                    // Una poción o un cambio de vida puede haber reemplazado este pulso.
+                    if(me.health!==initial || owner!==myId || players[owner]!==me) return;
+                    directHealUntil=serverNow()+30000;
+                }
+            }
+            if(after===undefined){
+                // Misma ruta de escritura que las cápsulas. Descartar pulsos desactualizados.
+                const hp=(await ref.get()).val();
+                if(owner!==myId || players[owner]!==me || me.maxHealth!==limit ||
+                   hp!==initial || me.health!==hp) return;
+                after=heal(hp);
+                if(after===undefined) return;
+                await db.ref().update({[path]:after});
+            }
+            if(regen && owner===myId && players[owner]===me)
+                passiveGain(me,after-before);
         }
 
         function connectEffects() {
@@ -5158,7 +5234,7 @@ function connectFirebaseMultiplayer() {
             updateEnergy();
             frameDelta = Math.min(clock ? clock.getDelta() : (1 / 60), 0.1);
 
-            updateMovement();
+            moveAndRecycle();
             updateRemotePlayers();
             // Muerte/resurreccion + animacion en un solo loop (menos iteraciones/GC).
             Object.values(players).forEach((p) => {
@@ -5231,6 +5307,7 @@ function connectFirebaseMultiplayer() {
 
             sight.update(players[myId]);
             animateGates(frameDelta);
+            animateFloorDetails();
             updateDecorAuras(players[myId]);
             updateWorldItemScale();
             clearHiddenTargets();
@@ -5430,6 +5507,11 @@ function connectFirebaseMultiplayer() {
             if (now - _hoverCheckAt < 60) return;
             _hoverCheckAt = now;
             raycaster.setFromCamera(mouseNdc, camera);
+            if(globalThis.hoverVisitor?.()){
+                hoverEnemyId=null;
+                setHoveredWorldItem(null);
+                return;
+            }
             hoverEnemyId=enemyUnderPointer();
             if(hoverEnemyId){ setHoveredWorldItem(null); return; }
             const meshes = Object.values(worldItemMeshes).filter(root => !sight || sight.seen(root));
@@ -5491,11 +5573,14 @@ function connectFirebaseMultiplayer() {
             const dx=moveTarget.x-me.x,dz=moveTarget.z-me.z;
             return Math.hypot(dx,dz)>.001 ? Math.atan2(-dz,dx) : null;
         }
-        function getAimDirection() {
+        let pressedEnemyId=null;
+        function getAimDirection(capture=false) {
+            if(capture) pressedEnemyId=null;
             if (!raycaster || !camera || !players[myId]) return null;
             raycaster.setFromCamera(mouseNdc, camera);
             const me = players[myId];
             const enemyHit=firstEnemyModelHit(true);
+            if(capture && pointerOnCanvas) pressedEnemyId=enemyHit?.id || enemyUnderPointer();
             const hitPoint = new THREE.Vector3();
             // Sobre el volumen del NPC, usar su profundidad en lugar del suelo.
             if (enemyHit) hitPoint.copy(enemyHit.point);
@@ -5785,6 +5870,9 @@ function connectFirebaseMultiplayer() {
             const dir = aimDirection || getAimDirection();
             if (!me || (!dir && AIM_ANGLE < Math.PI)) return null;
 
+            const preferred=skill.heal>0 && !skill.damage ? null : enemies[pressedEnemyId];
+            if(preferred?.health>0 && isTargetInCone(preferred,me,dir,AIM_RANGE,AIM_ANGLE,'enemy',pressedEnemyId))
+                return {id:pressedEnemyId,type:'enemy'};
             let best = null;
             let bestDist = Infinity;
             const consider = (id, type, target) => {
@@ -5943,6 +6031,7 @@ function connectFirebaseMultiplayer() {
                 return;
             }
 
+            if(globalThis.clickVisitor?.()) return;
             const enemyId=enemyUnderPointer();
             if(enemyId){
                 selectedEnemyId=enemyId;
@@ -6006,6 +6095,7 @@ function connectFirebaseMultiplayer() {
             }
 
             dismissWorldControls();
+            if(canBuild && toggleGateAtPointer()) return;
             if (paintedOnLastDown) {
                 paintedOnLastDown = false;
                 return;
@@ -6347,11 +6437,7 @@ function connectFirebaseMultiplayer() {
             document.getElementById('npc-create').addEventListener('click', createNpcDef);
             document.getElementById('npc-cancel').addEventListener('click', resetNpcForm);
             document.getElementById('add-mechanic').onclick=()=>addMechanic();
-            document.getElementById('manual-recycle').onclick=()=>{
-                manualRecycleOpen=!manualRecycleOpen;
-                selectedWorldItemId=null;
-                renderTargetPanel();
-            };
+            document.getElementById('manual-recycle').onclick=toggleManualRecycle;
             const npcLootAdd = document.getElementById('npc-loot-add');
             if (npcLootAdd) npcLootAdd.addEventListener('click', () => addNpcLootRow('', 100));
             document.getElementById('npc-loot-rule').onclick=()=>addCategoryLootRow();
@@ -6514,6 +6600,11 @@ function connectFirebaseMultiplayer() {
                 if (hitPoint) {
                     const partialQty = stackQuantity(item);
                     const partialAmount = requestedStackAmount(item, payload);
+                    if(partialAmount===null){
+                        draggingItemId=null;
+                        if(placementPreview) placementPreview.visible=false;
+                        return;
+                    }
                     if (item.instId && item.stackable && item.kind !== 'skill' && partialAmount < partialQty) {
                         if (isArmorItem(item) && !inArmorRange(hitPoint)) {
                             showToast('Fuera de rango.');
@@ -7641,7 +7732,8 @@ function connectFirebaseMultiplayer() {
                     if (id === 'trade-window') cancelTrade();
                     else {
                         el.hidden = true;
-                        if (id === 'container-panel') { containerPanelClosedId = selectedWorldItemId; manualRecycleOpen=false; }
+                        if (id === 'container-panel') containerPanelClosedId = selectedWorldItemId;
+                        if (id === 'bag-panel') manualRecycleOpen=false;
                     }
                     syncMenuButtons();
                     return true;
@@ -9507,6 +9599,8 @@ function connectFirebaseMultiplayer() {
                 }
             }
 
+            // No cancelar una transacción de curación si sólo cambió el máximo.
+            if(updates.health===me.health) delete updates.health;
             if (Object.keys(updates).length) {
                 myRef.update(updates);
             }
@@ -9515,7 +9609,17 @@ function connectFirebaseMultiplayer() {
         // El índice de casilla se reutiliza entre ventanas. Comparar cantidades por
         // definición y localizar la instancia que aumentó, sin marcar reordenamientos.
         let bagSnapshot=null;
-        const bagReceipts=new Map();
+        const bagReceipts=new Map(),pickupQueue=new Map();
+        let pickupTotals=null;
+        // Esperar la confirmación de las compras antes de anunciar el cambio neto.
+        function announceBagGains(){
+            if(!bagSnapshot || bagSnapshot.owner!==myId || pickupTotals===bagSnapshot.totals || tradingNow) return;
+            for(const [key,count] of bagSnapshot.totals){
+                const gain=count-(pickupTotals.get(key)||0);
+                if(gain>0) spawnPickupReceived(defs[key]?.name||items[key]?.name||key,gain);
+            }
+            pickupTotals=bagSnapshot.totals;
+        }
         function trackBagReceipts(list){
             const totals=new Map(),counts=new Map();
             for(const item of list){
@@ -9530,7 +9634,11 @@ function connectFirebaseMultiplayer() {
                     if(!item.equipped && totals.get(key)>(bagSnapshot.totals.get(key)||0) &&
                        counts.get(item.id)>(bagSnapshot.counts.get(item.id)||0)) bagReceipts.set(item.id,null);
                 }
-            }else bagReceipts.clear();
+            }else{
+                bagReceipts.clear();
+                pickupQueue.clear();
+                pickupTotals=totals;
+            }
             bagSnapshot={owner:myId,totals,counts};
         }
         function showBagReceipts(){
@@ -9553,8 +9661,7 @@ function connectFirebaseMultiplayer() {
         }
         document.addEventListener('visibilitychange',()=>{if(!document.hidden) showBagReceipts();});
 
-        // --- Montones (stacks): arrastrar mueve 1 por defecto, Shift mueve todo
-        // y el clic derecho separa una cantidad elegida en un monton nuevo. ---
+        // El arrastre mueve la pila completa. Shift pide la cantidad al soltar.
         function stackQuantity(item) {
             if (!item) return 0;
             return item.stackable ? Math.max(1, Number(item.stackCount) || 1) : 1;
@@ -9562,9 +9669,16 @@ function connectFirebaseMultiplayer() {
 
         function requestedStackAmount(item, payload) {
             const qty = stackQuantity(item);
-            if (!item || !item.stackable) return qty;
-            const amount = Math.floor(Number(payload && payload.amount) || 1);
-            return Math.max(1, Math.min(qty, amount));
+            if (!item?.stackable || qty<=1) return qty;
+            if (!payload?.split) return qty;
+            const raw=prompt('¿Cuántas unidades querés separar? (1–'+(qty-1)+')','1');
+            if(raw===null) return null;
+            const amount=Number(raw);
+            if(!Number.isInteger(amount) || amount<1 || amount>=qty){
+                showToast('Elegí una cantidad entre 1 y '+(qty-1)+'.');
+                return null;
+            }
+            return amount;
         }
 
         function makeSplitInstanceData(defId, location, slot, equipped, amount) {
@@ -9625,16 +9739,21 @@ function connectFirebaseMultiplayer() {
 
         function handlePartialStackDrop(item, zone, slot, payload) {
             if (!item || !item.instId || !item.stackable || item.kind === 'skill') return false;
+            const from = payload.from;
+            if (!payload.split || from==='shop' || !['bag','container','offer','equip'].includes(zone)) return false;
             const qty = stackQuantity(item);
             const amount = requestedStackAmount(item, payload);
-            if (amount >= qty) return false;
-            const from = payload.from;
-            if (from === 'shop' || zone === 'shop' || zone === 'action') return false;
+            if(amount===null) return true;
+            if(amount>=qty) return false;
             if (!myId || item.ownerId !== myId) {
                 showToast('Ese item no es tuyo.');
                 return true;
             }
             const defId = item.defId || item.id;
+            if(from===zone && (zone==='bag' || zone==='container') && slot===slotOf(item)){
+                splitStackInPlace(item,amount,from);
+                return true;
+            }
             const sourcePath = 'instances/items/' + item.id;
             const updates = {};
             updates[sourcePath + '/stackCount'] = qty - amount;
@@ -9745,14 +9864,20 @@ function connectFirebaseMultiplayer() {
             const type = !item ? '' : (item.kind === 'skill' ? 'skill' : (item.armorPart ? 'armor' : (item.model ? 'model' : 'item')));
             cell.className = 'slot' + (type ? ' slot-type-' + type : '') + (type === 'skill' ? ' skill' : '');
             applySlotBackground(cell, zoneName, slot, !!item);
-            if(zoneName==='bag' && item) cell.dataset.bagId=item.id;
+            if(zoneName==='bag' && item){
+                cell.dataset.bagId=item.id;
+                cell.addEventListener('click',e=>{
+                    if(!manualRecycleOpen) return;
+                    e.stopImmediatePropagation();
+                    recycleByHand(item.id);
+                },true);
+            }
             if(zoneName==='shop' && item) labelSpawnPrice(cell,item);
             if (item) {
                 setItemTooltip(cell,item);
             }
 
             appendSlotIcon(cell, item);
-            if (zoneName==='bag' && isCapsule(item)) cell.ondblclick=()=>useCapsule(item.id);
             if (item && (item.stackable || Number(item.stackCount) > 1)) {
                 const badge = document.createElement('div');
                 badge.className = 'slot-stack';
@@ -9776,6 +9901,7 @@ function connectFirebaseMultiplayer() {
                     } catch (e) {
                         return;
                     }
+                    if(event.shiftKey && payload) payload.split=true;
                     handleDrop(zoneName, slot, payload);
                 });
             }
@@ -9784,33 +9910,28 @@ function connectFirebaseMultiplayer() {
                 cell.draggable = true;
                 cell.addEventListener('dragstart', (event) => {
                     draggingItemId = item.id;
-                    const qty = stackQuantity(item);
-                    const amount = (item.stackable && qty > 1) ? (event.shiftKey ? qty : 1) : qty;
                     event.dataTransfer.setData('text/plain', JSON.stringify({
-                        itemId: item.id,
-                        from: source,
-                        slot: slot,
-                        amount: amount
+                        itemId:item.id, from:source, slot,
+                        split:!!event.shiftKey && stackQuantity(item)>1
                     }));
                     event.dataTransfer.effectAllowed = 'move';
                 });
-                if (item.stackable && stackQuantity(item) > 1) {
-                    cell.addEventListener('contextmenu', (event) => {
-                        const qty = stackQuantity(item);
-                        if (qty <= 1) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        const raw = prompt('¿Cuántas unidades quieres separar? (1-' + (qty - 1) + ')', '1');
-                        if (raw === null) return;
-                        splitStackInPlace(item, Math.floor(Number(raw) || 1), source);
-                    });
-                }
             }
 
-            if (item && zoneName === 'bag' && !isCapsule(item) && item.armorPart && item.armorDesign) {
+            if (item && zoneName==='bag') {
                 cell.addEventListener('dblclick', (event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    const box=items[selectedWorldItemId];
+                    if(isContainerItem(box) && !box.recycler && !document.getElementById('container-panel').hidden){
+                        const stack=item.stackable && containerContents(box.id).find(entry=>
+                            entry.stackable && (entry.defId||entry.id)===(item.defId||item.id));
+                        const dest=stack ? slotOf(stack) : findFreeSlot('container',[],box);
+                        if(dest<0) return showToast('La caja está llena.');
+                        return handleDrop('container',dest,{itemId:item.id,from:source,slot});
+                    }
+                    if(isCapsule(item)) return useCapsule(item.id);
+                    if(!item.armorPart || !item.armorDesign) return;
                     const cells = equipCellsForPart(item.armorPart);
                     if (!cells.length) {
                         showToast('Esa parte no tiene celda en el cuerpo.');
@@ -10031,7 +10152,7 @@ function connectFirebaseMultiplayer() {
             if (!wrap) return;
             const item = selectedWorldItemId ? items[selectedWorldItemId] : null;
             const loaded = item && item.location && item.location.type === 'world';
-            if(manualRecycleOpen){wrap.hidden=false;return;}
+
             const meshReady = selectedWorldItemId && worldItemMeshes[selectedWorldItemId];
             wrap.hidden = !((item?.recycler || isContainerItem(item)) && (loaded || meshReady)) || containerPanelClosedId===selectedWorldItemId;
         }
@@ -10151,21 +10272,9 @@ function connectFirebaseMultiplayer() {
             // La visibilidad de #world-item-controls la decide updateWorldItemControlsPosition (cada frame).
             containerWrap.hidden = true;
 
-            document.getElementById('manual-hint').hidden=!manualRecycleOpen;
-            const hand=manualRecycler();
-            const handButton=document.getElementById('manual-recycle');
-            handButton.textContent=stationJobs.has(hand.id)?'RECICLANDO A MANO…':
-                stationOutputReady(hand.id,serverNow())?'RETIRAR RECICLAJE MANUAL':'RECICLAR A MANO';
-            if(manualRecycleOpen){
-                containerWrap.classList.add('recycling');
-                containerWrap.hidden=false;
-                document.getElementById('container-title').textContent='RECICLAJE MANUAL';
-                document.getElementById('recycle-confirm').hidden=false;
-                renderRecycler(hand);
-            }else if (!selectedWorld?.recycler) {
-                recycleMachine=null;
-            }
-            if (selectedWorld && !manualRecycleOpen) {
+            renderManualRecycle(serverNow());
+            if(!selectedWorld?.recycler) recycleMachine=null;
+            if (selectedWorld) {
                 containerWrap.classList.toggle('recycling',!!selectedWorld.recycler);
                 document.getElementById('container-title').textContent=selectedWorld.recycler?'RECICLADORA':'Contenedor';
                 document.getElementById('recycle-confirm').hidden=!selectedWorld.recycler;
@@ -10376,7 +10485,7 @@ function connectFirebaseMultiplayer() {
             configureAimForSkill(skill);
 
             // Capturar también las pulsaciones instantáneas, entre dos cuadros.
-            const facing = isSupportSpell(skill) ? null : getAimDirection();
+            const facing = isSupportSpell(skill) ? null : getAimDirection(true);
             if (facing) players[myId].skillFacing = Math.atan2(-facing.z,facing.x);
             if (['ally','party'].includes(skill.targetMode)) {
                 return beginTargetCast(skill, null);
@@ -10877,6 +10986,8 @@ function connectFirebaseMultiplayer() {
                     return;
                 }
             }
+            if(item.utility==='stabilizer' && Object.values(items).some(o=>o.utility==='stabilizer' && o.id!==item.id &&
+                o.ownerId===myId && o.location?.type==='world')) return showToast('Ya hay un estabilizador en esta sala.');
             if(Astra.machine(item) && !machineRoom(item.defId||item.id,true,item.id)){
                 showToast('Máximo de cuatro máquinas de este tipo.');
                 return false;
@@ -11752,7 +11863,7 @@ function connectFirebaseMultiplayer() {
                     const angle = (i / samples) * Math.PI * 2;
                     const x = px + Math.cos(angle) * dist;
                     const z = pz + Math.sin(angle) * dist;
-                    if (hasFloorAt(x,z) && floorTiles[tileKey(Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))]!=='t:puerta' && !blockedByHitbox(x,z,radius)) return {x,z};
+                    if (hasFloorAt(x,z) && !crossesFloorEdge({x,z},{x,z}) && !blockedByHitbox(x,z,radius)) return {x,z};
                 }
             }
             return null;
@@ -12449,7 +12560,7 @@ function findTilePath(start, goal) {
                 function copy(source){
                     if(!source || copies.has(source)) return copies.get(source);
                     const mat=source.clone();
-                    if(sight && !mat.isShaderMaterial) mat.onBeforeCompile=sight.shadeObject;
+                    if(sight && !mat.isShaderMaterial && !root.userData.worldItemId) mat.onBeforeCompile=sight.shadeObject;
                     copies.set(source,mat);
                     return mat;
                 }
@@ -12470,8 +12581,13 @@ function findTilePath(start, goal) {
         function updateWorldItemScale() {
             const now = serverNow();
             if(!checkRoomPower(now,now>=nextJobEnd)) tickStationJobs(now);
+            globalThis.moveByTouch?.();
+            announceBagGains();
+            displayPickupQueue();
             const working=activeStations(players,now);
             updateCableFlow(working,now);
+            updateTechnology(working,now);
+            globalThis.updateSocial?.(now);
             globalThis.gameAudio?.update(players[myId],camera,items,worldItemMeshes,working,now,enemies);
             for (const id in worldItemMeshes) {
                 const mesh = worldItemMeshes[id];
@@ -12866,14 +12982,19 @@ function findTilePath(start, goal) {
                 const name=document.getElementById('machine-name'),rate=document.getElementById('machine-rate');
                 const running=job ? !job.pausedAt && job.end>now :
                     item.renewable && !loc.idle && !loc.pausedAt && now>=loc.startAt && now<loc.readyAt;
-                const value=item.battery ? 'Genera '+(loc.pausedAt?0:1+(loc.tier||0)) :
-                    'Consume '+(running?String(Energy.consumption(currentRoomPower())).replace('.',','):0);
-                const label=value+' ⚡/s';
+                const generation=item.battery && !loc.pausedAt ? 1+(loc.tier||0)
+                    : item.utility==='siphon' && siphonLinks.has(item.id) ? .18 : 0;
+                const load=String(Energy.consumption(currentRoomPower())).replace('.',',');
+                const label=generation?'+'+String(generation).replace('.',',')+' ⚡/s':
+                    item.battery?'Pausada':item.utility ? (item.boostTarget && !Astra.boostPartner(item,items)?'Inactivo':'0,01 ⚡/s') : load+' ⚡/s';
+                rate.classList?.toggle('boost-benefit',!!running);
                 if(name.textContent!==item.name) name.textContent=item.name;
                 if(rate.textContent!==label) rate.textContent=label;
             }
+            renderPriorities(item,mine);
             const network=document.getElementById('network-control');
             network.hidden=!item.utility || !mine;
+            network.classList.toggle('boost-benefit',!!item.boostTarget && !!Astra.boostPartner(item,items));
             const restart=document.getElementById('restart-percent');
             restart.hidden=!mine || item.utility!=='restart';
             if(!restart.hidden){
@@ -12912,16 +13033,20 @@ function findTilePath(start, goal) {
             collect.disabled=(status.busy && !stocked) || gathering || stationJobs.has(item.id) || loc.claimUntil>now;
             if (gathering) upgrade.hidden=true;
             const text=job?.pausedAt ? 'EN PAUSA' : !gathering && stationJobs.has(item.id) ? 'EN CURSO' : gathering ? 'RECOGIENDO · '+Math.max(0,Math.ceil((harvesting.end-serverNow())/1000))+' s' : label;
+            if(label==='RECOGER' && !expanded) collect.hidden=true;
             if (collect.textContent!==text) collect.textContent=text;
             if(!upgrade.hidden){
-                const price='MEJORAR · '+Astra.upgradeCost(loc.tier||0,item.battery)+' CR';
+                const next=(loc.tier||0)+1;
+                const price=upgrade.matches?.(':hover')
+                    ? (item.battery?'+'+(next+1)+' ⚡/s':'1 cada '+fmtNum(growthInterval(item,next)/1000)+' s')
+                    : 'MEJORAR · '+Astra.upgradeCost(loc.tier||0,item.battery)+' CR';
                 if(upgrade.textContent!==price) upgrade.textContent=price;
             }
             ['world-rot-left', 'world-rot-right', 'world-up', 'world-down', 'world-reposition'].forEach((btnId) => {
                 const btn = document.getElementById(btnId);
                 if (btn) btn.hidden = !mine || !expanded;
             });
-            document.getElementById('delete-world-item').hidden = !mine || !!item.permanent;
+            document.getElementById('delete-world-item').hidden = !expanded || !mine || !!item.permanent;
             bar.hidden = false;
             bar.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
             bar.style.top = Math.max(bar.offsetHeight+4,(-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
@@ -12942,6 +13067,7 @@ function findTilePath(start, goal) {
         }
 
         function machineRoom(defId,placedOnly=false,except=null){
+            if(defs[defId]?.utility==='siphon') return 99;
             let available=4;
             for(const item of Object.values(items)){
                 if(item.id===except || !item.instId || item.defId!==defId || item.ownerId!==myId) continue;
@@ -13102,6 +13228,10 @@ function findTilePath(start, goal) {
             const busy=!!(stationJob || ready);
             const jobPanel=document.getElementById('craft-job');
             jobPanel.hidden=!busy;
+            jobPanel.dataset.state=ready?'ready':stationJob?.pausedAt?'paused':'running';
+            const resume=document.getElementById('craft-resume');
+            resume.hidden=!stationJob?.pausedAt;
+            resume.onclick=()=>toggleMachinePause(stationId);
             if(busy){
                 const active=craftRecipes[stationJob?.recipeId];
                 const output=ready || items[stationJob?.outputId];
@@ -13247,7 +13377,7 @@ function findTilePath(start, goal) {
                     const n=Math.min(maximum,Math.max(1,Math.floor(Number(qty.value)||1)));
                     if(qty.value!=='' || document.activeElement!==qty) qty.value=n;
                     submit.disabled=!availability.canCraft || !qty.value;
-                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · −25 %':'')+(currentRoomPower()?.regulator?' · ECO':'');
+                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +25 % velocidad':'')+(currentRoomPower()?.regulator?' · ECO':'');
                     submit.textContent='FABRICAR'+(n>1?' × '+n:'')+(availability.canCraft && n===1?' · +'+Dungeon.craftReward(workshop.level,recipe.requiredLevel)+' XP':'');
                     for(const [i,row] of availability.rows.entries()){
                         const badge=ingredientsEl.children[i]?.querySelector('.slot-stack');
@@ -13519,7 +13649,7 @@ function findTilePath(start, goal) {
                 }
             }
             return commitInventory(updates, () => {
-                spawnPickupReceived(craftDefName(defId), qty);
+                if(entry.kind==='skill') spawnPickupReceived(craftDefName(defId),qty);
                 scheduleRenderUI();
             }, 'No se pudo recolectar el item.');
         }
@@ -13758,6 +13888,7 @@ function findTilePath(start, goal) {
         }
 
         function connectWorldItems() {
+            db.ref('world/gateLocks').on('value',snap=>{gateLocks=snap.val()||{};});
             db.ref('world/tiles').on('value', (snapshot) => {
                 floorTiles = snapshot.val() || {};
                 updateFloorCount();
@@ -13839,7 +13970,7 @@ function findTilePath(start, goal) {
                             }
                         }
                         db.ref().update(updates);
-                        spawnPickupReceived(targetDef.name || item.name || 'item', amount);
+                        
                         return;
                     }
                     if (sourceStack) {
@@ -13847,7 +13978,7 @@ function findTilePath(start, goal) {
                         updates['instances/items/' + item.id] = null;
                         updates['instances/items/' + sourceStack.id + '/stackCount'] = Math.max(1, Number(sourceStack.stackCount) || 1) + Math.max(1, Number(item.stackCount) || 1);
                         db.ref().update(updates);
-                        spawnPickupReceived(item.name || 'item', Math.max(1, Number(item.stackCount) || 1));
+                        
                         return;
                     }
                     db.ref('instances/items/' + item.id).update({
@@ -13857,7 +13988,7 @@ function findTilePath(start, goal) {
                         ownerId: myId,
                         equipped: false
                     });
-                    spawnPickupReceived(item.name || 'item', 1);
+                    
                 });
             }, 500);
         }
@@ -14742,7 +14873,7 @@ function findTilePath(start, goal) {
             const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false,depthWrite:false}));
             // Todos los carteles son mas grandes; los de obtencion (pickup) se
             // destacan mas y viven mas tiempo para que se lean con calma.
-            const height=kind==='pickup' ? .6 : kind==='crit' ? .55 : .5;
+            const height=kind==='pickup' ? .51 : kind==='crit' ? .55 : .5;
             sprite.scale.set(height*canvas.width/canvas.height,height,1);
             sprite.position.set(Number(x)||0,(Number(y)||0)+.84,Number(z)||0);
             sprite.renderOrder=20;
@@ -14750,13 +14881,21 @@ function findTilePath(start, goal) {
             damageSprites.push({sprite,kind,origin:sprite.position.clone(),born:performance.now(),life:kind==='pickup'?3400:2400});
         }
 
-        function spawnPickupReceived(name, count, lift=0) {
-            const me = players[myId];
-            if (!me) return;
-            const n = Math.max(1, Math.round(Number(count) || 1));
-            const label = String(name || 'item') + (n > 1 ? ' x' + n : '');
-            const y = (Number(me.y) || 0) + (Number(RUN_TUNE.plateOffset) || 0) - 0.1 + (Number(lift) || 0);
-            spawnDamageNumberSprite(me.x, y+.52, me.z, label, '#aaffaa',{kind:'pickup'});
+        function spawnPickupReceived(name,count){
+            pickupQueue.set(name,(pickupQueue.get(name)||0)+count);
+        }
+
+        function displayPickupQueue(){
+            const me=players[myId];
+            if(!pickupQueue.size || !me || document.hidden || !scene) return;
+            let visible=damageSprites.filter(s=>s.kind==='pickup').length;
+            if(visible>=3) return;
+            for(const [name,count] of pickupQueue){
+                const label='+'+count+' × '+name;
+                spawnDamageNumberSprite(me.x,me.y,me.z,label,'#aaffaa',{kind:'pickup',silent:visible>0});
+                pickupQueue.delete(name);
+                if(++visible===3) break;
+            }
         }
 
         function damageNumberLabel(amount, meta) {
@@ -14790,6 +14929,7 @@ function findTilePath(start, goal) {
 
         function updateDamageNumbers() {
             const now = performance.now();
+            let pickupRow=0;
             for (let i = damageSprites.length - 1; i >= 0; i--) {
                 const item = damageSprites[i];
                 const life = item.life || 2400;
@@ -14814,7 +14954,15 @@ function findTilePath(start, goal) {
                         case 'heal': pos.x+=.15*Math.sin(t*6); pos.y+=.88*t; break;
                         case 'status': pos.y+=.18*ease; break;
                         case 'level': pos.y+=.85*ease; break;
-                        case 'pickup': pos.y+=.52*t; break;
+                        case 'pickup': {
+                            const me=players[myId];
+                            if(me){
+                                pos.x=me.x;
+                                pos.z=me.z;
+                                pos.y=(me.y||0)+plateY(PLATE_BAR_Y)+.88+pickupRow++*.63+.22*t;
+                            }
+                            break;
+                        }
                         default: pos.y+=.48*ease; pos.x+=.26*ease;
                     }
                     item.sprite.material.opacity = Math.min(1, (1-t)*2);
@@ -15254,6 +15402,13 @@ function findTilePath(start, goal) {
                 const dmg = Math.max(0, Number(def.damage) || 0);
                 const crowded = Object.values(enemies).some((o) => o && !o.isDummy && o.id !== enemy.id && Number(o.health) > 0 && Math.hypot((Number(o.x) || 0) - enemy.x, (Number(o.z) || 0) - enemy.z) < 1.2);
                 const baseSpeed = Math.max(0.5, Number(def.speed) || 3.0) * (crowded ? 0.55 : 1) * speedFactor;
+                const exit=typeof npcGateExit==='function' && npcGateExit(enemy,best);
+                if(exit){
+                    const {x,z}=npcNextStep(enemy,exit.x,exit.z,baseSpeed*.2,.9);
+                    db.ref('enemies/'+enemy.id).update({x,z,y:terrainHeightAt(x,z),
+                        rot:Math.atan2(x-enemy.x,z-enemy.z)+Math.PI,targetId:best.id});
+                    return;
+                }
                 if (perceiving) {
                     // Percepcion exterior: se acerca a la mitad de velocidad y no ataca.
                     const step = baseSpeed * 0.5 * 0.2;

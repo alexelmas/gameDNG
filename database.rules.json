@@ -1,0 +1,181 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "defs": {
+      "items": {
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+        ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+      }
+    },
+    "npcs": {
+      ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+      ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+    },
+    "meta": {
+      ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+      ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+    },
+    "craftRecipes": {
+      ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+      ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+    },
+    "floorAllowances": {
+      ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+      ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+    },
+    "alpha": {
+      "accounts": {
+        ".indexOn": [
+          "ownerUserId"
+        ],
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && query.orderByChild === 'ownerUserId' && query.equalTo === auth.uid",
+        "$name": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!data.exists() || data.child('ownerUserId').val() === auth.uid)",
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && !newData.exists() && (!data.exists() || data.child('ownerUserId').val() === auth.uid) || ((auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && !data.exists() && newData.child('ownerUserId').val() === auth.uid && newData.child('id').val().beginsWith(auth.uid + '_') && newData.child('name').isString())",
+          "ownerUserId": {
+            ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))"
+          }
+        }
+      },
+      "profiles": {
+        "$uid": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $uid === auth.uid",
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $uid === auth.uid",
+          ".validate": "newData.child('characterCount').isNumber() && newData.child('characterCount').val() >= 0 && newData.child('characterCount').val() <= 5"
+        }
+      },
+      "playerInventories": {
+        "$id": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')",
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')"
+        }
+      },
+      "playerEquipment": {
+        "$id": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')",
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')"
+        }
+      },
+      "playerInventoryState": {
+        "$id": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')",
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && $id.beginsWith(auth.uid + '_')",
+          "progress": {
+            ".validate": "newData.child('level').isNumber() && newData.child('level').val() >= 1 && newData.child('level').val() <= 30 && newData.child('resets').isNumber() && newData.child('resets').val() >= 0 && ((!data.exists() && newData.child('progressVersion').val() === 1) || newData.child('progressVersion').val() === data.child('progressVersion').val() + 1)"
+          },
+          "wallet": {
+            ".validate": "newData.child('credits').isNumber() && newData.child('credits').val() >= 0 && newData.child('credits').val() % 1 === 0 && ((!data.exists() && newData.child('revision').val() === 1) || newData.child('revision').val() === data.child('revision').val() + 1)"
+          }
+        }
+      },
+      "dungeonCatalog": {
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",
+        "$room": {
+          ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && !data.exists() && !$room.beginsWith('home_') && newData.child('id').val() === $room && newData.child('ownerUserId').val() === auth.uid",
+          "members": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))"
+          }
+        }
+      },
+      "dungeonData": {
+        "$room": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))",
+          "world": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && (($room === 'home_' + auth.uid) || root.child('alpha').child('dungeonCatalog').child($room).child('ownerUserId').val() === auth.uid || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))"
+          },
+          "players": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))"
+          },
+          "enemies": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))"
+          },
+          "runtime": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))"
+          },
+          "craftRecipes": {
+            ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+          },
+          "npcs": {
+            ".write": "(auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')"
+          },
+          "instances": {
+            ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && ($room === 'home_' + auth.uid)",
+            "items": {
+              "$item": {
+                ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && ((auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1') || ($room === 'home_' + auth.uid) || ((!data.exists() || data.child('location/type').val() === 'world' || data.child('ownerId').val().beginsWith(auth.uid + '_')) && (!newData.exists() || newData.child('location/type').val() === 'world' || newData.child('ownerId').val().beginsWith(auth.uid + '_'))) || (newData.child('tradeKey').isString() && newData.child('tradeSlot').isString() && (data.child('ownerId').val().beginsWith(auth.uid + '_') || newData.child('ownerId').val().beginsWith(auth.uid + '_')) && ((root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('initiator').val() === data.child('ownerId').val() && root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('target').val() === newData.child('ownerId').val()) || (root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('initiator').val() === newData.child('ownerId').val() && root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('target').val() === data.child('ownerId').val())) && root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('ready').child(data.child('ownerId').val()).val() === true && root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('ready').child(newData.child('ownerId').val()).val() === true && root.child('alpha').child('dungeonData').child($room).child('trades').child(newData.child('tradeKey').val()).child('offers').child(data.child('ownerId').val()).child(newData.child('tradeSlot').val()).val() === $item && data.child('defId').val() === newData.child('defId').val() && data.child('stackCount').val() === newData.child('stackCount').val()))"
+              }
+            }
+          },
+          "trades": {
+            "$trade": {
+              ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && ((!data.exists() && newData.child('status').val() === 'open' && newData.child('initiator').val().beginsWith(auth.uid + '_') && !newData.child('ready').exists() && !newData.child('offers').exists()) || (!newData.exists() && (data.child('initiator').val().beginsWith(auth.uid + '_') || data.child('target').val().beginsWith(auth.uid + '_'))))",
+              "ready": {
+                ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && !newData.exists() && (data.parent().child('initiator').val().beginsWith(auth.uid + '_') || data.parent().child('target').val().beginsWith(auth.uid + '_'))",
+                "$id": {
+                  ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && $id.beginsWith(auth.uid + '_')"
+                }
+              },
+              "offers": {
+                "$id": {
+                  ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && (!$room.beginsWith('home_') || ($room === 'home_' + auth.uid) || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')) && $id.beginsWith(auth.uid + '_') && !newData.parent().parent().child('ready').exists()"
+                }
+              }
+            }
+          }
+        }
+      },
+      "runtime": {
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))"
+      },
+      "players": {
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))"
+      },
+      "instances": {
+        ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))"
+      },
+      "social": {
+        "$uid": {
+          ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && auth.uid === $uid",
+          "links": {
+            "$peer": {
+              ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && ($uid === auth.uid || $peer === auth.uid) && $uid !== $peer && (!newData.exists() || (newData.hasChildren(['key','from','accepted']) && newData.child('key').isString() && !newData.child('key').val().contains('/') && root.child('alpha').child('accounts').child(newData.child('key').val()).child('ownerUserId').val() === $peer && ((!data.exists() && newData.child('from').val() === auth.uid && newData.child('accepted').val() === false) || (data.child('accepted').val() === false && data.child('from').val() !== auth.uid && newData.child('from').val() === data.child('from').val() && newData.child('accepted').val() === true))))",
+              "key": {
+                ".validate": "newData.isString()"
+              },
+              "from": {
+                ".validate": "newData.isString()"
+              },
+              "accepted": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$extra": {
+                ".validate": false
+              }
+            }
+          },
+          "invites": {
+            "$peer": {
+              ".write": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1'))) && ($uid === auth.uid || $peer === auth.uid) && $uid !== $peer && (!newData.exists() || (auth.uid === $peer && root.child('alpha').child('social').child($uid).child('links').child($peer).child('accepted').val() === true && root.child('alpha').child('social').child($peer).child('links').child($uid).child('accepted').val() === true && newData.child('name').isString() && newData.child('name').val() === root.child('alpha').child('dungeonCatalog').child(newData.child('room').val()).child('name').val() && newData.child('expires').isNumber() && newData.child('expires').val() > now && newData.child('expires').val() <= now + 125000 && newData.child('room').isString() && !newData.child('room').val().contains('/') && newData.child('member').isString() && newData.child('member').val().beginsWith(auth.uid + '_') && !newData.child('member').val().contains('/') && root.child('alpha').child('dungeonCatalog').child(newData.child('room').val()).child('members').child(newData.child('member').val()).child('userId').val() === auth.uid))",
+              "name": {
+                ".validate": "newData.isString()"
+              },
+              "room": {
+                ".validate": "newData.isString()"
+              },
+              "member": {
+                ".validate": "newData.isString()"
+              },
+              "expires": {
+                ".validate": "newData.isNumber()"
+              },
+              "$extra": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

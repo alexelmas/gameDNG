@@ -1,0 +1,16 @@
+{
+  "name": "reset",
+  "version": "1.1.2",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "build:assets": "node assets/models/build-world-models.mjs",
+    "test": "node --test game.test.js"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

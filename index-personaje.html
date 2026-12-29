@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PBE Dungeons - Personaje</title>
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: #111111;
+        }
+        body {
+            font-family: Arial, sans-serif;
+        }
+        #load-form {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        input, button {
+            padding: 6px 8px;
+            border: 1px solid #777777;
+            background: #111111;
+            color: #ffffff;
+            font: inherit;
+        }
+        button {
+            cursor: pointer;
+        }
+        button:disabled {
+            cursor: default;
+            opacity: 0.5;
+        }
+        #status {
+            padding: 4px 6px;
+            border: 1px solid #555555;
+            background: #111111;
+            color: #ffffff;
+        }
+        #status:empty {
+            display: none;
+        }
+        [hidden] { display: none !important; }
+        body.preview-mode { background: transparent; }
+        body.preview-mode #load-form { display: none; }
+        body.preview-mode #preview-info:not([hidden]) {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            z-index: 4;
+            display: block;
+            width: 220px;
+            max-height: calc(100vh - 24px);
+            overflow-y: auto;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid #555555;
+            background: rgba(17, 17, 17, 0.9);
+            color: #ffffff;
+            font: 11px/1.4 monospace;
+        }
+        #preview-stats .preview-info-title, #preview-equipment .preview-info-title { color: #ffd23f; margin: 4px 0 6px; }
+        #preview-stats .preview-stat-row { display: flex; justify-content: space-between; gap: 8px; }
+        #preview-equipment { margin-top: 12px; }
+        .preview-equipment-item { display: flex; align-items: center; gap: 5px; padding: 4px; border: 1px solid #444; margin: 3px 0; cursor: help; }
+        .preview-equipment-item img { width: 24px; height: 24px; object-fit: contain; }
+        #preview-tooltip {
+            position: fixed;
+            z-index: 10;
+            width: 240px;
+            padding: 8px;
+            box-sizing: border-box;
+            border: 1px solid #ffd23f;
+            background: #0c1317;
+            color: #ffffff;
+            font: 11px/1.4 monospace;
+            pointer-events: none;
+        }
+        #preview-tooltip .tooltip-title { color: #fff; margin-bottom: 4px; }
+        #preview-tooltip .tip-lore {color:#c3c9cd;font:italic 12px/1.42 'Segoe UI',sans-serif;margin-top:8px}
+        #preview-tooltip .tip-cost { color:#ffd34e; font-weight:bold; margin-top:8px; border-top:1px solid #354247; padding-top:6px }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <form id="load-form" autocomplete="off" style="display:none;">
+        <input id="player-name" type="text" aria-label="Nombre del personaje" placeholder="Nombre del personaje">
+        <button id="load-button" type="submit">Cargar</button>
+        <span id="status" role="status"></span>
+    </form>
+    <div id="preview-info" hidden>
+        <div id="preview-stats"></div>
+        <div id="preview-equipment"></div>
+    </div>
+    <div id="preview-tooltip" hidden></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+        <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+        <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+        <script src="firebase-config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="assets/armor/armor-assets.js"></script>
+    <script src="dungeon.js"></script>
+    <script src="gear.js"></script>
+    <script src="assets/survivor.js"></script>
+        <script>
+        const FIREBASE_DATABASE_URL = "https://reset-707ee-default-rtdb.firebaseio.com/";
+        const PREVIEW_PARAMS = new URLSearchParams(window.location.search);
+        const PREVIEW_MODE = PREVIEW_PARAMS.get('preview') === '1';
+        const NEW_CHARACTER_PREVIEW = PREVIEW_MODE && PREVIEW_PARAMS.get('new') === '1';
+        const PREVIEW_ROLE = PREVIEW_PARAMS.get('role') || 'tanque';
+        const PREVIEW_KEY = PREVIEW_PARAMS.get('key') || '';
+        const PREVIEW_DUNGEON_ID = PREVIEW_PARAMS.get('dungeon') || '';
+        if (PREVIEW_MODE) document.body.classList.add('preview-mode');
+        const CHARACTER_GLB_BASE64 = SURVIVOR_BASE64;
+
+        const ARMOR_TUNE_DEFAULTS = {
+            cabeza: { s: 1.03, x: 0, y: 0, z: 0 },
+            torso: { s: 1.02, x: 0, y: 0, z: 0 },
+            hombros: { s: 0.66, x: -0.035, y: -0.035, z: 0 },
+            brazos: { s: 0.92, x: -0.015, y: 0.03, z: 0 },
+            arma: { s: 1, x: 0, y: 0, z: 0 },
+            piernas: { s: 1, x: 0.03, y: 0.045, z: 0 },
+            pies: { s: 1, x: 0.05, y: -0.02, z: 0 }
+        };
+        (typeof ARMOR_PARTS !== 'undefined' ? ARMOR_PARTS : []).forEach((part) => {
+            if (!ARMOR_TUNE_DEFAULTS[part.id]) ARMOR_TUNE_DEFAULTS[part.id] = { s: 1, x: 0, y: 0, z: 0 };
+        });
+        let ARMOR_TUNE = JSON.parse(JSON.stringify(ARMOR_TUNE_DEFAULTS));
+
+
+        const PREVIEW_ROLE_LABELS = { tanque: 'Tanque', caster: 'DPS', healer: 'Healer' };
+        const PREVIEW_BASE_STATS = { health: 100, damage: 0, defense: 0, moveSpeed: 0, physicalDamage: 0, magicDamage: 0, physicalDefense: 0, magicDefense: 0, critChance: 0, critDamage: 0 };
+        const PREVIEW_DEFAULT_ROLE_STATS = {
+            tanque: { health: 150, physicalDamage: 0, magicDamage: 0, physicalDefense: 20, magicDefense: 20 },
+            caster: { health: 70, physicalDamage: 10, magicDamage: 40, physicalDefense: 0, magicDefense: 0 },
+            healer: { health: 120, physicalDamage: 5, magicDamage: 0, physicalDefense: 10, magicDefense: 15 }
+        };
+        const PREVIEW_STAT_FIELDS = ['health', 'damage', 'defense', 'moveSpeed', 'physicalDamage', 'magicDamage', 'physicalDefense', 'magicDefense', 'critChance', 'critDamage'];
+        const PREVIEW_STAT_LABELS = {
+            health: 'Vida', physicalDamage: 'Daño físico', magicDamage: 'Daño mágico',
+            physicalDefense: 'Def. física', magicDefense: 'Def. mágica', critChance: 'Crítico %',
+            critDamage: 'Daño crítico', moveSpeed: 'Vel. mov. %'
+        };
+
+        const scene = new THREE.Scene();
+        scene.background = PREVIEW_MODE ? null : new THREE.Color(0x111111);
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 100);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: PREVIEW_MODE });
+        if (PREVIEW_MODE) renderer.setClearColor(0x000000, 0);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        keyLight.position.set(4, 5, 3);
+        scene.add(keyLight);
+        const fillLight = new THREE.DirectionalLight(0xffffff, 0.45);
+        fillLight.position.set(-3, 2, -4);
+        scene.add(fillLight);
+        if (PREVIEW_MODE) {
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(30, 30),
+                new THREE.MeshBasicMaterial({ color: 0x141a14, transparent: true, opacity: 0.35 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = 0;
+            scene.add(ground);
+        }
+
+        const cameraTarget = new THREE.Vector3(0, 1, 0);
+        let cameraDistance = 3;
+        let cameraYaw = 0;
+        let cameraPitch = 0;
+        let characterRoot = null;
+        let currentCharacter = null;
+        let loading = false;
+        let previewAnimationTime = 0;
+        let previewWalkPhase = 0;
+        const previewClock = new THREE.Clock();
+        const armorCache = new Map();
+
+        const form = document.getElementById('load-form');
+        const nameInput = document.getElementById('player-name');
+        const loadButton = document.getElementById('load-button');
+        const status = document.getElementById('status');
+
+        function showStatus(message) {
+            status.textContent = message || '';
+        }
+
+        function notifyPreview(type, message) {
+            if (!PREVIEW_MODE) return;
+            window.parent.postMessage({ type: type, key: PREVIEW_KEY, message: message || '' }, '*');
+        }
+
+        function updateCamera() {
+            const cosPitch = Math.cos(cameraPitch);
+            camera.position.set(
+                cameraTarget.x + cameraDistance * Math.cos(cameraYaw) * cosPitch,
+                cameraTarget.y + cameraDistance * Math.sin(cameraPitch),
+                cameraTarget.z + cameraDistance * Math.sin(cameraYaw) * cosPitch
+            );
+            camera.lookAt(cameraTarget);
+        }
+
+        function clearCharacter() {
+            if (characterRoot) {
+                scene.remove(characterRoot);
+                characterRoot = null;
+            }
+            currentCharacter = null;
+            const info = document.getElementById('preview-info');
+            if (info) info.hidden = true;
+            const tooltip = document.getElementById('preview-tooltip');
+            if (tooltip) tooltip.hidden = true;
+        }
+
+        function frameCharacter(root) {
+            root.updateMatrixWorld(true);
+            const box = new THREE.Box3();
+            root.traverse((obj) => {
+                if (obj.isBone && !/^PT\./.test(obj.name)) {
+                    box.expandByPoint(obj.getWorldPosition(new THREE.Vector3()));
+                }
+            });
+            if (box.isEmpty()) box.setFromObject(root);
+            if (box.isEmpty()) return;
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+            const verticalFit = Math.max(size.y, 0.1) / (2 * Math.tan(halfFov));
+            const horizontalFit = Math.max(size.z, 0.1) / (2 * Math.tan(halfFov) * camera.aspect);
+            cameraTarget.copy(center);
+            cameraDistance = Math.max(1.2, Math.max(verticalFit, horizontalFit) * 1.35);
+            cameraYaw = 0;
+            cameraPitch = 0;
+            updateCamera();
+        }
+
+        let dragging = false;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+        renderer.domElement.addEventListener('mousedown', (event) => {
+            if (event.button !== 0) return;
+            dragging = true;
+            lastMouseX = event.clientX;
+            lastMouseY = event.clientY;
+            event.preventDefault();
+        });
+        window.addEventListener('mousemove', (event) => {
+            if (!dragging) return;
+            const dx = event.clientX - lastMouseX;
+            const dy = event.clientY - lastMouseY;
+            lastMouseX = event.clientX;
+            lastMouseY = event.clientY;
+            cameraYaw -= dx * 0.01;
+            cameraPitch = Math.max(-1.45, Math.min(1.45, cameraPitch + dy * 0.01));
+            updateCamera();
+        });
+        window.addEventListener('mouseup', () => { dragging = false; });
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            updateCamera();
+        });
+
+        function database() {
+            if (typeof firebase === 'undefined') throw new Error('No se pudo cargar Firebase.');
+            if (!firebase.apps.length) firebase.initializeApp({ ...AUTH_CONFIG, databaseURL: FIREBASE_DATABASE_URL });
+            return firebase.database();
+        }
+
+        function previewRef(path) {
+            const scoped = path === 'players' || path.indexOf('instances/') === 0;
+            const base = PREVIEW_DUNGEON_ID && scoped ? 'dungeonData/' + PREVIEW_DUNGEON_ID + '/' : '';
+            return database().ref(gamePath(base + path));
+        }
+
+        function once(ref) {
+            return ref.once('value').then((snapshot) => snapshot.val() || {});
+        }
+
+        function applyArmorTuneData(data) {
+            if (!data || !data.armor) return;
+            Object.keys(ARMOR_TUNE).forEach((partId) => {
+                if (data.armor[partId]) Object.assign(ARMOR_TUNE[partId], data.armor[partId]);
+            });
+        }
+
+        try {
+            const saved = JSON.parse(localStorage.getItem('reset_run_tune_v3') || 'null');
+            if (saved) applyArmorTuneData(saved);
+        } catch (error) {
+            // Sin ajustes guardados se usan los valores predeterminados.
+        }
+
+        async function loadPlayerData(name) {
+            const db = database();
+            const user = await new Promise(resolve => {
+                const stop = firebase.auth().onAuthStateChanged(value => { stop(); resolve(value); });
+            });
+            if (!user) throw Error('Iniciá sesión en el juego antes de abrir la vista previa.');
+            const tunePromise = once(db.ref('meta/tune')).catch(() => ({}));
+            const roleStatsPromise = once(db.ref('meta/roleStats')).catch(() => ({}));
+            const [players, catalog, instances, tuneData, roleStatsData] = await Promise.all([
+                once(previewRef('players')),
+                once(previewRef('defs/items')),
+                once(previewRef('instances/items')),
+                tunePromise,
+                roleStatsPromise
+            ]);
+            const defs=withStarterGear(catalog);
+            applyArmorTuneData(tuneData);
+
+            const normalizedName = name.toLocaleLowerCase();
+            const candidates = Object.entries(players).filter((entry) => {
+                const player = entry[1];
+                return player && typeof player.name === 'string' && player.name.toLocaleLowerCase() === normalizedName;
+            });
+            const entry = candidates.find((candidate) => candidate[1].name === name) || candidates[0] || ['preview-' + normalizedName, { id: 'preview-' + normalizedName, name: name, role: PREVIEW_PARAMS.get('role') || 'tanque', color: '#ffffff' }];
+            if (!entry) throw new Error('No encontré un personaje con ese nombre.');
+
+            const playerKey = entry[0];
+            const rawPlayer = entry[1];
+            const player = Object.assign({}, rawPlayer, { id: rawPlayer.id || playerKey });
+            const equipped = [];
+            Object.entries(instances).forEach((instanceEntry) => {
+                const instanceId = instanceEntry[0];
+                const instance = instanceEntry[1];
+                if (!instance || instance.ownerId !== player.id || !instance.equipped) return;
+                const def = defs[instance.defId] || starterGear[instance.defId] || {};
+                const definition = Object.assign({}, instance, def, { name: def.name || instance.name || 'item' });
+                const kind = def.kind || instance.kind || 'item';
+                const armorPart = def.armorPart || '';
+                const armorDesign = def.armorDesign || '';
+                if (kind === 'skill' || !armorPart || !armorDesign) return;
+                equipped.push({ id: instanceId, armorPart: armorPart, armorDesign: armorDesign, definition: definition });
+            });
+            return { player: player, spells:Object.values(defs).filter(d=>d.skillRole), equipped: equipped, roleStats: roleStatsData || {} };
+        }
+
+        async function loadNewCharacterData(role) {
+            let roleStats = {};
+            try {
+                roleStats = await once(database().ref('meta/roleStats'));
+            } catch (error) {
+                // El preview nuevo puede usar los valores predeterminados sin Firebase.
+            }
+            return {
+                player: { id: 'new', name: 'Nuevo personaje', color: '#ffffff', role: role },
+                equipped: [],
+                roleStats: roleStats || {}
+            };
+        }
+
+        function parseBase64GLB(base64) {
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return new Promise((resolve, reject) => {
+                new THREE.GLTFLoader().parse(bytes.buffer, '', resolve, reject);
+            });
+        }
+
+        function loadGLBFromURL(url) {
+            return new Promise((resolve, reject) => {
+                new THREE.GLTFLoader().load(url, resolve, undefined, reject);
+            });
+        }
+
+        let baseCharacterTemplate = null;
+        async function loadBaseCharacter() {
+            if (baseCharacterTemplate) return baseCharacterTemplate;
+            const gltf = await parseBase64GLB(CHARACTER_GLB_BASE64);
+            baseCharacterTemplate = gltf.scene;
+            return baseCharacterTemplate;
+        }
+
+        function getArmorNode(designId, name) {
+            const key = designId + '/' + name;
+            if (armorCache.has(key)) return armorCache.get(key);
+            const designs = typeof ARMOR_DESIGNS !== 'undefined' ? ARMOR_DESIGNS : [];
+            const design = designs.find((entry) => entry.id === designId);
+            const base64 = design && design.parts ? design.parts[name] : null;
+            if (!base64) return Promise.resolve(null);
+            const promise = parseBase64GLB(base64).then((gltf) => gltf.scene.getObjectByName(name) || gltf.scene);
+            armorCache.set(key, promise);
+            return promise;
+        }
+
+        function buildCharacter(template, player) {
+            const parts = {};
+            const flashMats = [];
+            const model = template.clone(true);
+            model.traverse((obj) => {
+                if (!obj.isMesh) return;
+                obj.position.set(0, 0, 0);
+                obj.rotation.set(0, 0, 0);
+                obj.scale.set(1, 1, 1);
+                parts[obj.name] = obj;
+                if (Array.isArray(obj.material)) obj.material = obj.material.map((m) => m ? m.clone() : m);
+                else if (obj.material) obj.material = obj.material.clone();
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                mats.forEach((m) => { if (m && flashMats.indexOf(m) === -1) flashMats.push(m); });
+                if (obj.name === 'torso' || obj.name === 'upperArmL' || obj.name === 'upperArmR') {
+                    const tintMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    tintMats.forEach((m) => { if (m && m.color) m.color.set((player && player.color) || '#ffffff'); });
+                }
+            });
+            const required = ['pelvis', 'torso', 'neck', 'head', 'hair', 'eyes', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR', 'shinL', 'shinR', 'shoeL', 'shoeR'];
+            for (const name of required) {
+                if (!parts[name]) throw new Error('No se pudo cargar el modelo del personaje.');
+            }
+
+            function groupAt(parent, x, y, z) {
+                const g = new THREE.Group();
+                g.position.set(x, y, z);
+                parent.add(g);
+                return g;
+            }
+            function put(mesh, parent) {
+                parent.add(mesh);
+                return mesh;
+            }
+
+            const root = new THREE.Group();
+            const pelvisG = groupAt(root, 0, 0.95, 0);
+            put(parts.pelvis, pelvisG);
+            if (parts.cloth) put(parts.cloth, pelvisG);
+
+            const torsoG = groupAt(pelvisG, 0, 0.08, 0);
+            const torsoMesh = put(parts.torso, torsoG);
+
+            const neckG = groupAt(torsoG, 0, 0.5, 0);
+            put(parts.neck, neckG);
+
+            const headG = groupAt(torsoG, 0, 0.58, 0);
+            put(parts.head, headG);
+            put(parts.hair, headG);
+            parts.eyes.position.x -= 0.004;
+            put(parts.eyes, headG);
+
+            const shoulderL = groupAt(torsoG, 0, 0.46, 0.245);
+            put(parts.upperArmL, shoulderL);
+            const elbowL = groupAt(shoulderL, 0.035, -0.32, 0);
+            put(parts.forearmL, elbowL);
+
+            const shoulderR = groupAt(torsoG, 0, 0.46, -0.245);
+            put(parts.upperArmR, shoulderR);
+            const elbowR = groupAt(shoulderR, 0.035, -0.32, 0);
+            put(parts.forearmR, elbowR);
+
+            const hipL = groupAt(pelvisG, 0, -0.06, 0.08);
+            put(parts.thighL, hipL);
+            const kneeL = groupAt(hipL, 0, -0.46, 0);
+            put(parts.shinL, kneeL);
+            const shoeL = groupAt(kneeL, 0, -0.34, 0);
+            put(parts.shoeL, shoeL);
+
+            const hipR = groupAt(pelvisG, 0, -0.06, -0.08);
+            put(parts.thighR, hipR);
+            const kneeR = groupAt(hipR, 0, -0.46, 0);
+            put(parts.shinR, kneeR);
+            const shoeR = groupAt(kneeR, 0, -0.34, 0);
+            put(parts.shoeR, shoeR);
+
+            root.scale.set(0.7, 0.7, 0.7);
+            return {
+                root: root, pelvisG: pelvisG, torsoG: torsoG, neckG: neckG, headG: headG,
+                shoulderL: shoulderL, shoulderR: shoulderR, elbowL: elbowL, elbowR: elbowR,
+                hipL: hipL, hipR: hipR, kneeL: kneeL, kneeR: kneeR, shoeL: shoeL, shoeR: shoeR,
+                torsoMesh: torsoMesh, parts: parts, flashMats: flashMats,
+                armorCopies: []
+            };
+        }
+
+        function cloneArmorPiece(node) {
+            const piece = node.clone(true);
+            piece.position.set(0, 0, 0);
+            piece.rotation.set(0, 0, 0);
+            piece.traverse((obj) => {
+                if (obj.isMesh) {
+                    const wasArray = Array.isArray(obj.material);
+                    const materials = wasArray ? obj.material : [obj.material];
+                    const cloned = materials.map((material) => {
+                        if (!material) return material;
+                        const copy = material.clone();
+                        copy.side = THREE.DoubleSide;
+                        return copy;
+                    });
+                    obj.material = wasArray ? cloned : cloned[0];
+                }
+                obj.userData.armor = true;
+            });
+            return piece;
+        }
+
+        function applyArmorTune(piece, partId) {
+            const tune = ARMOR_TUNE[partId] || {};
+            piece.scale.multiplyScalar(Number(tune.s) || 1);
+            piece.position.set(Number(tune.x) || 0, Number(tune.y) || 0, Number(tune.z) || 0);
+        }
+
+        function shoulderArmorCenterZ(piece) {
+            piece.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(piece);
+            return box.isEmpty() ? 0 : box.getCenter(new THREE.Vector3()).z;
+        }
+
+        function alignShoulderArmor(replacements) {
+            const left = replacements.find((entry) => entry.name === 'upperArmL');
+            const right = replacements.find((entry) => entry.name === 'upperArmR');
+            if (!left || !right) return;
+            const leftCenter = shoulderArmorCenterZ(left.copy);
+            const rightCenter = shoulderArmorCenterZ(right.copy);
+            right.copy.position.z -= leftCenter + rightCenter;
+        }
+
+        function applyArmor(character, part, nodes, design) {
+            if (!character.armorCopies) character.armorCopies = [];
+            coveredParts(character,part.id,design,nodes[part.id==='cabeza'?'casco':'torso']);
+            const replacements = [];
+            (part.replace || []).forEach((name) => {
+                const original = character.parts ? character.parts[name] : null;
+                const node = nodes[name];
+                if (!original || !node) return;
+                original.visible = false;
+                const copy = cloneArmorPiece(node);
+                if (!nativeDesign(design)) applyArmorTune(copy, part.id);
+                replacements.push({ name: name, original: original, copy: copy });
+            });
+            alignShoulderArmor(replacements);
+            replacements.forEach((entry) => {
+                entry.original.parent.add(entry.copy);
+                character.armorCopies.push({ original: entry.original, copy: entry.copy });
+            });
+            (part.attach || []).forEach((entry) => {
+                const group = character[entry.group];
+                const node = nodes[entry.node];
+                if (!group || !node) return;
+                const copy = cloneArmorPiece(node);
+                if (!nativeDesign(design)) applyArmorTune(copy, part.id);
+                group.add(copy);
+                attachHandItem(character,entry.node,copy,design);
+                character.armorCopies.push({ original: null, copy: copy });
+            });
+        }
+
+        async function loadEquippedArmor(character, equipped) {
+            const parts = typeof ARMOR_PARTS !== 'undefined' ? ARMOR_PARTS : [];
+            for (const item of equipped) {
+                let part = parts.find((entry) => entry.id === item.armorPart);
+                if(item.armorDesign==='Recluta' && part?.id==='torso') part={...part,replace:['torso','pelvis']};
+                if (!part) continue;
+                const names = Array.from(new Set([
+                    ...(part.replace || []),
+                    ...(part.attach || []).map((entry) => entry.node)
+                ]));
+                const nodes = {};
+                for (const name of names) {
+                    try {
+                        nodes[name] = await getArmorNode(item.armorDesign, name);
+                    } catch (error) {
+                        console.error('No se pudo cargar la armadura ' + item.armorDesign + '/' + name, error);
+                    }
+                }
+                applyArmor(character, part, nodes, item.armorDesign);
+            }
+        }
+
+        function computePreviewStats(data) {
+            const player = data.player || {};
+            const equipped = data.equipped || [];
+            const role = PREVIEW_ROLE_LABELS[player.role] ? player.role : null;
+            const remoteRoles = data.roleStats || {};
+            const roleStats = {};
+            Object.keys(PREVIEW_DEFAULT_ROLE_STATS).forEach((roleId) => {
+                roleStats[roleId] = Object.assign({}, PREVIEW_DEFAULT_ROLE_STATS[roleId], remoteRoles[roleId] || {});
+            });
+            const stats = Object.assign({}, PREVIEW_BASE_STATS);
+            if (role) {
+                ['health', 'physicalDamage', 'magicDamage', 'physicalDefense', 'magicDefense'].forEach((field) => {
+                    stats[field] = Number(roleStats[role][field]) || 0;
+                });
+                stats.damage = 0;
+                stats.defense = 0;
+            }
+            Dungeon.passives(stats,player,data.spells||[]);
+            const allocated = player.allocatedStats || {};
+            stats.health += Number(allocated.health) || 0;
+            stats.physicalDamage += Number(allocated.damage) || 0;
+            stats.physicalDefense += Number(allocated.defense) || 0;
+            for (const key of ['magicDamage','physicalDefense','magicDefense','critChance','critDamage']) {
+                stats[key] = (Number(stats[key]) || 0) + (Number(allocated[key]) || 0);
+            }
+            stats.moveSpeed = (Number(stats.moveSpeed) || 0) + (Number(allocated.moveSpeed) || 0) * .05;
+            if (!role) stats.health += (Math.max(1, Number(player.level) || 1) - 1 + (player.resets||0)*(Dungeon.settings.maxLevel-1)) * 10;
+            equipped.forEach((item) => {
+                const definition = item.definition || {};
+                PREVIEW_STAT_FIELDS.forEach((field) => { stats[field] += Number(definition[field]) || 0; });
+            });
+            stats.physicalDamage += Number(stats.damage) || 0;
+            stats.physicalDefense += Number(stats.defense) || 0;
+            stats.health = Math.max(1, stats.health);
+            return stats;
+        }
+
+        function previewTextElement(tag, className, text) {
+            const element = document.createElement(tag);
+            if (className) element.className = className;
+            element.textContent = text;
+            return element;
+        }
+
+        function positionPreviewTooltip(event) {
+            const tooltip = document.getElementById('preview-tooltip');
+            if (!tooltip || tooltip.hidden) return;
+            const left = Math.max(4, Math.min(event.clientX + 14, window.innerWidth - tooltip.offsetWidth - 6));
+            const top = Math.max(4, Math.min(event.clientY + 14, window.innerHeight - tooltip.offsetHeight - 6));
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = top + 'px';
+        }
+
+        function hidePreviewTooltip() {
+            const tooltip = document.getElementById('preview-tooltip');
+            if (tooltip) tooltip.hidden = true;
+        }
+
+        function showPreviewTooltip(item, event) {
+            const tooltip = document.getElementById('preview-tooltip');
+            if (!tooltip) return;
+            const definition = item.definition || {};
+            tooltip.textContent = '';
+            const title = previewTextElement('div','tooltip-title',definition.name || 'Ítem');
+            title.style.color = rarityColors[definition.rarity] || '#fff';
+            tooltip.appendChild(title);
+            tooltip.appendChild(previewTextElement('div','',(definition.rarity || 'Común') + ' · Nv ' + (definition.levelReq || 1)));
+            for (const [key,label,unit=''] of gearFields) {
+                const min=definition.requirements?.[key];
+                if (min) tooltip.appendChild(previewTextElement('div','',label+' base ≥ '+min+unit));
+            }
+            for (const {label,value,unit} of gearRows(definition)) {
+                tooltip.appendChild(previewTextElement('div','',label+': '+Number(value.toFixed(2))+unit));
+            }
+            if (definition.lore) tooltip.appendChild(previewTextElement('div','tip-lore',definition.lore));
+            tooltip.appendChild(previewTextElement('div','tip-cost',Dungeon.price(definition)+' CR'));
+            tooltip.hidden = false;
+            positionPreviewTooltip(event);
+        }
+
+        function renderPreviewInfo(data) {
+            if (!PREVIEW_MODE) return;
+            hidePreviewTooltip();
+            const info = document.getElementById('preview-info');
+            const statsContainer = document.getElementById('preview-stats');
+            const equipmentContainer = document.getElementById('preview-equipment');
+            if (!info || !statsContainer || !equipmentContainer) return;
+            info.hidden = false;
+            statsContainer.textContent = '';
+            equipmentContainer.textContent = '';
+            const player = data.player || {};
+            const roleLabel = PREVIEW_ROLE_LABELS[player.role] || 'Legacy';
+            statsContainer.appendChild(previewTextElement('div', 'preview-info-title', player.name + ' | ' + roleLabel + ' · Nv ' + Dungeon.levelLabel(player)));
+            const stats = computePreviewStats(data);
+            Object.keys(PREVIEW_STAT_LABELS).forEach((field) => {
+                const row = previewTextElement('div', 'preview-stat-row', '');
+                row.appendChild(previewTextElement('span', '', PREVIEW_STAT_LABELS[field]));
+                row.appendChild(previewTextElement('span', '', String(Math.round((Number(stats[field]) || 0) * 10) / 10)));
+                statsContainer.appendChild(row);
+            });
+            equipmentContainer.appendChild(previewTextElement('div', 'preview-info-title', 'Armaduras equipadas'));
+            const equipped = data.equipped || [];
+            if (!equipped.length) {
+                equipmentContainer.appendChild(previewTextElement('div', '', 'Sin armaduras equipadas'));
+                return;
+            }
+            equipped.forEach((item) => {
+                const definition = item.definition || {};
+                const row = previewTextElement('div', 'preview-equipment-item', '');
+                if (definition.icon) {
+                    const icon = document.createElement('img');
+                    icon.src = 'assets/íconos/' + encodeURI(definition.icon);
+                    icon.alt = definition.name || '';
+                    row.appendChild(icon);
+                }
+                const part = (typeof ARMOR_PARTS !== 'undefined' ? ARMOR_PARTS.find((entry) => entry.id === item.armorPart) : null);
+                row.appendChild(previewTextElement('span', '', (definition.name || 'Ítem') + ' | ' + (part ? part.name : item.armorPart)));
+                row.addEventListener('mouseenter', (event) => showPreviewTooltip(item, event));
+                row.addEventListener('mousemove', positionPreviewTooltip);
+                row.addEventListener('mouseleave', hidePreviewTooltip);
+                equipmentContainer.appendChild(row);
+            });
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (loading) return;
+            const isNew = NEW_CHARACTER_PREVIEW;
+            const name = isNew ? 'Nuevo personaje' : nameInput.value.trim();
+            if (!isNew && !name) {
+                showStatus('Escribí un nombre.');
+                return;
+            }
+            loading = true;
+            loadButton.disabled = true;
+            showStatus('Cargando...');
+            clearCharacter();
+            try {
+                const data = isNew ? await loadNewCharacterData(PREVIEW_ROLE) : await loadPlayerData(name);
+                const template = await loadBaseCharacter();
+                const character = buildCharacter(template, data.player);
+                currentCharacter = character;
+                characterRoot = character.root;
+                scene.add(characterRoot);
+                await loadEquippedArmor(character, data.equipped);
+                frameCharacter(characterRoot);
+                renderPreviewInfo(data);
+                showStatus('');
+                notifyPreview('pbe-character-ready');
+            } catch (error) {
+                console.error(error);
+                clearCharacter();
+                showStatus(error.message || 'No se pudo cargar el personaje.');
+                notifyPreview('pbe-character-error', error.message || 'No se pudo cargar el personaje.');
+            } finally {
+                loading = false;
+                loadButton.disabled = false;
+            }
+        });
+
+        function updatePreviewAnimation(dt) {
+            if (!currentCharacter) return;
+            const c = currentCharacter;
+            previewAnimationTime += dt;
+            previewWalkPhase += dt * 2.2;
+            if (!c.hipL) return;
+            const ph = previewWalkPhase;
+            const sinL = Math.sin(ph);
+            const sinR = Math.sin(ph + Math.PI);
+            c.hipL.rotation.z = 0.38 * sinL;
+            c.hipR.rotation.z = 0.38 * sinR;
+            c.kneeL.rotation.z = -0.06 - 0.55 * Math.max(0, Math.sin(ph + 0.7));
+            c.kneeR.rotation.z = -0.06 - 0.55 * Math.max(0, Math.sin(ph + Math.PI + 0.7));
+            c.shoeL.rotation.z = -(c.hipL.rotation.z + c.kneeL.rotation.z);
+            c.shoeR.rotation.z = -(c.hipR.rotation.z + c.kneeR.rotation.z);
+            c.shoulderL.rotation.z = 0.42 * sinR + 0.16;
+            c.shoulderR.rotation.z = 0.42 * sinL + 0.16;
+            c.elbowL.rotation.z = 0.35;
+            c.elbowR.rotation.z = 0.35;
+            c.torsoG.rotation.z = -0.12;
+            c.torsoG.rotation.y = -0.1 * sinL;
+            c.headG.rotation.z = 0.1;
+            c.pelvisG.position.y = 0.95 + 0.03 * Math.abs(Math.sin(ph));
+        }
+
+        if (PREVIEW_MODE) {
+            if (NEW_CHARACTER_PREVIEW) {
+                nameInput.value = 'Nuevo personaje';
+                form.dispatchEvent(new Event('submit', { cancelable: true }));
+            } else {
+                const previewName = PREVIEW_PARAMS.get('name');
+                if (previewName) {
+                    nameInput.value = previewName;
+                    form.dispatchEvent(new Event('submit', { cancelable: true }));
+                }
+            }
+        }
+        updateCamera();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, previewClock.getDelta());
+            updatePreviewAnimation(dt);
+            if(currentCharacter) alignWeapon(currentCharacter);
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>

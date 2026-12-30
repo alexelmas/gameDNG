@@ -214,11 +214,14 @@ function attachHandItem(c,node,copy,design){
     if(node==='arma'){
         c.weapon=copy;
         c.twoHanded=/^Vanguardia-(1|2|4|5|6|9|10)$/.test(design);
-        c.holstered=0;
+        c.holstered=c.twoHanded?1:0;
+        c.stow=c.holstered;
+        c.gripUntil=0;
         // El martillo tiene las caras sobre Z. Girarlo alrededor del mango
         // local Y conserva el punto de agarre y el eje de los demás diseños.
         copy.userData.hammer=design==='Vanguardia-5';
         c.cannon=design.startsWith('Pulso-');
+        c.staff=design.startsWith('Astral-');
         c.muzzle=design.startsWith('Pulso-')?[.23+rank*.012,-.322,0]:design.startsWith('Astral-')?[.03,.41,0]:[.31,-.25,0];
         alignWeapon(c);
     }
@@ -255,6 +258,7 @@ function alignWeapon(c,yaw=0,channel=0){
         .multiply(c.shoulderR.quaternion).multiply(c.elbowR.quaternion).invert().multiply(turn);
     if(c.twoHanded) weapon.rotateZ(-.26-(c.bladeTilt||0));
     if(weapon.userData.hammer) weapon.rotateY(Math.PI/2);
+    if(c.twoHanded && c.bladeRoll) weapon.rotateY(Math.PI*c.bladeRoll);
     weapon.position.set(-.029,.322,0).applyQuaternion(weapon.quaternion);
     weapon.position.x+=.029;
     weapon.position.y-=.322;
@@ -262,6 +266,11 @@ function alignWeapon(c,yaw=0,channel=0){
 
 // Resolver el brazo de apoyo en coordenadas del torso, sin desplazar el arma.
 function supportGrip(c){
+    if(c.releaseGrip>=1) return;
+    if(c.releaseGrip){
+        (c.freeShoulder ||= new THREE.Quaternion()).copy(c.shoulderL.quaternion);
+        (c.freeElbow ||= new THREE.Quaternion()).copy(c.elbowL.quaternion);
+    }
     const v=c.gripVectors ||= Array.from({length:6},()=>new THREE.Vector3());
     const [hand,axis,out,upper,lower,down]=v;
     hand.set(.029,-.20,0);
@@ -277,6 +286,10 @@ function supportGrip(c){
     const inverse=c.gripInverse ||= new THREE.Quaternion();
     lower.applyQuaternion(inverse.copy(c.shoulderL.quaternion).invert());
     c.elbowL.quaternion.setFromUnitVectors(down,lower.normalize());
+    if(c.releaseGrip){
+        c.shoulderL.quaternion.slerp(c.freeShoulder,c.releaseGrip);
+        c.elbowL.quaternion.slerp(c.freeElbow,c.releaseGrip);
+    }
 }
 function carryWeapon(c){
     const host=c.twoHanded?c.torsoG:c.hipR;
@@ -284,7 +297,7 @@ function carryWeapon(c){
     const rot=c.carryRot ||= new THREE.Quaternion();
     const q=c.carryLocal ||= new THREE.Quaternion();
     const axis=c.carryAxis ||= new THREE.Vector3();
-    if(c.twoHanded) pos.set(-.23,.44,-.16);
+    if(c.twoHanded) pos.set(-.17,.15,-.19);
     else pos.set(0,-.14,-.18);
     c.elbowR.worldToLocal(host.localToWorld(pos));
     c.elbowR.getWorldQuaternion(rot).invert().multiply(host.getWorldQuaternion(q));

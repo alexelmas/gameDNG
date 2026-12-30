@@ -30,12 +30,14 @@ function skillTargets(skill, point, ally) {
     const me = players[myId];
     if (skill.targetMode === 'circle') {
         if (!point || distanceXZ(point,me) > skill.range + .001) return [];
+        if(globalThis.arenaMode) return Dungeon.nearby(Object.values(players).filter(p=>arenaMode.canHit(p.id) &&
+            (!sight || sight.visible(p))),point,skill.skillRadius,skill.targetLimit);
         return Dungeon.nearby(Object.values(enemies).filter(e => !sight || sight.visible(e)),point,skill.skillRadius,skill.targetLimit);
     }
     const group = skill.targetMode === 'party';
     const candidates = group ? Object.values(players) : [players[ally ?? myId]].filter(Boolean);
     const extra = !group && (skill.shield > 0 || (skill.duration > 0 && Dungeon.supportsAllies({...skill,heal:0})));
-    return Dungeon.nearby(candidates.filter(p => extra || p.health < p.maxHealth),me,skill.range,skill.targetLimit);
+    return Dungeon.nearby(candidates.filter(p => !globalThis.arenaMode?.rival(p.id) && (extra || p.health < p.maxHealth)),me,skill.range,skill.targetLimit);
 }
 
 function noSkillTarget(skill,ally) {
@@ -63,14 +65,17 @@ function resolveTargets(skill, point, ally) {
     if (!targets.length) return noSkillTarget(skill,ally);
     if(skill.energyCost>0 && !energyAvailable(skill.energyCost)) return;
     const offensive = skill.targetMode === 'circle';
-    if (offensive) {
+    if(offensive && globalThis.arenaMode){
+        selectedPlayerId=targets[0].id;
+        selectedEnemyId=selectedWorldItemId=null;
+    }else if (offensive) {
         selectedEnemyId = targets[0].id;
         selectedPlayerId = selectedWorldItemId = null;
     }
     if(offensive) sendSkillVisual(skill,point);
     for (const target of targets) {
         if(!offensive) sendSkillVisual(skill,target);
-        applySkillHit({...skill, targetType:offensive ? 'enemy' : 'player', targetId:target.id,
+        applySkillHit({...skill, targetType:offensive && !globalThis.arenaMode ? 'enemy' : 'player', targetId:target.id,
             damage:offensive ? skill.damage : 0, skillRadius:0});
     }
     const ready = serverNow() + skill.cooldown * 1000;
@@ -104,10 +109,11 @@ function renderParty() {
         }
         row.classList.toggle('active', selectedPlayerId === p.id);
         renderPartyRolls(row,p.id);
-        const signature = JSON.stringify([p.role,p.name,p.level,p.resets,p.health,p.maxHealth,effectBadgesFor(p.id,'player')]);
+        const side=globalThis.arenaMode ? (arenaMode.rival(p.id)?'Rival · ':'Aliado · ') : '';
+        const signature = JSON.stringify([side,p.role,p.name,p.level,p.resets,p.health,p.maxHealth,effectBadgesFor(p.id,'player')]);
         if (row.dataset.state === signature) continue;
         row.dataset.state = signature;
-        row.firstElementChild.textContent = 'LVL ' + Dungeon.levelLabel(p);
+        row.firstElementChild.textContent = side+'LVL ' + Dungeon.levelLabel(p);
         row.querySelector('strong').textContent = p.name;
         row.querySelector('strong').id=key+'-name';
         showRole(key+'-name',p.role);
@@ -557,23 +563,47 @@ function connectLoot(){
 }
 function renderLootCards(){
     const panel=document.getElementById('loot-queue'), results=document.getElementById('loot-results');
-    const previous=new Map([...panel.children].map(el=>[el.dataset.key,el.getBoundingClientRect().top]));
     const cards=new Map([...panel.children,...results.children].map(el=>[el.dataset.key,el]));
-    for(const [key,d] of Object.entries(lootDrops)){
+    let choices=0, resultShown=false;
+    const now=serverNow();
+    // Las claves push ordenan las entregas. Los resultados se ordenan por resolución.
+    const keys=Object.keys(lootDrops).sort().reverse().sort((a,b)=>
+        (lootDrops[b].finished||0)-(lootDrops[a].finished||0));
+    for(const key of keys){
+        const d=lootDrops[key];
         const item=defs[d.defId], voted=d.votes?.[myId];
         if(!item || !d.eligible?.[myId] || voted===0) continue;
         const pending=d.result?.winner===myId && !d.delivered;
-        if(d.result ? (!pending && serverNow()>d.finished+7000) : voted!==undefined) continue;
+        if(d.result){
+            if(resultShown || (!pending && now>d.finished+7000)) continue;
+            if(pending && now-d.finished<1000){
+                if(!renderLootCards.retry){
+                    renderLootCards.retry=setTimeout(()=>{
+                        renderLootCards.retry=null;
+                        renderLootCards();
+                    },1050-(now-d.finished));
+                }
+                continue;
+            }
+            resultShown=true;
+        } else {
+            if(voted!==undefined || now>=d.until || choices>=2) continue;
+            choices++;
+        }
         const state=d.result?'result':'choice';
         let card=cards.get(key);
         cards.delete(key);
-        if(card?.dataset.state===state && card.dataset.pending===String(pending)) continue;
+        if(card?.dataset.state===state && card.dataset.pending===String(pending)){
+            if(!d.result && panel.children[choices-1]!==card) panel.insertBefore(card,panel.children[choices-1]||null);
+            continue;
+        }
         if(!card){
             card=document.createElement('article');
             card.dataset.key=key;
 
         }
-        (d.result?results:panel).append(card);
+        if(d.result) results.append(card);
+        else panel.insertBefore(card,panel.children[choices-1]||null);
         nextLootPaint=0;
         card.dataset.state=state;
         card.dataset.pending=String(pending);
@@ -608,10 +638,6 @@ function renderLootCards(){
         }
     }
     for(const card of cards.values()) card.remove();
-    for(const card of panel.children){
-        const dy=previous.get(card.dataset.key)-card.getBoundingClientRect().top;
-        if(dy>1) card.animate?.([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
-    }
 }
 // Una sola reserva de espacios y revisión de billetera para los premios simultáneos.
 async function deliverLoot(key,d){
@@ -952,20 +978,20 @@ function chargeDistance(me,target,id) {
     if (!box) return Math.max(0,Math.hypot(target.x-me.x,target.z-me.z)-.85);
     return Math.max(0,distanceToHitbox2D(box,me.x,me.z)-.36);
 }
-function prepareRush(skill) {
-    const id=lockedTargetId ? (lockedTargetType==='enemy'?lockedTargetId:null) : selectedEnemyId;
-    const me=players[myId], target=enemies[id];
+function prepareRush(skill,arenaId) {
+    const id=globalThis.arenaMode ? arenaId : lockedTargetId ? (lockedTargetType==='enemy'?lockedTargetId:null) : selectedEnemyId;
+    const me=players[myId], target=globalThis.arenaMode ? (arenaMode.canHit(id) && players[id]) : enemies[id];
     if (!target || target.health<=0 || (sight && !sight.visible(target))) return showToast('Seleccioná un enemigo visible.');
     if (chargeDistance(me,target,id)>skill.range) return showToast('Enemigo fuera de alcance.');
     const delay=skill.castTime*1000*(1-getCastSpeedBonus()/100);
     if (!delay) return startRush(skill,id);
     const now=serverNow();
-    casting={skillId:skill.id,name:skill.name,targetType:'enemy',targetId:id,startsAt:now,endsAt:now+delay,
+    casting={skillId:skill.id,name:skill.name,targetType:globalThis.arenaMode?'player':'enemy',targetId:id,startsAt:now,endsAt:now+delay,
         aimAngle:Math.PI,aimRange:skill.range,aimDirection:{x:1,z:0}};
     showCastBar(skill.name);
 }
 function startRush(skill,id) {
-    const me=players[myId], target=enemies[id];
+    const me=players[myId], target=globalThis.arenaMode ? (arenaMode.canHit(id) && players[id]) : enemies[id];
     if (!target || target.health<=0 || me.stunnedUntil>serverNow() || (sight && !sight.visible(target)) ||
         chargeDistance(me,target,id)>skill.range) return;
     if(skill.energyCost>0 && !energyAvailable(skill.energyCost)) return;
@@ -979,7 +1005,7 @@ function startRush(skill,id) {
 }
 function advanceRush(me,dt) {
     const rush=me.rush, {id,skill}=rush;
-    const target=enemies[id];
+    const target=globalThis.arenaMode ? (arenaMode.canHit(id) && players[id]) : enemies[id];
     if (!target || target.health<=0 || (sight && !sight.visible(target))) return stopMovement();
     const dx=target.x-me.x,dz=target.z-me.z;
     const distance=Math.hypot(dx,dz);
@@ -1000,7 +1026,7 @@ function advanceRush(me,dt) {
         stopMovement();
         startPunchGesture(.35);
         sendSkillVisual({...skill,projectileFx:'none'},target);
-        applySkillHit({...skill,targetType:'enemy',targetId:id});
+        applySkillHit({...skill,targetType:globalThis.arenaMode?'player':'enemy',targetId:id});
     } else if (rush.remaining<=0 || !distance) stopMovement();
     else syncMyPosition();
 }

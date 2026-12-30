@@ -7,20 +7,26 @@ const Visitors=(()=>{
         ['Alba','farmer','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
         ['Luz','adventurer','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
-    function offers(index,level,defs,astra,random=Math.random){
+    const rank=points=>Math.min(3,Math.floor(Math.max(0,points||0)/3));
+    function offers(index,level,defs,astra,random=Math.random,points=0){
+        const bonus=rank(points);
         const tier=Math.min(5,Math.max(0,Math.floor((level-1)/5)));
         const choose=list=>list[Math.floor(random()*list.length)];
         const [aloe,water,ore,resin]=astra.harvests;
         const med=Math.min(3,1+Math.floor((level-1)/10));
-        if(index===0) return [{give:'astra-energia-'+med,cost:20*med},{give:'astra-med-'+med,cost:25*med}];
-        if(index===2) return [ore,resin,water].map((take,i)=>({take,qty:2,give:astra.parts[i]}));
-        if(index===3) return [{take:water,qty:2,give:aloe},{take:aloe,qty:2,give:resin},{take:resin,qty:2,give:water}];
-        if(index===4) return [0,1,2].map(i=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1,cost:-3-i}));
+        if(index===0) return [
+            {give:'astra-energia-'+med,cost:20*med},{give:'astra-med-'+med,cost:25*med},
+            {give:water,cost:5},{give:aloe,cost:6},{give:resin,cost:8}
+        ].slice(0,2+bonus);
+        if(index===2) return [ore,resin,water,aloe,ore,resin].slice(0,3+bonus)
+            .map((take,i)=>({take,qty:2,give:astra.parts[i]}));
+        if(index===3) return [water,aloe,resin].map((take,i)=>({take,qty:2,cost:-([5,6,8][i]+bonus)}));
+        if(index===4) return Array.from({length:3+bonus},(_,i)=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1,cost:-3-i}));
         const pool=Object.values(defs).filter(d=>d.armorPart && !['arma','holo'].includes(d.armorPart) &&
             (d.levelReq||1)<=level && (d.levelReq||1)>=Math.max(1,level-4));
         const cap=[200,500,900,1400,2000,2700][tier];
         const result=[];
-        while(pool.length && result.length<4){
+        while(pool.length && result.length<4+bonus){
             const d=choose(pool);
             pool.splice(pool.indexOf(d),1);
             result.push({give:d.id,cost:Math.round(cap*(.65+.35*random()))});
@@ -48,12 +54,12 @@ const Visitors=(()=>{
         spread(plans,now);
         return plans;
     }
-    function stock(plan,level,defs,astra){
+    function stock(plan,level,defs,astra,points=0){
         // La misma visita conserva el surtido sin leer precios del almacenamiento local.
         let seed=(plan.at+plan.index*997)|0;
-        return offers(plan.index,level,defs,astra,()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296);
+        return offers(plan.index,level,defs,astra,()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296,points);
     }
-    return {people,offers,schedule,schedules,stock,spread,stay,gap};
+    return {people,rank,offers,schedule,schedules,stock,spread,stay,gap};
 })();
 if(typeof document!=='undefined') (()=>{
     const make=(tag,cls,parent=document.body)=>{
@@ -66,7 +72,7 @@ if(typeof document!=='undefined') (()=>{
     input.autocomplete='off';
     const bubbles=new Map(),point=new THREE.Vector3();
     const guests=new Map();
-    let hovered=null,visitorRing=null;
+    let hovered=null,visitorRing=null,layout='';
     let room='',chat,selected,plans,key,previous=0,second=0,lastSent=0;
     function say(id,text,at){
         if(typeof text!=='string' || !Number.isFinite(at) || Math.abs(serverNow()-at)>6000) return;
@@ -179,7 +185,11 @@ if(typeof document!=='undefined') (()=>{
                 updates['instances/items/'+made.id]=made.data;
             }
         }
+        const person=v.info[0];
+        const points=(visitorReputation[person]||0)+1;
+        updates['playerInventoryState/'+myId+'/visitorReputation/'+person]=points;
         commitInventory(updates,()=>{
+            visitorReputation[person]=points;
             plan.sold.push(sku);
             plan.until=serverNow()+Visitors.stay;
             if(plans?.[v.index]===plan) save();
@@ -197,8 +207,9 @@ if(typeof document!=='undefined') (()=>{
             let have=0;
             for(const item of bag) if(item.defId===o.take && !item.permanent && isInventoryBagItem(item,myId))
                 have+=item.stackCount||1;
-            btn.disabled=have<o.qty;
-            btn.notice.hidden=!btn.disabled;
+            // Mantener los slots accesibles al mouse aunque falten materiales.
+            btn.setAttribute('aria-disabled',String(have<o.qty));
+            btn.notice.hidden=have>=o.qty;
             btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tenés '+defs[o.take].name;
         }
     }
@@ -213,21 +224,31 @@ if(typeof document!=='undefined') (()=>{
             plan.sold=[];
         }
         save();
-        const offers=Visitors.stock(plan,plan.level,defs,Astra).filter(o=>
+        const points=visitorReputation[v.info[0]]||0;
+        const rank=Visitors.rank(points);
+        const offers=Visitors.stock(plan,plan.level,defs,Astra,points).filter(o=>
             !plan.sold.includes(o.give||o.take) && (!o.take||defs[o.take]) && (!o.give||defs[o.give]));
         const close=make('button','visit-close',shop);close.textContent='×';close.onclick=()=>shop.hidden=true;
         make('strong','',shop).textContent=v.info[0]+' · '+v.info[2];
+        make('span','visit-reputation',shop).textContent='Reputación · Nv '+(rank+1)+
+            (rank===3?' · Máximo':' · '+points%3+(v.index===3?'/3 para mejor precio':'/3 para otra oferta'));
         if(!offers.length) make('p','',shop).textContent='Ofertas agotadas.';
         for(const o of offers){
             const btn=make('button','visit-offer',shop);
-            const pay=o.take?o.qty+' × '+defs[o.take].name:o.cost+' CR';
-            btn.textContent=(o.give?defs[o.give].name:'+'+(-o.cost)+' CR')+'  ·  Por '+pay;
+            const side=(id,qty,credits)=>{
+                const block=make('span','visit-side',btn);
+                if(!id){block.textContent=credits+' CR';return;}
+                block.append(craftSquare(id,qty>1?qty:null));
+                make('span','',block).textContent=defs[id].name;
+            };
+            side(o.take,o.qty,o.cost);
+            make('span','',btn).textContent='→';
+            side(o.give,1,-o.cost);
             if(o.take){
                 btn.requirement=o;
                 btn.notice=make('small','visit-missing',btn);
             }
-            setItemTooltip(btn,defs[o.give||o.take]);
-            btn.onclick=()=>trade(v,o);
+            btn.onclick=()=>{if(!btn.notice || btn.notice.hidden) trade(v,o);};
         }
         refreshRequirements();
         const end=make('button','visit-offer visit-end',shop);
@@ -253,20 +274,36 @@ if(typeof document!=='undefined') (()=>{
         if(!hit) return false;
         openShop(hit);return true;
     };
-    function spots(me,departure=false){
+    function spots(me,departure=false,visitor=null){
         const places=[];
+        const world=Object.values(items).filter(m=>m.location?.type==='world' && !m.location.picking);
+        const tech=world.filter(m=>Astra.machine(m));
+        const spawns=world.filter(m=>m.npcId);
+        const distance=(p,x,z)=>Math.hypot(p.location.x-x,p.location.z-z);
         for(const key of Object.keys(floorTiles)){
             const [i,j]=key.split('_').map(Number),x=(i+.5)*CELL_SIZE,z=(j+.5)*CELL_SIZE;
             const dist=Math.hypot(x-me.x,z-me.z);
             if(!departure && [...guests.values()].some(v=>{
+                if(v===visitor) return false;
                 const p=v.goal||v.root.position;
                 return Math.hypot(p.x-x,p.z-z)<1 || Math.hypot(v.root.position.x-x,v.root.position.z-z)<1;
             })) continue;
             if(dist>.8 && !lockedFloor(x,z) && !blockedByHitbox(x,z,.32)){
                 const edge=departure && (!floorTiles[(i-1)+'_'+j] || !floorTiles[(i+1)+'_'+j] ||
                     !floorTiles[i+'_'+(j-1)] || !floorTiles[i+'_'+(j+1)]);
-                places.push({x,z,dist,edge});
+                const danger=spawns.some(m=>distance(m,x,z)<Math.max(CELL_SIZE*2,(m.npcRadius||0)+1));
+                let machine,near=Infinity;
+                for(const m of tech){
+                    const d=distance(m,x,z);
+                    if(d<near){machine=m;near=d;}
+                }
+                places.push({x,z,dist,edge,danger,machine,near});
             }
+        }
+        if(!departure){
+            const safe=places.filter(p=>!p.danger);
+            const options=safe.length?safe:places;
+            return options.sort((a,b)=>a.near-b.near || a.dist-b.dist);
         }
         return places.sort((a,b)=>Number(a.edge)-Number(b.edge) || a.dist-b.dist);
     }
@@ -274,11 +311,11 @@ if(typeof document!=='undefined') (()=>{
         const info=Visitors.people[plan.index],model='personaje-'+info[1];
         if(requestModel(model) || !worldModelTemplates[model]) return;
         const places=spots(me);
-        const start=places.at(-1) || me;
+        const start=places[0] || me;
         if(!start) return;
         const root=new THREE.Group(),body=THREE.SkeletonUtils.clone(worldModelTemplates[model]);
         normalizeSkinnedModelScale(body);
-        root.scale.setScalar(.5);
+        root.scale.setScalar(.55);
         root.add(body);
         root.position.set(start.x,terrainHeightAt(start.x,start.z),start.z);
         scene.add(root);
@@ -290,31 +327,24 @@ if(typeof document!=='undefined') (()=>{
             save();
         }
         guests.set(id,{id,index:plan.index,root,mixer,info,
-            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle),next:now+1200,talk:now+7000+Math.random()*7000,step:0});
+            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle),next:now+30000,talk:now+90000+Math.random()*60000,machine:start.machine?.id});
         say(id,info[0]+' · '+info[2],now);
     }
     function tour(v,me,now){
         const pos=v.root.position;
-        const places=spots(me).filter(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>.5);
-        const distant=places.filter(p=>p.dist>=3);
-        const choices=distant.length?distant:places;
-        if(!choices.length){v.next=now+5000;return;}
-        const machines=Object.values(items).filter(m=>Astra.machine(m) && m.location?.type==='world' && !m.location.picking);
-        const stops=[];
-        for(const machine of machines){
-            const loc=machine.location;
-            if([...guests.values()].some(g=>g!==v && g.machine===machine.id)) continue;
-            const near=choices.filter(p=>Math.hypot(p.x-loc.x,p.z-loc.z)<=CELL_SIZE*1.15);
-            if(near.length) stops.push({machine,near});
+        const places=spots(me,false,v);
+        const nearby=places.filter(p=>p.machine && p.near<=CELL_SIZE*1.3 && Math.hypot(p.x-pos.x,p.z-pos.z)<=CELL_SIZE*2 &&
+            !npcLineBlocked(pos,p,.28));
+        const stop=nearby[Math.floor(Math.random()*nearby.length)] || places[0];
+        v.next=now+30000+Math.random()*30000;
+        if(!stop) return;
+        v.machine=stop.machine?.id;
+        v.goal=null;
+        if(Math.hypot(stop.x-pos.x,stop.z-pos.z)>.3){
+            if(!nearby.length && (stop.machine || npcLineBlocked(pos,stop,.28)))
+                pos.set(stop.x,terrainHeightAt(stop.x,stop.z),stop.z);
+            else v.goal=stop;
         }
-        const fresh=stops.filter(s=>s.machine.id!==v.lastMachine);
-        const options=fresh.length?fresh:stops;
-        const stop=v.step++%4!==3 && options[Math.floor(Math.random()*options.length)];
-        const route=stop?stop.near:choices;
-        v.goal=route[Math.floor(Math.random()*route.length)];
-        v.machine=stop?.machine.id;
-        v.next=now+30000;
-        v.inspecting=false;
         delete npcPathCache[v.id];
     }
     function observation(m){
@@ -332,17 +362,17 @@ if(typeof document!=='undefined') (()=>{
             return;
         }
         if(!v.leaving && !paused && now>=v.next) tour(v,me,now);
-        if(now>=v.talk && !paused && !v.machine){
+        if(now>=v.talk && !paused && !v.goal){
             const lines=v.info[3];
-            say(v.id,lines[Math.floor(Math.random()*lines.length)],now);
-            v.talk=now+14000+Math.random()*9000;
+            say(v.id,items[v.machine]?observation(items[v.machine]):lines[Math.floor(Math.random()*lines.length)],now);
+            v.talk=now+90000+Math.random()*60000;
         }
         let moving=false;
         if(v.goal && !paused){
             const {x,z}=v.goal;
             if(Math.hypot(pos.x-x,pos.z-z)<.14){
                 v.goal=null;
-                if(!v.leaving) v.next=now+9000+Math.random()*5500;
+                if(!v.leaving) v.next=now+30000+Math.random()*30000;
             }
             else{
                 const next=npcNextStep({id:v.id,x:pos.x,z:pos.z},x,z,dt*1.1,.28);
@@ -360,13 +390,7 @@ if(typeof document!=='undefined') (()=>{
             else if(v.machine && !v.goal){
                 if(loc?.type==='world' && Math.hypot(loc.x-pos.x,loc.z-pos.z)<=CELL_SIZE*1.3){
                     v.root.rotation.y=Math.atan2(loc.x-pos.x,loc.z-pos.z);
-                    if(!v.inspecting){
-                        v.inspecting=true;
-                        v.lastMachine=v.machine;
-                        say(v.id,observation(machine),now);
-                        v.talk=now+16000;
-                    }
-                }else {v.machine=null;v.next=now;}
+                }else {v.machine=null;}
             }
         }
         const action=moving?v.walk:v.idle;
@@ -388,6 +412,12 @@ if(typeof document!=='undefined') (()=>{
                 return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
             };
             refreshRequirements();
+            const current=Object.values(items).filter(m=>m.location?.type==='world' && (m.npcId || Astra.machine(m)))
+                .map(m=>[m.id,m.location.x,m.location.z].join(':')).join('|');
+            if(layout!==current){
+                layout=current;
+                for(const v of guests.values()) if(!v.leaving) v.next=now;
+            }
             for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
                 const id='@'+plan.index,name=Visitors.people[plan.index][0];
                 if(now>=plan.at && !guests.has(id)) arrive(me,now,plan,id);

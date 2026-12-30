@@ -5,8 +5,10 @@
 // La cuenta guarda el saldo al cambiar la carga. No hace falta escribir cada segundo.
 const Energy = (() => {
     const drain=1.25;
-    const consumption=pool=>pool?.regulator ? drain/5 : drain;
-    const timeFactor=pool=>pool?.regulator ? 4 : 1;
+    const queuedJob=key=>key.startsWith('craft_') || key.startsWith('recycle_');
+    const mode=pool=>!pool?.regulator?'Normal':pool.sport?'Deporte':'Eco';
+    const consumption=pool=>!pool?.regulator ? drain/2 : pool.sport ? drain : drain/5;
+    const timeFactor=pool=>!pool?.regulator ? 2 : pool.sport ? 1 : 4;
     const num=(v,fallback)=>Number.isFinite(Number(v))?Number(v):fallback;
     // Migra el estado anterior (un solo pool plano) al formato por bolsillos.
     function normalize(state,room,now) {
@@ -51,7 +53,12 @@ const Energy = (() => {
                     const shift=at-stop.at;
                     jobs[key]=stop.end+shift;
                     const original=outages[key]?.end ?? stop.end;
+                    const previous=outages[key];
                     outages[key]={end:original,shift:jobs[key]-original};
+                    if(queuedJob(key)){
+                        // Un corte posterior no debe retrasar los pedidos que ya terminaron.
+                        outages[key].delays=[...(previous?.delays||[]),{at:stop.at,shift}];
+                    }
                     delete waiting[key];
                 }
             }
@@ -78,7 +85,9 @@ const Energy = (() => {
                 for(const [key,end] of loads){
                     if(end>at){
                         const original=outages[key]?.end ?? end;
+                        const delays=outages[key]?.delays;
                         outages[key]={at,end:original,shift:end-original};
+                        if(delays) outages[key].delays=delays;
                         if(target>0) waiting[key]={at,end};
                     }
                     delete jobs[key];
@@ -118,10 +127,11 @@ const Energy = (() => {
         return room ? state.rooms?.[room] : state.character;
     }
     // Sin key gasta del personaje (spells); con key gasta de la sala indicada (máquinas).
-    function spend(state,cost,key,end,room) {
+    function spend(state,cost,key,end,room,extendFrom) {
         const pool=poolOf(state,key?room:null);
         if (!pool) return null;
-        if (key && (pool.jobs?.[key] || pool.value<=0)) return null;
+        if (key && (pool.value<=0 || (pool.jobs?.[key] && !(queuedJob(key) &&
+            pool.jobs[key]===extendFrom && end>extendFrom)))) return null;
         const nextPool={...pool,value:pool.value-cost,jobs:key?{...pool.jobs,[key]:end}:(pool.jobs||{})};
         if (nextPool.value<0) return null;
         if(key && pool.waiting?.[key]){
@@ -142,7 +152,7 @@ const Energy = (() => {
         }
         return spend(state,0,key,end,room)?.rooms[room]||null;
     }
-    return {advance,spend,generation,drain,usage,consumption,timeFactor,planGrowth};
+    return {advance,spend,generation,drain,usage,consumption,mode,timeFactor,planGrowth};
 })();
 
 let powerState=null, powerOwner=null, powerRef=null, roomPowerReady=false;
@@ -196,12 +206,22 @@ function outagePatch(pool,records,owner,room){
         if(!loc.pending || !work || work.manual || record.ownerId!==owner) continue;
         const key=work.powerKey || (work.kind==='craft'?'craft_'+loc.containerId:work.kind);
         const cut=pool.outages[key];
-        if(cut && work.end===cut.end){
-            updates[path+'work/pausedAt']=cut.at??null;
-            if(cut.shift){
-                updates[path+'work/start']=work.start+cut.shift;
-                updates[path+'work/end']=work.end+cut.shift;
+        if(!cut || work.end>cut.end) continue;
+        const queued=(work.kind==='craft' || work.kind==='recycle') && work.end<cut.end;
+        let shift=cut.shift||0;
+        if(queued){
+            shift=0;
+            for(const delay of cut.delays||[]){
+                if(work.end+shift<=delay.at) break;
+                shift+=delay.shift;
             }
+            if(!shift && !(work.end>cut.at)) continue;
+        }
+        if(!queued || work.pausedAt || work.end+shift>cut.at)
+            updates[path+'work/pausedAt']=cut.at??null;
+        if(shift){
+            updates[path+'work/start']=work.start+shift;
+            updates[path+'work/end']=work.end+shift;
         }
     }
     const {outages,...balance}=pool;
@@ -274,10 +294,10 @@ function syncEnergy(stats){
             rooms:{...s?.rooms,[room]:{...currentRoom,max,regen,standby:null,controls,boosters,stabilizer,priority,links,linkUntil:links?at+6000:0,value:Math.min(max,Math.max(0,currentRoom.value))}}};
     });
 }
-function energyAvailable(cost,key,end,commit=true,updates=null){
+function energyAvailable(cost,key,end,commit=true,updates=null,extendFrom){
     const room=activeDungeonId;
     const state=powerOwner===myId && powerState && Energy.advance(powerState,serverNow(),room,legacyPowerRoom);
-    const next=state && Energy.spend(state,cost,key,end,room);
+    const next=state && Energy.spend(state,cost,key,end,room,extendFrom);
     if(!next){
         const pool=state && (key?state.rooms[room]:state.character);
         showToast(state&&pool?'Energía insuficiente. Disponible: '+Math.max(0,Math.floor(pool.value)):'Cargando energía…', state && pool ? 'error' : 'info');
@@ -289,8 +309,8 @@ function energyAvailable(cost,key,end,commit=true,updates=null){
     else if(commit) changeEnergy(s=>s && Energy.spend(s,cost,key,end,room) || undefined);
     return true;
 }
-function startPowerJob(key,end,updates=null){
-    return energyAvailable(0,key,end,true,updates);
+function startPowerJob(key,end,updates=null,extendFrom){
+    return energyAvailable(0,key,end,true,updates,extendFrom);
 }
 function renderEnergyBar(prefix,p){
     const fill=document.getElementById(prefix+'-energy-fill');
@@ -338,7 +358,7 @@ function updateEnergy(){
     updateHealthBar(me);
     const key=energy+'/'+maxEnergy;
     const rate=Energy.generation(s,room)-Energy.usage(roomPool);
-    const label=(roomPool.regulator?'❄ ECO ':'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
+    const label=(roomPool.regulator?(roomPool.sport?'DEPORTE ':'❄ ECO '):'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
     const hud=document.getElementById('energy-count');
     if(hud.textContent!==label) hud.textContent=label;
     if(lastEnergySent!==key){

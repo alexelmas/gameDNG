@@ -1,13 +1,18 @@
 function isCapsule(item){
     return item?.restoreHp>0 || item?.restoreEnergy>0;
 }
+let capsuleReady={};
 function useCapsule(id) {
     const item=items[id], me=players[myId];
     if (!me || me.health<=0 || !isCapsule(item) || !isInventoryBagItem(item,myId)) return;
     const level=me.level || 1;
     if (level<(item.levelReq||1) || level>(item.maxLevel||30))
         return showToast('Nivel de uso · '+(item.levelReq||1)+'–'+(item.maxLevel || 30));
+    const kind=item.restoreEnergy?'energy':'health';
+    const now=serverNow(), left=Math.ceil(((capsuleReady[kind]||0)-now)/1000);
+    if(left>0) return showToast((item.restoreEnergy?'Energía':'Vida')+' disponible en '+left+' s.');
     const updates={}, path='instances/items/'+id;
+    updates['playerInventoryState/'+myId+'/capsuleReady/'+kind]=now+(item.restoreEnergy?30000:60000);
     let gain=0;
     if(item.restoreEnergy){
         if(powerOwner!==myId || !powerState) return showToast('Cargando energía…','info');
@@ -72,7 +77,7 @@ function planMachinePause(id,now,state,updates,group=false){
         updates[path+'/pausedAt']=pauseAt?null:now;
     }else{
         const key=job ? job.powerKey || (job.kind==='craft'?'craft_'+id:job.kind) : 'grow_'+id;
-        const end=job ? job.end : loc.readyAt;
+        const end=job ? job.queueEnd || job.end : loc.readyAt;
         if(!pauseAt && end<=now) return;
         if(pauseAt){
             const next=Energy.spend(state,0,key,end+shift,room);
@@ -85,9 +90,9 @@ function planMachinePause(id,now,state,updates,group=false){
         if(job){
             for(const record of Object.values(instances)){
                 const stored=record.location,work=stored?.work;
-                if(stored?.containerId!==id || !stored.pending || work?.start!==job.start || work.end!==end) continue;
+                if(stored?.containerId!==id || !stored.pending || !work || work.start<job.start || work.end>end) continue;
                 updates['instances/items/'+record.id+'/location/work']={...work,pausedAt:pauseAt?null:now,
-                    start:work.start+shift,end:end+shift};
+                    start:work.start+shift,end:work.end+shift};
             }
         }else{
             const next={...loc,pausedAt:pauseAt?null:now,startAt:loc.startAt+shift,readyAt:end+shift};
@@ -106,7 +111,7 @@ function ownMachines(){
 
 // Cambiar la escala del reloj alrededor de ahora (o del instante de pausa).
 // Así se conservan la fracción producida y las unidades que esperan en el depósito.
-function regulateMachines(id){
+function regulateMachines(id,mode){
     const panel=items[id],room=activeDungeonId;
     if(panel?.utility!=='regulator' || panel.ownerId!==myId || panel.location?.type!=='world' ||
         panel.location.picking || tradingNow || powerOwner!==myId || !powerState) return;
@@ -114,11 +119,15 @@ function regulateMachines(id){
     if(savingOutage || checkRoomPower(now,true)) return;
     const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
     if(pool.regulator && pool.regulator!==id) return showToast('Ya hay otro regulador activo en esta sala.');
-    const on=!pool.regulator,previous=Energy.timeFactor(pool);
-    if(on) pool.regulator=id;
-    else delete pool.regulator;
+    const previous=Energy.timeFactor(pool);
+    if(!['Eco','Normal','Deporte'].includes(mode) || Energy.mode(pool)===mode) return;
+    if(mode==='Normal') delete pool.regulator;
+    else pool.regulator=id;
+    if(mode==='Deporte') pool.sport=true;
+    else delete pool.sport;
     const ratio=Energy.timeFactor(pool)/previous;
     const updates={['playerInventoryState/'+myId+'/energy/rooms/'+room]:pool};
+    const ends=new Map();
     for(const record of Object.values(instances)){
         const loc=record.location;
         if(!loc) continue;
@@ -143,13 +152,14 @@ function regulateMachines(id){
             const end=pivot+(work.end-pivot)*ratio;
             updates[path+'work']={...work,start:pivot+(work.start-pivot)*ratio,end};
             const key=work.powerKey || (work.kind==='craft'?'craft_'+loc.containerId:work.kind);
-            if(!work.pausedAt) pool.jobs[key]=end;
-            else if(pool.waiting?.[key]) pool.waiting[key]={at:pivot,end};
+            ends.set(key,Math.max(ends.get(key)||0,end));
+            if(!work.pausedAt) pool.jobs[key]=ends.get(key);
+            else if(pool.waiting?.[key]) pool.waiting[key]={at:pivot,end:ends.get(key)};
         }
     }
     return commitInventory(updates,()=>{
         scheduleRenderUI();
-        showToast(on?'Ahorro activo · 0,25 de energía/s por máquina · Velocidad 25 %':'Consumo y velocidad normales.','info');
+        showToast('Modo '+Energy.mode(pool)+' · Velocidad '+100/Energy.timeFactor(pool)+' %','info');
     },'No se pudo ajustar el consumo.');
 }
 function growthInterval(item,tier){
@@ -180,7 +190,6 @@ function setAutoStart(id,percent){
 function switchMachines(id){
     const panel=items[id],loc=panel?.location;
     if(panel?.utility==='restart') return setAutoStart(id);
-    if(panel?.utility==='regulator') return regulateMachines(id);
     if(panel?.utility!=='switch' || panel.ownerId!==myId || loc?.type!=='world' || tradingNow) return;
     if(powerOwner!==myId || !powerState) return showToast('Cargando energía…','info');
     const now=serverNow(),room=activeDungeonId,on=!loc.switchedOn;
@@ -229,10 +238,6 @@ function networkReading(item,now){
         if(!pool?.autoStart) return 'ACTIVAR AUTO';
         if(pool.autoStart.id!==item.id) return 'OTRO RELÉ ACTIVO';
         return pool.waiting?'RECARGANDO · DESACTIVAR':'AUTO ON · DESACTIVAR';
-    }
-    if(item.utility==='regulator'){
-        const active=currentRoomPower()?.regulator;
-        return active===item.id?'ECO ACTIVO · VOLVER A NORMAL':active?'OTRO REGULADOR ACTIVO':'ACTIVAR ECO';
     }
     if(item.boostTarget){
         const printer=item.boostTarget==='print';
@@ -289,11 +294,18 @@ function restoreStationJobs(now=serverNow()){
         const loc=record.location, work=loc?.work;
         if(!work || !loc.pending || loc.type!=='container' || (!work.pausedAt && work.end<=now)) continue;
         const id=loc.containerId;
-        if(stationJobs.has(id)) continue;
+        const current=stationJobs.get(id);
+        if(current && work.kind!=='craft' && work.kind!=='recycle') continue;
         const job={...work,id,duration:work.end-work.start,outputId:record.id};
+        if(work.kind==='craft' || work.kind==='recycle'){
+            job.queueEnd=Math.max(current?.queueEnd||0,work.end);
+            if(current && current.start<=work.start){
+                current.queueEnd=job.queueEnd;
+                continue;
+            }
+        }
         stationJobs.set(id,job);
         if(!work.pausedAt) nextJobEnd=Math.min(nextJobEnd,work.end);
-        if(work.kind==='recycle') job.slots=new Map(work.inputs.map(input=>[input.slot,input]));
         if(record.ownerId!==myId) continue;
         if(work.kind==='recycle' && !work.manual){
             recycleJob=job;
@@ -604,18 +616,19 @@ function updateRecycleTimer() {
     const button=document.getElementById('recycle-confirm');
     const bar=document.getElementById('recycle-timer');
     bar.hidden=!job;
-    const pending=job ? [] : recyclePending(recycleMachine);
-    const inputs=job ? [...job.slots.values()] : recycleInputs(recycleMachine);
-    button.disabled=!!job || !(pending.length||inputs.length) || tradingNow;
+    const pending=recyclePending(recycleMachine);
+    const inputs=job ? [] : recycleInputs(recycleMachine);
+    const collect=document.getElementById('recycle-collect');
+    collect.hidden=!pending.length;
+    collect.disabled=tradingNow;
+    collect.textContent='RETIRAR · '+pending.reduce((n,item)=>n+recycleStoredAmount(item),0);
+    collect.onclick=()=>collectRecycleOutputs(recycleMachine);
+    button.disabled=!!job || !inputs.length || tradingNow;
     if (job) {
         bar.max=job.duration;
         bar.value=Math.min(bar.max,Math.max(0,(job.pausedAt||serverNow())-job.start));
         const left=Math.ceil((bar.max-bar.value)/1000);
         button.textContent=(job.pausedAt?'EN PAUSA · ':'RECICLANDO · ')+left+' s';
-    } else if (pending.length) {
-        // Terminó un reciclaje: los materiales esperan adentro hasta recolectarlos.
-        button.textContent='RECOLECTAR MATERIALES';
-        button.onclick=()=>collectRecycleOutputs(recycleMachine);
     } else {
         const seconds=recycleSeconds(inputs,recycleMachine===manualRecycler().id);
         button.textContent=seconds ? 'RECICLAR · '+seconds+' s' : 'RECICLAR';
@@ -639,18 +652,45 @@ function recycleInputs(machineId) {
     return recycleContents(machineId).filter(entry=>!entry.location?.pending)
         .map(entry=>({id:entry.id,amount:recycleStoredAmount(entry)}));
 }
-function recycleCandidate(id) {
+const recycleCapacity=10;
+const recycleFull='Recicladora llena. Retirá materiales.';
+function recyclerReservations(id){
+    // containerContents solo devuelve lo terminado. Contar también lo que sigue en proceso.
+    return Object.values(instances).filter(o=>o.location?.containerId===id && o.location.pending);
+}
+function recycleCandidate(id,allowChest=false) {
     const entry=items[id];
-    return isInventoryBagItem(entry,myId) && !entry.permanent && entry.kind!=='skill' && !containerContents(id).length;
+    if(!entry || entry.permanent || entry.kind==='skill' || containerContents(id).length) return false;
+    if(isInventoryBagItem(entry,myId)) return true;
+    if(!allowChest || entry.ownerId!==myId || entry.location?.type!=='container' || entry.location.pending) return false;
+    const box=items[entry.location.containerId];
+    return !!box && box.id===selectedWorldItemId && box.containerSlots>0 && !box.recycler &&
+        (!box.ownerId || box.ownerId===myId) && atMachine(box);
+}
+function quickRecycle(item){
+    const contents=recycleContents(recycleMachine);
+    const stack=item.stackable && contents.find(o=>!o.location.pending && o.defId===item.defId);
+    const used=new Set([...contents,...recyclerReservations(recycleMachine)].map(slotOf));
+    let slot=0;
+    if(stack) slot=slotOf(stack);
+    else while(used.has(slot)) slot++;
+    if(slot>=recycleCapacity) return showToast(recycleFull);
+    return storeInRecycler(recycleMachine,slot,item);
 }
 function storeInRecycler(machineId,slot,source,amount) {
     const machine=recyclerFor(machineId);
     if (!machine?.recycler || machine.manual || machine.location?.type!=='world') return false;
-    if (stationJobs.has(machineId)) { showToast('La recicladora está trabajando.'); return false; }
-    if (!recycleCandidate(source.id)) { showToast('Elegí un objeto de la mochila sin contenido.'); return false; }
+    if(tradingNow || !atMachine(machine) || !Number.isInteger(slot) || slot<0 || slot>=recycleCapacity) return false;
+    if(!recycleCandidate(source.id,true)){showToast('Elegí un objeto de tu mochila o cofre cercano.');return false;}
+    const job=stationJobs.get(machineId);
+    if(job && (job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
+        showToast('Reanudá la recicladora.');return false;
+    }
+    if(recyclerReservations(machineId).length>=recycleCapacity){showToast(recycleFull);return false;}
     const contents=recycleContents(machineId);
     const qty=recycleStoredAmount(source);
     const take=Math.max(1,Math.min(qty,Math.floor(Number(amount)||qty)));
+    if(job) return startRecycleLot(machine,[{id:source.id,amount:take}],Math.max(serverNow(),job.queueEnd || job.end));
     const updates={};
     if (source.stackable) {
         const stack=contents.find(entry=>!entry.location?.pending && entry.id!==source.id && (entry.defId||entry.id)===(source.defId||source.id));
@@ -673,9 +713,27 @@ function storeInRecycler(machineId,slot,source,amount) {
     }
     return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo guardar en la recicladora.');
 }
-function takeFromRecycler(machineId,entry) {
+function takeFromRecycler(machineId,entry,preferred,boxId=null) {
+    const machine=recyclerFor(machineId);
+    if(!entry || !machine?.recycler || tradingNow || entry.ownerId!==myId || entry.location?.pending ||
+        entry.location?.containerId!==machineId || (!machine.manual && !atMachine(machine))) return false;
     if (stationJobs.has(machineId)) { showToast('La recicladora está trabajando.'); return false; }
     const updates={};
+    if (boxId!==null) {
+        const box=items[boxId];
+        if (!box?.containerSlots || box.recycler || box.id===machineId || !atMachine(box) ||
+            (box.ownerId && box.ownerId!==myId) || !Number.isInteger(preferred) || preferred<0 || preferred>=box.containerSlots) return false;
+        const target=containerContents(boxId).find(o=>slotOf(o)===preferred);
+        if (target) {
+            if (!entry.stackable || !target.stackable || target.defId!==entry.defId || target.ownerId!==myId)
+                return showToast('Espacio ocupado.');
+            updates['instances/items/'+target.id+'/stackCount']=recycleStoredAmount(target)+recycleStoredAmount(entry);
+            updates['instances/items/'+entry.id]=null;
+        } else {
+            updates['instances/items/'+entry.id]={...(instances[entry.id]||entry),slot:preferred,location:{type:'container',containerId:boxId}};
+        }
+        return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo guardar en el cofre.');
+    }
     if (entry.stackable) {
         const stack=getZoneItems('bag').find(o=>o.id!==entry.id && (o.defId||o.id)===(entry.defId||entry.id) && o.stackable);
         if (stack) {
@@ -684,32 +742,33 @@ function takeFromRecycler(machineId,entry) {
             return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo retirar de la recicladora.');
         }
     }
-    const free=freeBagSlots(1);
+    const free=freeBagSlots(preferred==null?1:bagCapacity());
     if (!free.length) return showToast('Mochila llena: no hay donde ponerlo.');
-    updates['instances/items/'+entry.id]={...(instances[entry.id]||entry),ownerId:myId,equipped:false,slot:free[0],location:{type:'inventory'}};
+    updates['instances/items/'+entry.id]={...(instances[entry.id]||entry),ownerId:myId,equipped:false,slot:free.includes(preferred)?preferred:free[0],location:{type:'inventory'}};
     return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo retirar de la recicladora.');
 }
 // Los materiales terminados esperan dentro de la máquina: al recolectarlos van
 // a la mochila y se anuncia sobre la cabeza qué se recibió.
 function collectRecycleOutputs(machineId) {
     const machine=recyclerFor(machineId);
-    if (!machine?.recycler || stationJobs.has(machineId) || tradingNow) return false;
+    if (!machine?.recycler || tradingNow || (!machine.manual && !atMachine(machine))) return false;
     return collectMachineOutputs(recyclePending(machineId));
 }
 function renderRecycler(item) {
-    const grid=document.getElementById('selected-container-slots');
-    if (recycleMachine!==item.id) recycleMachine=item.id;
-    const job=stationJobs.get(item.id);
-    const bySlot=job ? job.slots : new Map(recycleContents(item.id).map(entry=>[slotOf(entry),{id:entry.id,amount:recycleStoredAmount(entry)}]));
+    const grid=document.getElementById('recycle-slots');
+    recycleMachine=item.id;
+    const bySlot=new Map(recycleContents(item.id).map(entry=>[slotOf(entry),entry]));
+    const reserved=recyclerReservations(item.id);
     grid.replaceChildren();
-    for (let i=0;i<10;i++) {
-        const selection=bySlot.get(i);
-        const entry=selection ? (items[selection.id] || defs[selection.defId]) : null;
-        const staged=entry ? {...entry,stackCount:selection.amount} : null;
-        const cell=makeSlot(staged,i,null,null,false);
-        if (job) {
-            grid.append(cell);
-            continue;
+    for(let i=0;i<recycleCapacity;i++){
+        const entry=bySlot.get(i);
+        const processing=!entry && reserved.find(o=>slotOf(o)===i);
+        const removable=!!entry && !entry.location.pending && !stationJobs.has(item.id);
+        const cell=makeSlot(entry || null,i,null,'recycler',removable);
+        if(processing){
+            cell.classList.add('processing');
+            cell.dataset.tooltip='Espacio reservado';
+            cell.textContent='…';
         }
         cell.ondragover=e=>e.preventDefault();
         cell.ondrop=e=>{
@@ -717,14 +776,15 @@ function renderRecycler(item) {
             e.stopPropagation();
             let data;
             try { data=JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
-            const source=data.from==='bag' ? items[data.itemId] : null;
-            if (!source || !recycleCandidate(source.id)) return showToast('Elegí un objeto de la mochila sin contenido.');
+            const source=['bag','container'].includes(data.from) ? items[data.itemId] : null;
+            if(!source) return;
             if(e.shiftKey) data.split=true;
             const amount=requestedStackAmount(source,data);
             if(amount!==null) storeInRecycler(item.id,i,source,amount);
         };
         cell.onclick=()=>{
             if (!entry) return;
+            if(entry.location.pending) return collectMachineOutputs([entry]);
             takeFromRecycler(item.id,entry);
         };
         grid.append(cell);
@@ -737,13 +797,18 @@ function recycleBatch() {
     if (stationJobs.has(recycleMachine) || tradingNow) return;
     const machine=recyclerFor(recycleMachine);
     if(!machine?.manual && recycleJob && !recycleJob.manual) return showToast('Ya hay un reciclaje en curso.');
-    if (!machine?.recycler || (!machine.manual && (machine.id!==selectedWorldItemId || !atMachine(machine) || worldItemStatus(machine).busy)))
+    if (!machine?.recycler || (!machine.manual && (!atMachine(machine) || worldItemStatus(machine).busy)))
         return showToast('Acercate a la recicladora.');
-    if (recyclePending(machine.id).length)
-        return showToast('Recolectá los materiales de la recicladora primero.');
     const inputs=recycleInputs(machine.id);
-    if (!inputs.length) return;
-    const start=serverNow(),duration=1000*recycleSeconds(inputs,machine.manual);
+    if(!inputs.length){
+        if(recyclePending(machine.id).length) showToast('Recolectá los materiales de la recicladora primero.');
+        return;
+    }
+    return startRecycleLot(machine,inputs,serverNow());
+}
+
+function startRecycleLot(machine,inputs,start){
+    const duration=1000*recycleSeconds(inputs,machine.manual);
     const work={kind:'recycle',manual:!!machine.manual,powerKey:'recycle_'+machine.id,start,end:start+duration,inputs:inputs.map(entry=>({
         ...entry,defId:items[entry.id].defId,slot:slotOf(items[entry.id])
     }))};
@@ -754,25 +819,20 @@ function finishRecycling(machineId,inputs,work) {
     try {
         // Solo las entradas pertenecen al lote. Una pila en la mochila no
         // debe absorber salidas antes de pulsar RECOLECTAR.
-        const stored=inputs.map(entry=>items[entry.id]).filter(Boolean);
-        const {changes,outputs}=Astra.salvage(inputs,stored,10);
+        // El resto de una pila parcial sigue en el cofre o mochila y no recibe el premio.
+        const stored=inputs.map(entry=>items[entry.id]).filter(Boolean)
+            .map(item=>({...item,stackable:false,slot:-1}));
+        const {changes,outputs}=Astra.salvage(inputs,stored,recycleCapacity);
         const updates={};
         for (const [id,count] of Object.entries(changes))
             updates['instances/items/'+id+(count===null?'':'/stackCount')]=count;
-        const occupied=new Set(recycleContents(machineId)
-            .filter(entry=>!inputs.some(input=>input.id===entry.id)).map(entry=>slotOf(entry)));
-        const pendingStacks=new Map(recyclePending(machineId)
-            .filter(entry=>entry.stackable).map(entry=>[entry.defId||entry.id,entry]));
-        for (const {defId,count} of outputs) {
-            const stack=pendingStacks.get(defId);
-            if (stack) {
-                const path='instances/items/'+stack.id+'/stackCount';
-                updates[path]=(updates[path]??recycleStoredAmount(stack))+count;
-                continue;
-            }
+        // Cada lote conserva su propio reloj. Nunca mezclar una salida nueva con una ya lista.
+        const occupied=new Set(work.manual?[]:recyclerReservations(machineId).map(entry=>slotOf(entry)));
+        if(occupied.size+outputs.length>recycleCapacity) throw Error(recycleFull);
+        for(const {defId,count} of outputs){
             let slot=-1;
-            for (let s=0;s<10;s++) if (!occupied.has(s)) { slot=s; break; }
-            if (slot<0) throw Error('La recicladora está llena: recolectá los materiales primero.');
+            for (let s=0;s<recycleCapacity;s++) if (!occupied.has(s)) { slot=s; break; }
+            if (slot<0) throw Error(recycleFull);
             occupied.add(slot);
             const made=makeCraftInstance(defId,{type:'container',containerId:machineId,pending:true,work},slot,false);
             updates['instances/items/'+made.id]={...made.data,stackCount:count};

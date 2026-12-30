@@ -1,0 +1,12 @@
+﻿# Registro de setup: alexelmas/gameDNG
+#
+- Repo: https://github.com/alexelmas/gameDNG (rama main)
+- Estado actual: público (para Vercel Hobby). Para volver a privado: PATCH /repos/alexelmas/gameDNG con {"private": true}
+- git: MinGit portable en C:\Users\aleja\MinGit\cmd\git.exe
+- Token: se guarda en .github-token (no commitear)
+- Commits:
+-  89dfbc1 Juego PBE Dungeons (sin backups ni zips)
+-  e9c79b8 Actualización del juego: audio por carpetas y nuevos módulos
+-  bd0df6b vercel.json: outputDirectory raíz
+-
+- .gitignore: backups/, *.zip, __pycache__/, node_modules/, .github-token

@@ -1,6 +1,6 @@
 // Reglas compartidas por el editor y la tienda. Sin dependencias de Three ni Firebase.
 const Dungeon = (() => {
-    const settings = Object.freeze({ maxLevel: 30, resetPrice: 10000, credits: 100, tiles: 100, price: 10, tilePrice: 10, expansionPrice: 10, baseXp: 100, xpStep: 40, recipeXp: 20 });
+    const settings = Object.freeze({ maxSpawns: 10, maxLevel: 30, resetPrice: 10000, credits: 100, tiles: 100, price: 10, tilePrice: 10, expansionPrice: 10, baseXp: 100, xpStep: 40, recipeXp: 20 });
     const lobby = characterId => 'home_' + characterId;
     const isLobby = room => !!room && room.startsWith('home_');
 
@@ -44,7 +44,17 @@ const Dungeon = (() => {
         return seed;
     }
     const canEdit = (admin, user, room, owner) =>
-        !!user && !!room && (admin || room === lobby(user) || user === owner);
+        !!user && !!room && (isLobby(room) ? room === lobby(user) : user === owner);
+
+    function placementError(item, owner, placed) {
+        if(item.npcId){
+            if(!owner) return 'Solo el dueño de la mazmorra puede colocar spawns.';
+            if(placed >= settings.maxSpawns) return 'Máximo de '+settings.maxSpawns+' spawns por mazmorra.';
+            return '';
+        }
+        if(item.armorPart || ['Recursos','Componentes de reciclaje'].includes(item.category)) return '';
+        return 'En mazmorras solo podés soltar armaduras y recursos o colocar spawns propios.';
+    }
     const price = def => Number.isSafeInteger(def.price) && def.price > 0 ? def.price : settings.price;
     const saleMessage = 'Los ítems no pueden venderse. Lo que tienes que hacer es reciclarlos.';
     const initialWallet = () => ({ credits: settings.credits, revision: 0 });
@@ -72,12 +82,12 @@ const Dungeon = (() => {
         return { id, record, delta, wallet: { credits, revision: wallet.revision + 1 } };
     }
 
-    function brush(tiles, keys, color, limit) {
+    function brush(tiles, keys, color, limit, base=null) {
         const updates = {};
-        let remaining = limit - Object.keys(tiles).length;
+        let remaining = limit - Object.keys(tiles).filter(key=>!base?.[key]).length;
         for (const key of new Set(keys)) {
             if (color === null && (!tiles[key] || key === '0_0')) continue;
-            if (color !== null && !tiles[key] && --remaining < 0) return null;
+            if (color !== null && !tiles[key] && !base?.[key] && --remaining < 0) return null;
             if (tiles[key] !== color) updates['world/tiles/' + key] = color;
         }
         return updates;
@@ -221,6 +231,6 @@ const Dungeon = (() => {
         }
         return stats;
     }
-    return { progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, canEdit, price, saleMessage, initialWallet, exchange, brush };
+    return { progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, placementError, canEdit, price, saleMessage, initialWallet, exchange, brush };
 })();
 if (typeof module !== 'undefined') module.exports = Dungeon;

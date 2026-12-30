@@ -74,13 +74,14 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 .craft-job-info {display:grid;flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
 #craft-job-state {font:12px Consolas,monospace;color:var(--signal)}
 #craft-job #craft-timer {margin:0;height:8px}
-#craft-search {width:100%;box-sizing:border-box;margin-top:6px;padding:7px}
+#recipe-list {min-width:0}
+#craft-search {width:100%;box-sizing:border-box;margin-bottom:6px;padding:7px}
 #craft-ingredients [role=button] {cursor:pointer}
 #craft-ingredients [role=button]:hover {outline:1px solid var(--signal)}
 #craft-batch,.recipe-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0}
 #craft-quantity {width:64px}
-#craft-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow-x:auto;margin:8px 0 12px}
-#craft-tabs button {flex:1 0 auto;padding:7px 9px}
+#craft-tabs {display:grid;grid-template-columns:repeat(6,minmax(82px,1fr));padding-inline:0;gap:4px;overflow-x:auto;margin:8px 0 12px}
+#craft-tabs button {padding:7px 0;font-size:11px;white-space:nowrap}
 #craft-tabs [aria-pressed=true] {background:#eee;color:#101010}
 #craft-recipes .craft-band {padding:9px 4px 5px;border-bottom:1px solid currentColor;font-weight:bold}
 #craft-panel .window-title { display:flex; align-items:center; gap:12px; }
@@ -90,7 +91,7 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 .craft-recipe-row { padding:10px; border:1px solid var(--edge); margin-bottom:5px; cursor:pointer; background:#151f23; }
 .craft-recipe-row.selected { color:white; background:#213435; border-left:3px solid var(--signal); }
 .craft-recipe-row .craft-recipe-state { margin-top:6px; font:11px Consolas,monospace; color:var(--warning); }
-#craft-detail { background:#0a1114; padding:12px; }
+#craft-detail { background:#0a1114; padding:12px; border:1px solid #899395; }
 #craft-selected-name { font:600 18px/1.4 'Segoe UI',sans-serif; }
 .craft-caption { margin:16px 0 6px; color:#a2b6b8; font:11px Consolas,monospace; letter-spacing:.07em; }
 #craft-panel #craft-result-row, #craft-panel #craft-result-slot { display:block; margin:0; }
@@ -170,8 +171,21 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 }
 
 #inventory-panels {display:flex;align-items:flex-start;gap:8px;width:max-content;max-width:94vw}
-#inventory-panels:not(:has(> .window:not([hidden]))) {display:none}
+#inventory-panels:not(:has(.window:not([hidden]))) {display:none}
 #inventory-panels > .window {flex:none;max-width:94vw}
+#storage-panels {display:flex;flex-direction:column;gap:8px;max-height:calc(100dvh - 110px);overflow:auto;pointer-events:auto;flex:none}
+#storage-panels:not(:has(.window:not([hidden]))) {display:none}
+#storage-panels > .window {flex:none;width:max-content;height:auto;max-width:94vw}
+#storage-panels #container-panel {max-height:none}
+#recycle-slots .processing {display:grid;place-items:center;font:bold 18px monospace;border-style:dashed}
+#recycle-collect {margin-top:5px}
+#storage-panels:has(#recycler-panel:not([hidden])) #container-panel {width:100%;box-sizing:border-box}
+#inventory-panels:has(#recycler-panel:not([hidden])) {order:-1;overflow-x:auto;pointer-events:auto}
+#inventory-panels:has(#recycler-panel:not([hidden])) #bag-panel {order:-2}
+#inventory-panels:has(#recycler-panel:not([hidden])) #storage-panels {order:-1}
+#power-modes:not([hidden]) {display:flex;width:100%;gap:3px}
+#power-modes button {flex:1;padding:4px 2px;font-size:11px}
+#power-modes [aria-pressed=true] {background:#eee;color:#111}
 #inventory-panels:has(#craft-panel:not([hidden])) #equip-panel {order:1}
 #inventory-panels:has(#craft-panel:not([hidden]),#container-panel:not([hidden])) {order:-1;overflow-x:auto;pointer-events:auto}
 #bag-panel,#equip-panel,#container-panel {width:max-content;height:auto;max-height:calc(100dvh - 110px);overflow:auto;align-self:flex-start}
@@ -186,7 +200,7 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
     align-items:start;
     & > .window, & #equip-panel, & #craft-panel {grid-column:1}
     & #inventory-panels {display:contents}
-    & #container-panel {grid-area:1 / 2}
+    & #storage-panels {grid-area:1 / 2}
 }
 @media(max-width:660px) {
     #inventory-panels {overflow-x:auto;pointer-events:auto}
@@ -269,15 +283,14 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 .visual-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
 .visual-fields select {display:block;width:100%;margin-top:4px}
 
-#loot-results {position:absolute;bottom:100%;left:50%;transform:translateX(-50%);width:max-content;max-height:18vh;overflow:auto}
-#loot-queue {overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;max-height:min(38vh,360px);scrollbar-width:thin;scroll-snap-type:y proximity}
-#loot-queue article {scroll-snap-align:start;min-height:66px}
-@media(max-width:540px){#loot-queue {max-height:120px}}
-#loot-cards article {animation:loot-rise .26s ease-out;max-width:min(94vw,530px);box-sizing:border-box}
+#loot-results {grid-row:2;align-self:end;justify-self:center;max-width:95vw;pointer-events:none}
+#loot-cards {display:grid;grid-template-rows:auto minmax(38px,auto);pointer-events:none}
+#loot-queue {grid-row:1;pointer-events:auto}
+#loot-queue article {min-height:66px}
+#loot-cards article {max-width:min(94vw,530px);box-sizing:border-box}
 #loot-cards article>span:not(.slot) {flex:1;overflow-wrap:anywhere}
 #loot-cards article[data-state=result] {font-size:12px;padding:5px 9px;color:var(--signal)}
 #loot-cards article button {white-space:nowrap}
-@keyframes loot-rise {from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:540px){#loot-cards article{flex-wrap:wrap;width:90vw}#loot-cards article>span:not(.slot){min-width:60%}}
 @media(prefers-reduced-motion:reduce){#loot-cards article{animation:none}}
 
@@ -315,28 +328,25 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 #start-stat-points-panel .stat-allocation-row {display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:3px}
 #login-modal #start-stat-points-panel button {width:24px;margin:0;padding:1px 4px;font:12px monospace}
 #character-shop:not([hidden]) {height:100%;box-sizing:border-box}
-#character-shop .shop-stock {display:flex;flex-direction:column;height:100%;padding:0 8px}
+#character-shop .shop-stock {display:flex;flex-direction:column;height:100%;padding:0}
 #character-shop header {display:flex;justify-content:space-between;align-items:baseline}
 #character-shop h3,#character-inventory h3 {font:bold 12px monospace;letter-spacing:1px;margin:5px 0 13px;color:var(--signal)}
 #character-shop #balance {font-size:12px;color:#ffda67;padding:0}
 .shop-category {display:flex;flex-flow:row nowrap;overflow-x:auto;scrollbar-width:thin;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--edge);flex:none}
 #shop-panel:not([hidden]) {display:flex;flex-direction:column;width:min(470px,94vw)}
+#shop-tabs,.shop-category {padding-inline:0}
 #shop-tabs {display:flex;gap:4px}
 :is(#start-shop-window,#shop-window) {
-    --shop-size:132px;
+    --shop-size:66px;
     grid-template-columns:repeat(auto-fill,var(--shop-size));
     grid-template-rows:none;grid-auto-rows:var(--shop-size);
     gap:8px;justify-content:center;overflow-y:auto;min-height:0;scrollbar-width:thin;
 }
 :is(#start-shop-window,#shop-window) > .slot {width:var(--shop-size);height:var(--shop-size)}
 :is(#start-shop-window,#shop-window) .slot-icon {inset:0}
-#login-modal .shop-category button, .shop-category button {width:auto;flex:none;white-space:nowrap;margin:0;padding:7px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#bac2c2;font-size:12px;letter-spacing:0}
+#login-modal .shop-category button, .shop-category button {width:auto;flex:none;white-space:nowrap;margin:0;padding:7px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#bac2c2;font-size:12px;letter-spacing:0}
 .shop-category button:hover {background:#ffffff10;color:#fff}
 .shop-category button[aria-selected="true"] {background:#ffffff16;border-bottom-color:#fff;color:#fff}
-#shop-window .slot[data-cost]::after,#start-shop-window .slot[data-cost]::after {
-    content:attr(data-cost);position:absolute;bottom:3px;right:3px;z-index:3;
-    background:#060b0fe8;color:var(--warning);padding:3px 5px;font:bold 12px monospace;pointer-events:none;
-}
 #start-shop-window {min-height:48px;flex:1 1 auto;align-content:start;overflow-y:auto;scrollbar-width:thin}
 #start-shop-window:empty {border:1px dashed var(--edge);box-sizing:border-box;background:#0b1114}
 #start-shop-msg {font-size:12px;color:#b3c3c1;margin:10px 0}
@@ -569,12 +579,15 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #ui #top-buttons {max-width:calc(100vw - 292px);flex-wrap:wrap;gap:4px}
 #ui #top-buttons button {font-size:11px;padding:4px 7px}
 #ui #top-buttons button[aria-keyshortcuts]::before {content:attr(aria-keyshortcuts);color:#ffdb52;font-weight:bold;margin-right:5px}
-#balances {position:fixed;right:58px;top:10px;display:flex;gap:5px;z-index:65}
-#balances output {position:static;white-space:nowrap}
+#balances {position:fixed;right:10px;top:10px;display:flex;gap:5px;z-index:65}
+#balances output, #balances #color-filter-toggle {position:static;white-space:nowrap;box-sizing:border-box;height:32px;line-height:18px;padding:6px 10px}
+#balances #color-filter-toggle {display:grid;place-items:center;pointer-events:auto;margin:0;border:1px solid var(--edge);background:var(--panel-bg);color:#fff}
+#balances #color-filter-toggle:hover {border-color:currentColor}
+#world-item-actions #collect-item {white-space:nowrap}
 #status-stack {position:absolute;top:calc(100% + 6px);right:0;display:grid;justify-items:end;gap:4px;pointer-events:none;width:max-content;max-width:min(340px,70vw)}
 #passive-tags{display:contents}
 #passive-tags span {background:var(--panel-bg);border:1px solid var(--edge);padding:4px 8px;font-size:12px;line-height:1.35;text-align:right;color:var(--signal);overflow-wrap:anywhere}
-@media(max-width:690px){#status-stack{top:100px;right:-44px}}
+@media(max-width:690px){#status-stack{top:100px}}
 #windows :is(#character-shop,#dungeon-dashboard) {flex:none;height:auto;width:min(595px,94vw);padding:12px!important;background:var(--panel-bg)!important;border:1px solid var(--edge)!important;pointer-events:auto}
 #windows #dungeon-list {display:grid;grid-template-columns:minmax(0,1fr);max-height:60vh;overflow:auto;gap:8px}
 #windows #start-shop-window {max-height:58vh;display:grid}
@@ -644,14 +657,19 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 .room-bubble,.visit-clock,.visit-shop,.room-chat{position:fixed;font:14px/1.35 system-ui;box-sizing:border-box}
 .room-bubble{z-index:1;pointer-events:none;transform:translate(-50%,-100%);border:2px solid #f3cc8a;background:#fff7e9;color:#382745;border-radius:20px;padding:7px 15px;max-width:min(250px,65vw);width:max-content;text-align:center;overflow-wrap:anywhere;box-shadow:0 4px 12px #0007}
 .room-bubble:after{content:'';position:absolute;bottom:-7px;left:calc(50% - 6px);width:11px;height:11px;background:#fff7e9;transform:rotate(45deg);border:solid #f3cc8a;border-width:0 2px 2px 0}
-.room-chat,.visit-shop,.visit-clock{background:#111b26f5;border:1px solid #886e42;color:#fff4da}
+.room-chat,.visit-shop{background:#111b26f5;border:1px solid #886e42;color:#fff4da}
 .room-chat,.visit-shop{z-index:155;left:50%;transform:translateX(-50%);width:min(390px,92vw);padding:14px}
 .room-chat{bottom:19%;border-radius:18px}
 .visit-shop{top:22%;max-height:65vh;overflow:auto;border-radius:10px}
 .visit-shop button{cursor:pointer;color:#ffedc1;background:#243342;border:1px solid #876d40;padding:9px}
-.visit-offer{display:block;width:100%;margin-top:10px}
+.visit-offer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;width:100%;margin-top:8px}
+.visit-offer .visit-side{display:flex;align-items:center;flex-direction:column;gap:4px;font-size:12px}
+.visit-offer .slot{display:block;flex:none}
+.visit-offer .visit-missing{grid-column:1/-1}
+.visit-reputation{display:block;margin:5px 0;font-size:12px}
+.visit-shop .visit-end{display:block}
 .visit-close{float:right;line-height:10px}
-.visit-clock{position:static;pointer-events:none;border-radius:12px;padding:4px 10px;font-size:12px}
+.visit-clock{position:static;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000,0 0 5px #000;font-size:12px}
 @media(max-width:720px){.visit-clock{font-size:10px}}
 
 .visit-clock{white-space:pre-line;text-align:right;font-variant-numeric:tabular-nums;line-height:1.5}
@@ -688,7 +706,35 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
     #welcome-releases summary{font-size:10px;padding:7px 10px}
 }
 
-.visit-shop .visit-offer:disabled{opacity:1;color:#b6c4d0;border-color:#556170;filter:none}
+.visit-shop .visit-offer[aria-disabled=true]{opacity:1;color:#b6c4d0;border-color:#556170;filter:none}
 .visit-missing{display:block;color:#ffac93;margin-top:4px}
 .visit-missing[hidden]{display:none}
 .visit-remaining::first-line{color:#8ff4c3}
+
+#windows #character-shop {width:min(350px,94vw)}
+#inventory-panels:has(#character-shop:not([hidden])) {overflow:auto;pointer-events:auto}
+#inventory-panels:has(#character-shop:not([hidden])) #bag-panel {order:-1}
+#inventory-panels #character-shop {order:-2}
+#drop-name {position:fixed;transform:translate(-50%,-100%);pointer-events:none;z-index:12;
+    padding:5px 9px;background:var(--panel-bg);border:1px solid var(--edge);color:white;font:12px monospace}
+#craft-queue:not([hidden]) {display:flex;gap:6px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;font:12px/1.6 monospace}
+#craft-queue span {flex:none;white-space:nowrap;padding:2px 8px;border-radius:5px;background:#103348;color:#8de4ff}
+
+#windows #dungeon-dashboard {width:min(900px,95vw);max-height:85vh}
+.room-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.room-columns section {min-width:0}
+.room-columns .dungeon-card-info {flex:1;overflow-wrap:anywhere}
+.room-columns .dungeon-card {justify-content:flex-start;gap:5px}
+#dungeon-dashboard .room-columns button,#arena-mode {width:auto;flex:none;margin:0;padding:6px 8px;font:12px monospace}
+#dungeon-dashboard select {max-width:100%;background:#141b20;color:#fff;border:1px solid var(--edge);min-width:0}
+.room-columns .dungeon-dashboard-head {flex-wrap:wrap;gap:6px}
+#dungeon-dashboard #arena-mode {flex:1;min-width:130px}
+#arena-list select {margin-top:4px;padding:3px;font:11px monospace}
+#arena-list {display:grid;gap:8px;max-height:60vh;overflow:auto;font-size:12px}
+#arena-hud {position:fixed;left:50%;transform:translateX(-50%);top:14%;text-align:center;z-index:0;pointer-events:none;color:white;text-shadow:0 1px 4px black}
+#arena-hud.countdown {top:30%;font:bold 76px monospace}
+@media(max-width:760px){.room-columns {grid-template-columns:1fr}.dungeon-dashboard-head{flex-wrap:wrap}}
+
+.capsule-time:not([hidden]) {position:absolute;inset:0;display:grid;place-items:center;background:#000b;color:#fff;font:bold 16px monospace;pointer-events:none}
+
+#ui:has(#arena-hud:not([hidden])) #party-frames {max-height:62vh;overflow-y:auto}

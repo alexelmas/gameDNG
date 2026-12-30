@@ -1,5 +1,29 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.2.0',changes:[
+        'Arenas PvP · Elegí 1 vs 1, 2 vs 2 o 5 vs 5 con hasta dos niveles de diferencia. En modo libre pueden jugar hasta 10 personas de cualquier nivel.',
+        'Preparación · Tenés 30 segundos para prepararte. Durante los últimos 5, los equipos vuelven a sus posiciones, a 50 metros entre sí, y quedan inmóviles hasta la señal.',
+        'Terreno · Cada arena empieza con una loseta. Agregá las que quieras para darle forma al terreno. El diseño se guarda automáticamente.',
+        'Mazmorras · Solo el dueño puede colocar spawns, hasta 10 por sala. También puede borrar la mazmorra con su contenido cuando todos hayan salido.',
+        'Exploración · Como invitado podés abrir la tienda y elegir otra mazmorra. Desde Escape podés volver directo al refugio.',
+        'Combate · Nuevos ataques con armas a dos manos y armas dobles. Al correr en combate, el personaje lleva el arma pesada sobre el hombro.',
+        'Cápsulas · Todas las calidades comparten la recarga de su tipo. Vida tarda 60 segundos y energía, 30.',
+        'Impresora · Poné varias recetas en cola. Los materiales se descuentan al agregarlas y podés consultar el orden en una sola fila.',
+        'Recicladora · Hacé doble clic en la mochila para cargarla o arrastrá objetos desde un cofre. Podés seguir cargándola mientras trabaja y retirar objetos antes de iniciar el reciclaje.',
+        'Regulador · Elegí Eco, Normal o Deporte. Sin regulador, las máquinas funcionan en modo Normal.',
+        'Visitas · Comprar mejora tu reputación con cada comerciante. Alba paga créditos por agua, aloe y resina.',
+        'Botín · Se muestran las dos elecciones más recientes. Al resolver una, aparece la siguiente pendiente.',
+        'Objetos · Los ítems sueltos flotan y giran. Pasá el cursor para ver el nombre y hacé clic para recogerlos.'
+    ],fixes:[
+        'Combate · La tarjeta roja avisa al recibir un golpe. Un enemigo detrás de una puerta cerrada ya no activa la alerta por cercanía.',
+        'Legibilidad · Los textos de combate aparecen más arriba y separados. Los enemigos también mantienen más distancia entre sí.',
+        'Armas · Caminar ya no desenvaina el arma. Tras el último golpe, permanece dos segundos en la mano antes de guardarse.',
+        'Inventario · Las placas, bobinas y núcleos se sueltan como recursos. El círculo del suelo desaparece al terminar un arrastre.',
+        'Edificios · Apuntar a un edificio lejano ya no muestra el cartel de otro cercano. Los carteles quedan detrás de los menús.',
+        'Tienda · La mochila aparece a la derecha. El nivel y el precio se ven al pasar el cursor por el artículo.',
+        'Refugio · Los visitantes se mantienen cerca de las máquinas y hablan con menos frecuencia.',
+        'Avisos · Las confirmaciones de botín se reemplazan en el mismo lugar, sin acumularse ni generar desplazamientos.'
+    ]},
     {version:'1.1.2',changes:[
         'Visión · La niebla deja el escenario al 45 % de luminosidad y oculta a los personajes.',
         'Cajas · Doble clic para guardar. Arrastrá la pila completa o usá Shift para separarla.',

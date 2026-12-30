@@ -23,6 +23,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
     <script src="dungeon.js"></script>
+    <script src="arena.js"></script>
     <script src="vision.js"></script>
     <script src="gear.js"></script>
     <script src="astra.js"></script>
@@ -259,7 +260,6 @@
         }
         #builder-tools:not([hidden]) { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
         #tile-count, #balance { color: #ddd; font: bold 12px monospace; padding: 6px; }
-        #start-shop-window .slot::after { content: attr(data-cost); position:absolute; right:1px; bottom:1px; background:#000; color:#fff; padding:1px 3px; font: 10px monospace; }
         #top-buttons [hidden] { display:none !important; }
 
         /* Slider del offset de placas dentro del menu AJUSTES. */
@@ -536,7 +536,7 @@
         /* Controles flotantes del item colocado en el mundo. */
         #world-item-controls {
             position: fixed;
-            z-index: 130;
+            z-index: 90;
             display: flex;
             flex-direction: column;
             gap: 3px;
@@ -807,10 +807,9 @@
         .tip-heading {font-weight:bold;color:#fff;font-size:14px;margin-bottom:5px}
         .tip-tag {font: bold 10px monospace;letter-spacing:1px;color:var(--signal);margin-bottom:6px}
         .tip-cost {color:#ffd34e;font-weight:bold;margin-top:9px;padding-top:7px;border-top:1px solid #354247}
-        #container-panel.recycling .slots {grid-template-columns:repeat(5,44px);margin:8px 0}
-        #container-panel.recycling button, #recycle-timer {width:100%}
-        #recycle-timer {display:block;margin-bottom:8px;accent-color:#ddd}
-        #container-panel:not(.recycling) #recycle-timer {display:none}
+        #recycler-panel .slots {grid-template-columns:repeat(5,44px);margin:8px 0}
+        #recycler-panel button, #recycle-timer {width:100%}
+        #recycle-timer {margin-bottom:8px;accent-color:#ddd}
         #player-info-panel.detected {
             animation: detectedPulse 1s ease-in-out infinite;
         }
@@ -832,24 +831,6 @@
             flex-wrap: wrap;
             gap: 4px;
             max-width: calc(100vw - 16px);
-        }
-        #color-filter-control {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            z-index: 110;
-            pointer-events: auto;
-        }
-        #color-filter-toggle {
-            width: 34px;
-            height: 34px;
-            margin: 0;
-            padding: 0;
-            border: 1px solid #ffffff;
-            background: #000000;
-            color: #ffffff;
-            font-size: 20px;
-            line-height: 1;
         }
         #color-filter-panel {
             position: absolute;
@@ -1186,11 +1167,25 @@
                         <button type="button" id="delete-selected-character">BORRAR</button>
                     </div>
                     <div id="dungeon-dashboard" hidden>
-                        <div class="dungeon-dashboard-head">
-                            <button type="button" id="create-dungeon-button">CREAR MAZMORRA</button>
-                    <button type="button" id="return-home" hidden>Mi refugio</button>
+                        <button type="button" id="return-home" hidden>Volver a mi refugio</button>
+                        <div class="room-columns">
+                            <section>
+                                <div class="dungeon-dashboard-head"><h2>Mazmorras</h2>
+                                    <button type="button" id="create-dungeon-button">Crear mazmorra</button>
+                                </div>
+                                <div id="dungeon-list"></div>
+                            </section>
+                            <section>
+                                <div class="dungeon-dashboard-head"><h2>Arenas</h2>
+                                    <select id="arena-mode" aria-label="Modalidad">
+                                        <option value="1">1 vs 1</option><option value="2">2 vs 2</option>
+                                        <option value="5">5 vs 5</option><option value="free">Libre · Todos contra todos</option>
+                                    </select>
+                                    <button type="button" id="create-arena">Crear arena</button>
+                                </div>
+                                <div id="arena-list"></div>
+                            </section>
                         </div>
-                        <div id="dungeon-list"></div>
                         <div id="dungeon-status" role="status"></div>
                     </div>
                     <div id="character-shop" hidden>
@@ -1216,6 +1211,7 @@
     <div id="tooltip" role="tooltip" hidden></div>
     <div id="comparison-tooltip" role="tooltip" hidden></div>
     <div id="ui" hidden>
+        <aside id="arena-hud" hidden><strong></strong></aside>
         <button id="mobile-menu" aria-expanded="false">MENÚ</button>
         <div id="move-stick" aria-label="Movimiento"><i></i></div>
         <div id="top-buttons">
@@ -1246,8 +1242,7 @@
             <button id="trade-button" hidden></button>
         </div>
         <output id="fps-counter" hidden></output>
-        <div id="color-filter-control">
-            <button id="color-filter-toggle" type="button" title="Configuración" aria-label="Configuración" aria-controls="color-filter-panel" aria-expanded="false">&#9728;</button>
+        <div>
             <div class="window" id="color-filter-panel" hidden>
                 <div class="window-title">PANTALLA, CÁMARA Y AUDIO</div>
                 <div class="form-fields" id="display-fields">
@@ -1291,7 +1286,13 @@
                 <div class="slots" id="shop-window" role="tabpanel" tabindex="0"></div>
             </div>
 
-            <div id="balances"><output id="coin-count" hidden></output><output id="energy-count"></output><div id="status-stack"><div id="passive-tags" aria-label="Pasivas activas"></div></div></div>
+            <div id="balances"><output id="coin-count" hidden></output><output id="energy-count"></output>
+                <button id="color-filter-toggle" type="button" title="Configuración" aria-label="Configuración" aria-controls="color-filter-panel" aria-expanded="false">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                        <path fill-rule="evenodd" d="M10 0h4l.6 3.3 1.8.8 2.8-2 2.8 2.8-2 2.8.8 1.8L24 10v4l-3.2.5-.8 1.8 2 2.8-2.8 2.8-2.8-2-1.8.8L14 24h-4l-.6-3.3-1.8-.8-2.8 2L2 19.1l2-2.8-.8-1.8L0 14v-4l3.2-.5L4 7.7 2 4.9l2.8-2.8 2.8 2 1.8-.8ZM16.5 12a4.5 4.5 0 1 0-9 0 4.5 4.5 0 1 0 9 0"/>
+                    </svg>
+                </button>
+                <div id="status-stack"><div id="passive-tags" aria-label="Pasivas activas"></div></div></div>
             <div id="inventory-panels">
                 <div class="window" id="equip-panel" hidden>
                     <div class="window-title">EQUIPAMIENTO</div>
@@ -1324,7 +1325,7 @@
                         <button id="craft-resume" hidden>REANUDAR</button>
                         <button id="craft-collect" hidden>RECOLECTAR</button>
                     </div>
-                    <input type="search" id="craft-search" placeholder="Buscar receta en todas las categorías" aria-label="Buscar receta" autocomplete="off">
+                    <div id="craft-queue" hidden></div>
                     <div id="craft-tabs" role="group" aria-label="Categorías de fabricación">
                         <button data-group="basic">Esenciales</button>
                         <button data-group="tech">Tecnología</button>
@@ -1334,7 +1335,10 @@
                         <button data-group="decor">Decoración</button>
                     </div>
                     <div id="craft-layout">
-                        <div id="craft-recipes"></div>
+                        <div id="recipe-list">
+                            <input type="search" id="craft-search" placeholder="Buscar receta" aria-label="Buscar receta" autocomplete="off">
+                            <div id="craft-recipes"></div>
+                        </div>
                         <div id="craft-detail">
                             <div class="recipe-heading"><div id="craft-selected-name">Elegí una receta</div><button id="craft-back" hidden>Volver</button></div>
                             <div class="craft-caption" id="craft-material-label">MATERIALES · EN MOCHILA / NECESARIOS</div>
@@ -1359,12 +1363,18 @@
                     <button id="manual-recycle" type="button" style="width:100%;margin-top:8px">RECICLAR A MANO</button>
                     <div id="manual-recycle-status" role="status" hidden></div>
                 </div>
-                <div id="container-panel" class="window" hidden>
-                    <div id="container-title" class="window-title">Contenedor</div>
-
-                    <div id="selected-container-slots" class="slots"></div>
-                    <progress id="recycle-timer" aria-label="Progreso de reciclaje" hidden></progress>
-                    <button id="recycle-confirm" hidden>RECICLAR</button>
+                <div id="storage-panels">
+                    <div id="recycler-panel" class="window" hidden>
+                        <div class="window-title">RECICLADORA</div>
+                        <div id="recycle-slots" class="slots"></div>
+                        <progress id="recycle-timer" aria-label="Progreso de reciclaje" hidden></progress>
+                        <button id="recycle-confirm">RECICLAR</button>
+                        <button id="recycle-collect" hidden></button>
+                    </div>
+                    <div id="container-panel" class="window" hidden>
+                        <div id="container-title" class="window-title">Contenedor</div>
+                        <div id="selected-container-slots" class="slots"></div>
+                    </div>
                 </div>
             </div>
 
@@ -1692,6 +1702,7 @@
             </div>
         </div>
         <div id="party-frames"></div>
+        <div id="drop-name" hidden></div>
         <dialog id="leave-dungeon" aria-labelledby="leave-title">
             <div class="leave-landscape" aria-hidden="true"></div>
             <div class="leave-destination">Selección de personajes</div>
@@ -1753,6 +1764,11 @@
         <div id="priorities" hidden></div>
         <div id="world-item-actions">
         <button id="network-control" hidden></button>
+        <div id="power-modes" role="group" aria-label="Regulador de consumo" hidden>
+            <button data-mode="Eco">Eco</button>
+            <button data-mode="Normal">Normal</button>
+            <button data-mode="Deporte">Deporte</button>
+        </div>
         <select id="restart-percent" aria-label="Carga para el autoencendido" title="Reanudar al alcanzar esta carga" hidden></select>
         <button id="pause-machine" hidden>PAUSAR</button>
         <button id="upgrade-machine" hidden></button>
@@ -2422,7 +2438,7 @@
             if (actions) actions.hidden = true;
             renderCharacterSummary(null);
             document.querySelectorAll('.character-list-row.selected').forEach((row) => row.classList.remove('selected'));
-            document.querySelectorAll('#dungeon-list .dungeon-card button').forEach((button) => {
+            document.querySelectorAll('#dungeon-dashboard .dungeon-card button:first-of-type').forEach((button) => {
                 button.hidden = true;
                 button.disabled = true;
             });
@@ -2563,7 +2579,7 @@
             if (!account) return;
             pendingDungeonAccount = account;
             if (previewAccountKey !== account.key) previewCharacter(account);
-            setDungeonStatus('Cargando dungeons...');
+            setDungeonStatus('Cargando salas…');
             watchDungeonCatalog();
             loadDungeonList();
         }
@@ -2577,6 +2593,25 @@
             }
         }
 
+        async function deleteDungeon(room) {
+            if (!currentUser || room.ownerUserId !== currentUser.id || !room.id || room.id.includes('/') || Dungeon.isLobby(room.id)) return;
+            if (Object.keys(room.members || {}).length || (window._gameStarted && activeDungeonId === room.id)) {
+                return setDungeonStatus('Para borrar la sala, todos los jugadores deben salir.', true);
+            }
+            if (!window.confirm('¿Borrar '+(room.arena?'la arena':'la mazmorra')+' «' + room.name + '» y todo su contenido? Esta acción es permanente.')) return;
+            try {
+                await db.ref().update({
+                    ['dungeonCatalog/' + room.id]: null,
+                    ['dungeonData/' + room.id]: null
+                });
+                await loadDungeonList();
+            } catch (error) {
+                const snapshot=await db.ref('dungeonCatalog/'+room.id+'/members').once('value').catch(()=>null);
+                setDungeonStatus(snapshot?.exists()?'Todavía hay jugadores en la sala.':
+                    /permission/i.test(error.code||error.message)?'Firebase rechazó el borrado. Revisá los permisos de la sala.':'No se pudo borrar. Revisá la conexión.',true);
+            }
+        }
+
         async function loadDungeonList() {
             if (!currentUser) return;
             document.getElementById('return-home').hidden = !gameReady || !pendingDungeonAccount || Dungeon.isLobby(activeDungeonId);
@@ -2586,10 +2621,14 @@
                 const snapshot = await db.ref('dungeonCatalog').once('value');
                 const records = snapshot.val() || {};
                 const list = document.getElementById('dungeon-list');
+                const arenas=document.getElementById('arena-list');
+                arenas.textContent='';
+                document.getElementById('create-arena').disabled=!pendingDungeonAccount || !gameReady;
                 list.textContent = '';
                 const dungeons = Object.values(records).filter((room) => room && room.id)
                     .sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
-                if (!dungeons.length) {
+                if(!dungeons.some(r=>r.arena)) arenas.textContent='Todavía no hay arenas.';
+                if (!dungeons.some(r=>!r.arena)) {
                     const empty = document.createElement('div');
                     empty.className = 'dungeon-card-info';
                     empty.textContent = 'Todavía no hay mazmorras. Creá una para empezar.';
@@ -2609,19 +2648,49 @@
                     if (room.ownerUserId === currentUser.id) name.textContent += ' · PROPIA';
                     const count = document.createElement('div');
                     count.textContent = memberCount + '/5 personas' + (memberCount >= 5 ? ' · LLENA' : '');
+                    const level=players[myId]?.id===pendingDungeonAccount?.id ? players[myId]?.level||1 : pendingDungeonAccount?.level||1;
+                    const blocked=room.arena && !alreadyInside ? Arenas.reason(room.arena,members,level,serverNow()) : '';
+                    if(room.arena){
+                        const people=Object.values(members).map(m=>m.name+' · Nv '+m.level+(m.readyAt?'':' (entrando)'));
+                        count.textContent=Arenas.label(room.arena)+' · '+memberCount+'/'+Arenas.modes[room.arena]+' · '+
+                            (alreadyInside?'Dentro':blocked||'Apto')+(people.length?' — '+people.join(', '):'');
+                    }
                     info.append(name, count);
+                    if(room.arena && room.ownerUserId===currentUser.id && !memberCount){
+                        const mode=document.getElementById('arena-mode').cloneNode(true);
+                        mode.removeAttribute('id');
+                        mode.setAttribute('aria-label','Modalidad de '+room.name);
+                        mode.value=room.arena;
+                        mode.onchange=async()=>{
+                            mode.disabled=true;
+                            try{
+                                await db.ref('dungeonCatalog/'+room.id+'/arena').set(mode.value);
+                            }catch{
+                                mode.value=room.arena;
+                                setDungeonStatus('No se pudo cambiar la modalidad. Comprobá que no haya jugadores.',true);
+                            }finally{mode.disabled=false;}
+                        };
+                        info.append(mode);
+                    }
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.textContent = alreadyInside && window._gameStarted && activeDungeonId === room.id ? 'VOLVER' : 'ENTRAR';
                     button.hidden = !pendingDungeonAccount;
-                    button.disabled = !pendingDungeonAccount || !gameReady || (memberCount >= 5 && !alreadyInside);
+                    button.disabled = !pendingDungeonAccount || !gameReady || (room.arena ? !!blocked : memberCount >= 5 && !alreadyInside);
                     button.addEventListener('click', () => joinDungeon(room.id));
                     card.append(info, button);
-                    list.appendChild(card);
+                    if (room.ownerUserId === currentUser.id && !Dungeon.isLobby(room.id)) {
+                        const remove = document.createElement('button');
+                        remove.type = 'button';
+                        remove.textContent = 'BORRAR';
+                        remove.onclick = () => deleteDungeon(room);
+                        card.append(remove);
+                    }
+                    (room.arena?arenas:list).appendChild(card);
                 });
                 setDungeonStatus(!pendingDungeonAccount
                     ? 'Selecciona un personaje para habilitar la entrada.'
-                    : (!gameReady ? 'Esperando a que termine de cargar Mi refugio...' : 'Elegí una mazmorra para entrar. Cada una admite hasta 5 personas.'));
+                    : (!gameReady ? 'Esperando a que termine de cargar Mi refugio...' : 'Por equipos · Hasta 2 niveles de diferencia. Libre · Todos contra todos, sin límite de nivel.'));
             } catch (error) {
                 console.error(error);
                 setDungeonStatus(authMessage(error), true);
@@ -2635,19 +2704,27 @@
                 return;
             }
             const memberRef = db.ref('dungeonCatalog/' + dungeonId + '/members');
-            notify('Entrando...');
+            let reserved=false;
+            notify(dungeonId.startsWith('arena_')?'Ingresando a la arena…':'Entrando...');
             try {
+                const room=(await db.ref('dungeonCatalog/'+dungeonId).once('value')).val();
+                if(!room) return notify('La sala ya no existe.',true);
+                const level=room.arena ? (await db.ref('playerInventoryState/'+account.id+'/progress/level').once('value')).val()||account.level||1 : null;
                 const result = await memberRef.transaction((members) => {
                     members = members || {};
                     if (members[account.id]) return members;
+                    if(room.arena) return Arenas.reserve(room.arena,members,{
+                        id:account.id,name:account.name,userId:currentUser.id,level,joinedAt:serverNow()
+                    },serverNow());
                     if (Object.keys(members).length >= 5) return;
                     members[account.id] = { id: account.id, name: account.name, userId: currentUser.id, joinedAt: Date.now() };
                     return members;
                 });
                 if (!result.committed) {
-                    notify('La dungeon está llena.', true);
+                    notify(room.arena ? Arenas.reason(room.arena,result.snapshot.val()||{},level,serverNow()) : 'La dungeon está llena.', true);
                     return;
                 }
+                reserved=!room.members?.[account.id];
                 const oldDungeonId = activeDungeonId;
                 const oldCharacterId = activeCharacterAccount && activeCharacterAccount.id;
                 if (window._gameStarted && oldDungeonId && oldCharacterId) {
@@ -2662,7 +2739,7 @@
                 activeDungeonId = dungeonId;
                 if (window._gameStarted && (oldDungeonId !== dungeonId || oldCharacterId !== account.id)) {
                     sessionStorage.setItem('reset_pending_dungeon_entry', JSON.stringify({ dungeonId: dungeonId, accountKey: account.key }));
-                    showGameLoading('Cargando la dungeon...');
+                    showGameLoading(dungeonId.startsWith('arena_')?'Ingresando a la arena…':'Cargando la dungeon...');
                     window.location.reload();
                     return;
                 }
@@ -2676,9 +2753,25 @@
                 }
                 await startCharacterInDungeon(account, dungeonId);
             } catch (error) {
+                if(reserved) await memberRef.child(account.id).remove().catch(()=>{});
                 console.error(error);
                 notify(authMessage(error), true);
             }
+        }
+
+        async function createArena(){
+            if(!pendingDungeonAccount || !currentUser || !gameReady) return;
+            const arena=document.getElementById('arena-mode').value;
+            const name=(window.prompt('Nombre de la arena','Arena de '+pendingDungeonAccount.name)||'').trim();
+            if(!name) return;
+            const id='arena_'+db.ref('dungeonCatalog').push().key;
+            try{
+                await db.ref().update({
+                    ['dungeonCatalog/'+id]:{id,name:name.slice(0,40),arena,ownerUserId:currentUser.id,createdAt:serverNow(),circles:Arenas.defaults},
+                    ['dungeonData/'+id+'/world/tiles']:Arenas.floor()
+                });
+                await joinDungeon(id);
+            }catch(error){setDungeonStatus(authMessage(error),true);}
         }
 
         function createDungeon() {
@@ -2700,7 +2793,7 @@
         async function startCharacterInDungeon(account, dungeonId) {
             if (account) account = Object.assign({}, account, { key: account.key || accountKeyFor(account.name) });
             gameReady = false;
-            showGameLoading('Cargando la dungeon...');
+            showGameLoading(dungeonId.startsWith('arena_')?'Ingresando a la arena…':'Cargando la dungeon...');
             activeDungeonId = dungeonId;
             
             dungeonMemberRef = db.ref('dungeonCatalog/' + dungeonId + '/members/' + account.id);
@@ -2717,9 +2810,14 @@
             document.getElementById('ui').hidden = false;
             try {
                 await configureEditor(dungeonId);
+                if(dungeonId.startsWith('arena_')){
+                    const room=(await db.ref('dungeonCatalog/'+dungeonId).once('value')).val();
+                    if(!room?.arena || !room.members?.[myId]) throw Error('Plaza no disponible.');
+                    connectArena(room);
+                }
                 const tilesSnapshot = await db.ref('world/tiles').once('value');
                 const tiles = tilesSnapshot.val() || {};
-                if (canBuild && !Object.values(tiles).some(Boolean)) await db.ref('world/tiles/0_0').set('grid');
+                if (ownsDungeon && !Object.values(tiles).some(Boolean)) await db.ref('world/tiles/0_0').set('grid');
                 await initFirebaseAndGame();
                 hideGameLoading();
             } catch (error) {
@@ -2766,7 +2864,13 @@
                     if (!isStartScreenOpen()) toggleStartScreen();
                     return;
                 }
-                if (activeDungeonId && myId) await syncDungeonBagToUniversal(myId, activeDungeonId).catch((error) => console.warn('No se pudo guardar la mochila antes de cambiar de personaje.', error));
+                try {
+                    if (activeDungeonId && myId) await syncDungeonBagToUniversal(myId, activeDungeonId);
+                } catch(error) {
+                    showToast('No se pudo guardar la mochila. Intentá volver de nuevo.');
+                    return;
+                }
+                sessionStorage.removeItem('reset_pending_dungeon_entry');
                 sessionStorage.setItem('reset_pending_lobby_entry', JSON.stringify({ accountKey: account.key }));
                 window.location.reload();
                 return;
@@ -3010,7 +3114,8 @@
                 const panel=document.getElementById(id);
                 panel.classList.add('window');
                 panel.hidden=true;
-                document.getElementById('windows').append(panel);
+                if(id==='character-shop') document.getElementById('bag-panel').after(panel);
+                else document.getElementById('windows').append(panel);
             }
         }
 
@@ -3128,10 +3233,17 @@
             document.getElementById('auth-reset').onclick = () => submitAuth('reset');
             document.getElementById('auth-verify').onclick = () => submitAuth('verify');
             const leave=document.getElementById('leave-dungeon');
-            document.getElementById('leave-cancel').onclick=()=>leave.close();
+            document.getElementById('leave-cancel').onclick=()=>{
+                if(Dungeon.isLobby(activeDungeonId)) leave.close();
+                else exitToCharacters();
+            };
             document.getElementById('leave-confirm').onclick=async()=>{
                 leave.close();
                 if(!Dungeon.isLobby(activeDungeonId)) return selectCharacter(activeCharacterAccount);
+                return exitToCharacters();
+            };
+            async function exitToCharacters(){
+                leave.close();
                 // Al recargar sin una entrada pendiente, resumeCharacter abre la
                 // bienvenida con la sesión actual y sin el personaje de la sala.
                 showGameLoading('Volviendo a la selección de personajes…');
@@ -3147,7 +3259,7 @@
                 }
             };
             document.getElementById('return-home').onclick = () => {
-                if (pendingDungeonAccount) selectCharacter(pendingDungeonAccount);
+                if (activeCharacterAccount) selectCharacter(activeCharacterAccount);
             };
             setupStartScreenLayout();
             if (window._authUIInitialized) return;
@@ -3163,6 +3275,7 @@
             document.getElementById('logout-button').addEventListener('click', closeGameSession);
 
             document.getElementById('delete-account-button').addEventListener('click', deleteCurrentAccount);
+            document.getElementById('create-arena').addEventListener('click',createArena);
             document.getElementById('create-dungeon-button').addEventListener('click', createDungeon);
             initHeaderMenus();
             document.querySelectorAll('#role-selector button').forEach((button) => {
@@ -3190,7 +3303,8 @@
                 ensureFirebase();
                 showAuthPanel();
                 if (sessionStorage.getItem('reset_pending_dungeon_entry') || sessionStorage.getItem('reset_pending_lobby_entry')) {
-                    showGameLoading('Cargando el mundo...');
+                    const entry=sessionStorage.getItem('reset_pending_dungeon_entry');
+                    showGameLoading(entry?.includes('"arena_')?'Ingresando a la arena…':'Cargando el mundo...');
                 }
                 restoreSession();
             } catch (error) {
@@ -3306,8 +3420,7 @@
                 if(prompt.open){
                     if(e.key==='Escape'){
                         e.preventDefault();
-                        if(Dungeon.isLobby(activeDungeonId)) prompt.close();
-                        else document.getElementById('leave-confirm').click();
+                        prompt.close();
                     }
                     return;
                 }
@@ -3335,9 +3448,9 @@
                         e.preventDefault();
                         const home=Dungeon.isLobby(activeDungeonId);
                         prompt.classList.toggle('leave-home',home);
-                        document.getElementById('leave-title').textContent=home?'¿Quieres cambiar de personaje?':'¿Quieres volver a tu casa?';
-                        document.getElementById('leave-cancel').textContent=home?'No':'Seguir jugando';
-                        document.getElementById('leave-confirm').textContent=home?'Sí':'Volver a Mi refugio · Esc';
+                        document.getElementById('leave-title').textContent=home?'¿Quieres cambiar de personaje?':'¿Adónde querés ir?';
+                        document.getElementById('leave-cancel').textContent=home?'No':'Elegir personaje';
+                        document.getElementById('leave-confirm').textContent=home?'Sí':'Volver a mi refugio';
                         prompt.showModal();
                         return;
                     }
@@ -3497,7 +3610,7 @@
 
                 instances = instancesSnapshot.val() || {};
                 bagSnapshot=null;
-                floorTiles = tilesSnapshot.val() || {};
+                floorTiles = arenaBase ? Arenas.floor(tilesSnapshot.val()) : (tilesSnapshot.val()||{});
                 floorHeights = heightsSnapshot.val() || {};
                 floorTextures = texturesSnapshot.val() || {};
                 legacyNpcs = npcsSnapshot.val() || {};
@@ -3520,6 +3633,7 @@
                 await myRef.update(position);
                 updateEnemyMeshes();
                 renderUI();
+                if(globalThis.arenaMode) await arenaMode.ready();
                 gameReady = true;
                 myRef.child('activePassives').set(chosenPassives);
                 connectPartyXp();
@@ -3674,25 +3788,6 @@
         }
 
         // Etiqueta pequena con el nombre, para el cubo flotante de armaduras en el suelo.
-        function createWorldLabel(name) {
-            const canvas = document.createElement('canvas');
-            canvas.width = 256;
-            canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            ctx.font = '26px monospace';
-            ctx.fillStyle = '#ffe14d';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(name, 128, 32, 250);
-
-            const texture = new THREE.CanvasTexture(canvas);
-            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
-            const sprite = new THREE.Sprite(spriteMat);
-            sprite.scale.set(1.05, 0.26, 1);
-            sprite.position.set(0, 1.45, 0);
-            return sprite;
-        }
-
         // Anillo bajo los pies que marca el rango maximo de soltar/recoger armaduras.
         let rangeIndicator = null;
 
@@ -3767,7 +3862,7 @@
             const me = players[myId];
             if (rangeIndicator) {
                 const item = draggingItemId ? items[draggingItemId] : null;
-                const show = !!(me && isArmorItem(item));
+                const show = !!(me && looseItem(item));
                 rangeIndicator.visible = show;
                 if (show) rangeIndicator.position.set(me.x, 0.02, me.z);
             }
@@ -3871,7 +3966,7 @@ function connectFirebaseMultiplayer() {
 
             const progressRef = db.ref('playerInventoryState/' + myId + '/progress');
             const initialPlayerLoad = Promise.all([myRef.once('value'), db.ref('world/tiles').once('value'), progressRef.once('value')]).then(async ([snapshot, tilesSnapshot, progressSnapshot]) => {
-                floorTiles = tilesSnapshot.val() || {};
+                floorTiles = arenaBase ? Arenas.floor(tilesSnapshot.val()) : (tilesSnapshot.val()||{});
                 updateFloorTiles();
                 const existingData = snapshot.val() || {};
                 if (existingData.role && ROLE_IDS.includes(existingData.role)) myRole = existingData.role;
@@ -3976,7 +4071,10 @@ function connectFirebaseMultiplayer() {
             const actor=players[id];
             const shield=Number(p.shield)||0;
             if((p.health<actor.health && Number(p.maxHealth||0)===actor.maxHealth) || shield<actor.shield)
+            {
                 flashPlayerHit(actor);
+                actor.hitWarningUntil=serverNow()+1100;
+            }
             if(shield<actor.shield || p.health<actor.health) actor.combatUntil=serverNow()+6000;
             actor.shield=shield;
             actor.revivedAt=p.revivedAt||0;
@@ -4136,7 +4234,7 @@ function connectFirebaseMultiplayer() {
             for(const [id,root] of Object.entries(worldItemMeshes)){
                 const item=items[id];
                 if(item?.auraRadius) auraDevices.push(item);
-                if(!item || item.noHitbox) continue;
+                if(!item || item.noHitbox || looseItem(item)) continue;
                 const occludes=!isArmorItem(item) && !item.npcId;
                 const shape=item.shape?.type && !item.parts?.length && !item.modelGlb;
                 root.traverse(node=>{
@@ -4240,6 +4338,22 @@ function connectFirebaseMultiplayer() {
             return out.length > 1 ? out.slice(1) : out;
         }
 
+        function separateNpc(enemy,group){
+            let x=0,z=0;
+            for(const other of Object.values(group)){
+                if(!other || other.id===enemy.id || other.isDummy || !(other.health>0)) continue;
+                const dx=enemy.x-other.x,dz=enemy.z-other.z,d=Math.hypot(dx,dz);
+                if(d>=1.35) continue;
+                const strength=(1.35-d)*.5;
+                x+=strength*(d?dx/d:enemy.id<other.id?-1:1);
+                z+=strength*(d?dz/d:0);
+            }
+            const length=Math.hypot(x,z);
+            if(length<.015) return null;
+            const scale=Math.min(1,.32/length);
+            return {x:enemy.x+x*scale,z:enemy.z+z*scale};
+        }
+
         function npcNextStep(enemy, tx, tz, step, radius) {
             const start={x:enemy.x,z:enemy.z}, goal={x:tx,z:tz};
             if(blockedByHitbox(start.x,start.z,radius) || crossesFloorEdge(start,start)){
@@ -4265,10 +4379,16 @@ function connectFirebaseMultiplayer() {
             }else delete npcPathCache[enemy.id];
             const dx=next.x-start.x,dz=next.z-start.z;
             const scale=Math.min(1,step/(Math.hypot(dx,dz)||1));
-            return {x:start.x+dx*scale,z:start.z+dz*scale};
+            const point={x:start.x+dx*scale,z:start.z+dz*scale};
+            if(typeof enemies!=='undefined'){
+                const offset=separateNpc({...enemy,...point},enemies);
+                if(offset && !npcLineBlocked(start,offset,radius)) return offset;
+            }
+            return point;
         }
 
         function setMoveTarget(point) {
+            if(globalThis.arenaMode?.stage==='freeze') return;
             ensureMoveMarker();
             const me = players[myId];
             if (!me || !point || me.rush) return;
@@ -4310,6 +4430,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function updateMovement() {
+            if(globalThis.arenaMode?.stage==='freeze') return stopMovement(false);
             if (!myId || !players[myId] || !myRef) return;
             const me = players[myId];
             const now = serverNow();
@@ -4638,6 +4759,7 @@ function connectFirebaseMultiplayer() {
                             damageEnemyById(ef.targetId, dotAmount, ef.ownerId, { damageType: dotType });
                         } else {
                             const t = players[ef.targetId];
+                            if(globalThis.arenaMode && (!arenaMode.canHit(ef.targetId) || t?.revivedAt>ef.startedAt)) return;
                             if (t && t.health>0 && !(ef.npcSource && t.revivedAt>ef.startedAt)) {
                                 const dotType = ef.damageType === 'magic' ? 'magic' : 'physical';
                                 const amount = mitigateDamage(Number(ef.dotDamage) || 0, ef.targetId, dotType);
@@ -4807,7 +4929,10 @@ function connectFirebaseMultiplayer() {
         function damageEnemyById(targetId, amount, sourcePlayerId, meta) {
             const enemy = enemies[targetId];
             if (!enemy || !(Number(amount) > 0)) return false;
-            if(players[sourcePlayerId]) players[sourcePlayerId].combatUntil=serverNow()+6000;
+            if(players[sourcePlayerId]){
+                const attacker=players[sourcePlayerId];
+                attacker.combatUntil=serverNow()+(attacker.character?.twoHanded?2000:6000);
+            }
             const fallbackHealth = Math.max(0, Number(enemy.health) || 0);
             const newHealth = Math.max(0, fallbackHealth - amount);
             const grantKill = () => {
@@ -4862,7 +4987,13 @@ function connectFirebaseMultiplayer() {
             const baseDamage = Math.max(0, Number(projectile.damage) || 0);
             const damageType = projectile.damageType === 'magic' ? 'magic' : 'physical';
             const isNpcAttack = projectile.skillId === 'enemy';
-            const support = !isNpcAttack && projectile.targetType === 'player';
+            const pvp=!!globalThis.arenaMode?.rival(targetId) && projectile.targetType==='player';
+            if(pvp && (!arenaMode.canHit(targetId) || players[targetId]?.protectedUntil>serverNow() ||
+                players[targetId]?.revivedAt>projectile.launchedAt)) return;
+            const support = !pvp && !isNpcAttack && projectile.targetType === 'player';
+            if(pvp) projectile={...projectile,heal:0,shield:0,regen:0,castSpeed:0,
+                defense:Math.min(0,projectile.defense||0),moveSpeed:Math.min(0,projectile.moveSpeed||0),
+                resistance:Math.min(0,projectile.resistance||0)};
             if (support) projectile = { ...projectile, poison: 0, stun: 0,
                 moveSpeed: Math.max(0, projectile.moveSpeed || 0), defense: Math.max(0, projectile.defense || 0),
                 resistance: Math.max(0, projectile.resistance || 0) };
@@ -4946,7 +5077,7 @@ function connectFirebaseMultiplayer() {
                 }
             };
 
-            if (projectile.targetType === 'player' && players[targetId]) {
+            if (!pvp && projectile.targetType === 'player' && players[targetId]) {
                 const healAmount = heal;
                 if (healAmount > 0) {
                     const t = players[targetId];
@@ -4990,7 +5121,8 @@ function connectFirebaseMultiplayer() {
                 return;
             }
 
-            if (!isNpcAttack) return;
+            if (!isNpcAttack && !pvp) return;
+            if(pvp) players[myId].combatUntil=serverNow()+2000;
             const target = players[targetId];
             if (!target) return;
 
@@ -5008,14 +5140,14 @@ function connectFirebaseMultiplayer() {
             const mitigatedFor = function(pid, amount, type) { return mitigateDamage(amount, pid, type); };
 
             if (rolledDamage.amount > 0) {
-                const m0 = mitigatedFor(targetId, rolledDamage.amount, damageType);
+                const m0 = mitigatedFor(targetId, pvp?hitDamage:rolledDamage.amount, damageType);
                 if (m0 > 0) applyPlayerDamage(targetId, m0, { damageType: damageType, crit: rolledDamage.crit });
             }
             if (radius > 0) {
                 Object.values(players).forEach((pp) => {
-                    if (pp.id === targetId || pp.id === myId) return;
+                    if (pp.id === targetId || pp.id === myId || (pvp && !arenaMode.canHit(pp.id))) return;
                     if (Math.hypot((Number(pp.x) || 0) - (Number(target.x) || 0), (Number(pp.z) || 0) - (Number(target.z) || 0)) <= radius) {
-                        const mm = mitigatedFor(pp.id, rolledDamage.amount, damageType);
+                        const mm = mitigatedFor(pp.id, pvp?hitDamage:rolledDamage.amount, damageType);
                         if (mm > 0) applyPlayerDamage(pp.id, mm, { damageType: damageType, crit: rolledDamage.crit });
                         addEffect(pp.id, 'player');
                     }
@@ -5230,6 +5362,7 @@ function connectFirebaseMultiplayer() {
         function animate() {
             requestAnimationFrame(animate);
             lastAnimateTime = Date.now();
+            if(gameReady) globalThis.arenaMode?.tick();
             updateFps(lastAnimateTime);
             updateEnergy();
             frameDelta = Math.min(clock ? clock.getDelta() : (1 / 60), 0.1);
@@ -5335,6 +5468,7 @@ function connectFirebaseMultiplayer() {
                 renderParty();
                 if (selectedEnemyId || selectedPlayerId)
                     renderEffectBadges('selected-effects', selectedEnemyId || selectedPlayerId, selectedEnemyId ? 'enemy' : 'player');
+                if(recycleMachine && !atMachine(items[recycleMachine])) updateContainerPanel();
                 if (stationId && !stationReady()) {
                     stationId = null;
                     setWindowVisible('craft-panel', false);
@@ -5421,6 +5555,7 @@ function connectFirebaseMultiplayer() {
                 hoverWorldBox = null;
             }
             if (!id || !scene || !worldItemMeshes[id]) return;
+            if(looseItem(items[id])) return;
             // El cubo de hover es la caja blanca configurada (no la hitbox violeta del editor).
             let box = null;
             worldItemMeshes[id].traverse((o) => {
@@ -5523,9 +5658,10 @@ function connectFirebaseMultiplayer() {
                 if (id) break;
             }
             const hoveredItem = id ? items[id] : null;
+            if(looseItem(hoveredItem)) hoverControlId=null;
             if (isDecorLocked(hoveredItem)) { setHoveredWorldItem(null); return; }
             setHoveredWorldItem(id);
-            if(id && !worldControlsDismissed && !worldControlsMouseOver && (Astra.machine(hoveredItem) || id===selectedWorldItemId)){
+            if(id && !worldControlsDismissed && !worldControlsMouseOver && !looseItem(hoveredItem)){
                 hoverControlId=id;
                 worldControlsHoverUntil=now+WORLD_CONTROLS_HIDE_MS;
             }
@@ -5885,6 +6021,14 @@ function connectFirebaseMultiplayer() {
                     best = { id: id, type: type };
                 }
             };
+            if(globalThis.arenaMode){
+                const attack=skill.damage>0 || skill.punch || skill.targetMode==='charge' || !Dungeon.supportsAllies(skill);
+                for(const id in players){
+                    if(id===myId || players[id].health<=0 || (sight && !sight.visible(players[id]))) continue;
+                    if(attack ? arenaMode.canHit(id) : !arenaMode.rival(id)) consider(id,'player',players[id]);
+                }
+                return best;
+            }
             if (skill.targetMode!=='charge' && Dungeon.supportsAllies(skill)) for (const id in players) {
                 if (id === myId) continue;
                 consider(id, 'player', players[id]);
@@ -6066,25 +6210,19 @@ function connectFirebaseMultiplayer() {
                 if (isDecorLocked(worldItem)) return;
             if(worldItem?.model?.startsWith('astra-caja-') && worldItem.ownerId && worldItem.ownerId!==myId)
                 return showToast('Esta caja pertenece a otro personaje.');
-                if (isArmorItem(worldItem)) {
-                    // Armaduras: clic en el nombre/cubo recoge, si estas dentro del rango.
-                    const me = players[myId];
-                    const loc = worldItem.location || {};
-                    const distance = me
-                        ? Math.hypot((Number(loc.x) || 0) - me.x, (Number(loc.z) || 0) - me.z)
-                        : Infinity;
-                    if (distance > ARMOR_WORLD_RANGE) {
-                        showToast('Fuera de rango.');
-                        return;
-                    }
-                    startPickup(itemId, 'collect');
+                if (looseItem(worldItem)) {
+                    dismissWorldControls();
+                    startPickup(itemId, 'pickup');
                     return;
                 }
                 hoverControlId=null;
                 selectedWorldItemId = itemId;
                 containerPanelClosedId = null;
                 manualRecycleOpen=false;
-                if(worldItem?.recycler) setWindowVisible('bag-panel',true);
+                if(worldItem?.recycler){
+                    recycleMachine=itemId;
+                    setWindowVisible('bag-panel',true);
+                }
                 selectedPlayerId = null;
                 // Al seleccionar, los controles flotantes arrancan visibles (el
                 // hover los mantiene; si el mouse se va, se ocultan a los 3 s).
@@ -6143,7 +6281,7 @@ function connectFirebaseMultiplayer() {
             for(const [key,id] of Object.entries(MENU_KEYS)){
                 document.getElementById(id).setAttribute('aria-keyshortcuts',key.toUpperCase());
             }
-            dashboard.hidden=!Dungeon.isLobby(activeDungeonId);
+            dashboard.hidden=false;
             document.getElementById('shop-toggle').hidden=dashboard.hidden;
             const lockKey = 'action-locked:' + myId;
             actionLocked = localStorage.getItem(lockKey) === '1';
@@ -6421,6 +6559,8 @@ function connectFirebaseMultiplayer() {
             const restartPercent=document.getElementById('restart-percent');
             for(let n=10;n<=100;n+=10) restartPercent.add(new Option('Al '+n+' %',n));
             restartPercent.onchange=()=>setAutoStart(restartPercent.device,Number(restartPercent.value));
+            for(const button of document.querySelectorAll('#power-modes button'))
+                button.onclick=()=>regulateMachines(selectedWorldItemId,button.dataset.mode);
             document.getElementById('network-control').onclick=()=>switchMachines(selectedWorldItemId);
             document.getElementById('pause-machine').onclick=()=>toggleMachinePause(selectedWorldItemId);
             document.getElementById('upgrade-machine').onclick=improveMachine;
@@ -6452,7 +6592,7 @@ function connectFirebaseMultiplayer() {
             document.getElementById('delete-world-item').addEventListener('click', () => {
                 const id = selectedWorldItemId;
                 if (!id || !items[id]) return;
-                if(items[id].permanent) return;
+                if(items[id].permanent || (!canBuild && !(items[id].npcId && ownsDungeon))) return;
                 if(items[id].utility==='restart' && currentRoomPower()?.autoStart?.id===id)
                     return showToast('Desactivá el relé antes de borrarlo.');
                 if(items[id].utility==='regulator' && currentRoomPower()?.regulator===id)
@@ -6528,8 +6668,12 @@ function connectFirebaseMultiplayer() {
                 raycaster.setFromCamera(mouseNdc, camera);
                 const hitPoint = groundHitPoint();
                 if (!hitPoint) return;
-                if (isArmorItem(item)) {
-                    // Armaduras: cubo flotante en el punto exacto, solo dentro del rango.
+                if(dungeonDropError(item)){
+                    if(placementPreview) placementPreview.visible=false;
+                    return;
+                }
+                if (looseItem(item)) {
+                    // Los objetos sueltos caen en el punto exacto, sin grilla.
                     ensurePlacementPreview();
                     placementPreview.visible = true;
                     placementPreview.position.set(hitPoint.x, terrainHeightAt(hitPoint.x, hitPoint.z) + 0.4, hitPoint.z);
@@ -6562,10 +6706,15 @@ function connectFirebaseMultiplayer() {
                 releaseActionSpell(id);
             },true);
 
-            document.addEventListener('dragend', () => {
+            function clearPlacementDrag() {
                 draggingItemId = null;
                 if (placementPreview) placementPreview.visible = false;
-            });
+                if (rangeIndicator) rangeIndicator.visible = false;
+            }
+            // El slot puede detener el drop y quitar el origen antes de dragend.
+            document.addEventListener('drop', clearPlacementDrag, true);
+            document.addEventListener('dragend', clearPlacementDrag, true);
+            window.addEventListener('blur', clearPlacementDrag);
 
             document.addEventListener('drop', (event) => {
                 if (event.target.closest('.slot, .action-slot, .window, #action-bar')) return;
@@ -6576,6 +6725,7 @@ function connectFirebaseMultiplayer() {
                 } catch (e) {
                     return;
                 }
+                if(payload?.from==='recycler') return;
                 if (payload && payload.from === 'craft') {
                     const rect = renderer.domElement.getBoundingClientRect();
                     mouseNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -6606,7 +6756,7 @@ function connectFirebaseMultiplayer() {
                         return;
                     }
                     if (item.instId && item.stackable && item.kind !== 'skill' && partialAmount < partialQty) {
-                        if (isArmorItem(item) && !inArmorRange(hitPoint)) {
+                        if (looseItem(item) && !inArmorRange(hitPoint)) {
                             showToast('Fuera de rango.');
                         } else {
                             const defId = item.defId || item.id;
@@ -6623,7 +6773,7 @@ function connectFirebaseMultiplayer() {
                                 showToast('Ese espacio esta ocupado o no cabe en las losetas pintadas.');
                             }
                         }
-                    } else if (isArmorItem(item)) {
+                    } else if (looseItem(item)) {
                         if (!inArmorRange(hitPoint)) {
                             showToast('Fuera de rango.');
                         } else {
@@ -6921,6 +7071,7 @@ function connectFirebaseMultiplayer() {
         function openPanel(panel) {
             if (!panel) return;
             if(panel.id==='floor-panel') isPainting=false;
+            if(panel.id==='character-shop') openPanel(document.getElementById('bag-panel'));
             const wasHidden = panel.hidden;
             panel.hidden = false;
             if(wasHidden && panel.id==='bag-panel'){
@@ -7725,7 +7876,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function closeTopWindow() {
-            const order = ['character-shop','dungeon-dashboard','friends-panel', 'spells-panel', 'craft-builder-panel', 'trade-window', 'role-stats-panel', 'npc-window', 'creator-window', 'skill-panel', 'craft-panel', 'player-window', 'floor-panel', 'container-panel', 'shop-panel', 'bag-panel', 'equip-panel'];
+            const order = ['character-shop','dungeon-dashboard','friends-panel', 'spells-panel', 'craft-builder-panel', 'trade-window', 'role-stats-panel', 'npc-window', 'creator-window', 'skill-panel', 'craft-panel', 'player-window', 'floor-panel', 'container-panel', 'recycler-panel', 'shop-panel', 'bag-panel', 'equip-panel'];
             for (const id of order) {
                 const el = document.getElementById(id);
                 if (el && !el.hidden) {
@@ -7733,6 +7884,7 @@ function connectFirebaseMultiplayer() {
                     else {
                         el.hidden = true;
                         if (id === 'container-panel') containerPanelClosedId = selectedWorldItemId;
+                        if(id==='recycler-panel') recycleMachine=null;
                         if (id === 'bag-panel') manualRecycleOpen=false;
                     }
                     syncMenuButtons();
@@ -9872,7 +10024,6 @@ function connectFirebaseMultiplayer() {
                     recycleByHand(item.id);
                 },true);
             }
-            if(zoneName==='shop' && item) labelSpawnPrice(cell,item);
             if (item) {
                 setItemTooltip(cell,item);
             }
@@ -9922,6 +10073,8 @@ function connectFirebaseMultiplayer() {
                 cell.addEventListener('dblclick', (event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    if(typeof recycleMachine!=='undefined' && items[recycleMachine]?.recycler &&
+                        !document.getElementById('recycler-panel').hidden) return quickRecycle(item);
                     const box=items[selectedWorldItemId];
                     if(isContainerItem(box) && !box.recycler && !document.getElementById('container-panel').hidden){
                         const stack=item.stackable && containerContents(box.id).find(entry=>
@@ -10154,7 +10307,10 @@ function connectFirebaseMultiplayer() {
             const loaded = item && item.location && item.location.type === 'world';
 
             const meshReady = selectedWorldItemId && worldItemMeshes[selectedWorldItemId];
-            wrap.hidden = !((item?.recycler || isContainerItem(item)) && (loaded || meshReady)) || containerPanelClosedId===selectedWorldItemId;
+            wrap.hidden = !isContainerItem(item) || item?.recycler || !(loaded || meshReady) || containerPanelClosedId===selectedWorldItemId;
+            const machine=items[recycleMachine];
+            if(!machine?.recycler || !atMachine(machine) || (item!==machine && !isContainerItem(item))) recycleMachine=null;
+            document.getElementById('recycler-panel').hidden=!recycleMachine;
         }
 
         function renderPlateHealth(prefix, health, maxHealth) {
@@ -10270,18 +10426,11 @@ function connectFirebaseMultiplayer() {
             statusRow.hidden = true;
             if (levelRow) levelRow.hidden = true;
             // La visibilidad de #world-item-controls la decide updateWorldItemControlsPosition (cada frame).
-            containerWrap.hidden = true;
-
+            updateContainerPanel();
             renderManualRecycle(serverNow());
-            if(!selectedWorld?.recycler) recycleMachine=null;
+            if(recycleMachine) renderRecycler(items[recycleMachine]);
             if (selectedWorld) {
-                containerWrap.classList.toggle('recycling',!!selectedWorld.recycler);
-                document.getElementById('container-title').textContent=selectedWorld.recycler?'RECICLADORA':'Contenedor';
-                document.getElementById('recycle-confirm').hidden=!selectedWorld.recycler;
-                containerWrap.hidden = (!selectedWorld.recycler && !isContainerItem(selectedWorld)) || containerPanelClosedId===selectedWorldItemId;
-                if (selectedWorld.recycler) {
-                    renderRecycler(selectedWorld);
-                } else if (isContainerItem(selectedWorld)) {
+                if (!containerWrap.hidden) {
                     const contents = containerContents(selectedWorld.id);
                     document.getElementById('container-title').textContent=selectedWorld.name+' · '+contents.length+'/'+selectedWorld.containerSlots;
                     containerSlotsEl.textContent = '';
@@ -10418,6 +10567,7 @@ function connectFirebaseMultiplayer() {
 
         function updateCooldownLabels() {
             const now = serverNow();
+            globalThis.updateCapsuleLabels?.(now);
             const cells = document.getElementById('action-bar').children;
             for (const row of document.getElementById('skill-recharges').children) {
                 const skill = items[row.dataset.skill];
@@ -10472,6 +10622,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function beginAim(slot) {
+            if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
             const entry = actionBarSlots()[slot];
             const skill = entry ? items[entry.itemId] : null;
             if (!skill || skill.kind !== 'skill' || skill.ownerId !== myId) return;
@@ -10515,6 +10666,7 @@ function connectFirebaseMultiplayer() {
             const slot = aimingSlot;
             aimingSlot = null;
             updateAimCone();
+            if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
             if (players[myId]?.stunnedUntil>serverNow()) return;
 
             const entry = actionBarSlots()[slot];
@@ -10529,6 +10681,7 @@ function connectFirebaseMultiplayer() {
 
             if(skill.targetMode==='charge'){
                 const target=getTargetInCone(getAimDirection(),skill);
+                if(globalThis.arenaMode) return prepareRush(skill,target?.id);
                 if(!lockedTargetId) selectedEnemyId=target?.type==='enemy'?target.id:null;
                 if(lockedTargetId && !isTargetInCone(enemies[lockedTargetId],players[myId],getAimDirection(),AIM_RANGE,AIM_ANGLE,'enemy',lockedTargetId))
                     return showToast('Apuntá al enemigo fijado.');
@@ -10583,7 +10736,10 @@ function connectFirebaseMultiplayer() {
                 selectedEnemyId = targetId;
                 selectedPlayerId = null;
             } else {
-                if (!Dungeon.supportsAllies(skill)) { clearAimTargetSelection(); return; }
+                const attack=skill.damage>0 || skill.punch || !Dungeon.supportsAllies(skill);
+                if (globalThis.arenaMode ? (attack ? !arenaMode.canHit(targetId) : arenaMode.rival(targetId)) : !Dungeon.supportsAllies(skill)) {
+                    clearAimTargetSelection(); return;
+                }
                 if (!players[targetId]) return;
                 if (targetId !== myId) {
                     selectedPlayerId = targetId;
@@ -10617,6 +10773,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function fireSkill(skill, targetId, targetType) {
+            if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
             if (skill.targetMode==='charge') return startRush(skill,targetId);
             if(skill.energyCost>0 && !energyAvailable(skill.energyCost)) return;
             const isBuff = !!skill.buff && (targetType || 'player') === 'player' && targetId === myId;
@@ -10630,7 +10787,7 @@ function connectFirebaseMultiplayer() {
                 db.ref('players/' + myId + '/cooldowns/' + skill.id).set(readyAt);
                 return;
             }
-            // Golpe a melee: golpe alterno de un brazo + dano inmediato
+            // Golpe cuerpo a cuerpo: gesto según el arma y daño inmediato
             // al objetivo. El proyectil opcional es solo visual.
             if (skill.punch) {
                 startPunchGesture(0.4);
@@ -10952,7 +11109,7 @@ function connectFirebaseMultiplayer() {
             const fp = Math.max(0.1, Number(footprint) || CELL_SIZE);
             return Object.values(items).some((other) => {
                 if (!other || other.id === excludeId || !other.location || other.location.type !== 'world') return false;
-                if (isArmorItem(other)) return false;
+                if (looseItem(other)) return false;
                 const ofp = Math.max(1, Number(other.gridWidth) || 1) * CELL_SIZE;
                 const ox = Number(other.location.x) || 0;
                 const oz = Number(other.location.z) || 0;
@@ -10963,11 +11120,16 @@ function connectFirebaseMultiplayer() {
         // Solo caducan los items soltados al suelo (armaduras e items simples).
         // Quedan fuera las colocaciones: spawns de NPC, contenedores,
         // recolectables y cualquier item con modelo 3D (casa, arbol, barril...).
+        function looseItem(item){
+            return !!item && !item.npcId && !item.collectInto && !item.decorative && !(item.containerSlots>0) &&
+                (isArmorItem(item) || (['Recursos','Componentes de reciclaje'].includes(item.category) && !Astra.machine(item)));
+        }
+
         function worldItemDespawns(item) {
             if (!item) return false;
             if (Astra.machine(item)) return false;
-            if (isArmorItem(item)) return true;
             if (item.npcId) return false;
+            if (looseItem(item)) return true;
             if ((Number(item.containerSlots) || 0) > 0) return false;
             if (item.collectInto) return false;
             if (Astra.catalog[item.defId || item.id]?.stackable) return true;
@@ -10975,6 +11137,15 @@ function connectFirebaseMultiplayer() {
             if (item.shape && item.shape.type) return false;
             if (item.parts && item.parts.length) return false;
             return true;
+        }
+
+        function dungeonDropError(item) {
+            if(globalThis.arenaMode && item.npcId) return 'Las arenas no admiten spawns de enemigos.';
+            if(Dungeon.isLobby(activeDungeonId)) return '';
+            const placed=item.npcId ? Object.values(items).filter(o=>o.npcId && o.location?.type==='world').length : 0;
+            if(Astra.machine(item) || item.collectInto || item.containerSlots>0 || item.decorative)
+                return 'No se puede construir en una mazmorra.';
+            return Dungeon.placementError(item,ownsDungeon,placed);
         }
 
         function placeItemInWorld(item, from, point, rotation, extraUpdates, options) {
@@ -10986,6 +11157,9 @@ function connectFirebaseMultiplayer() {
                     return;
                 }
             }
+            const denied=dungeonDropError(item);
+            if(denied){ showToast(denied); return; }
+            const dungeonDrop=!Dungeon.isLobby(activeDungeonId) && !item.npcId;
             if(item.utility==='stabilizer' && Object.values(items).some(o=>o.utility==='stabilizer' && o.id!==item.id &&
                 o.ownerId===myId && o.location?.type==='world')) return showToast('Ya hay un estabilizador en esta sala.');
             if(Astra.machine(item) && !machineRoom(item.defId||item.id,true,item.id)){
@@ -10993,24 +11167,23 @@ function connectFirebaseMultiplayer() {
                 return false;
             }
             if (from === 'shop' && (!isAdmin || Astra.machine(item) || Astra.harvests.includes(item.defId||item.id))) return false;
-            if (from !== 'loot' && !worldItemDespawns(item) && !canBuild) {
+            if (!dungeonDrop && !(item.npcId && ownsDungeon) && from !== 'loot' && !worldItemDespawns(item) && !canBuild) {
                 showToast('Solo el propietario puede construir en esta sala.');
                 return false;
             }
             const updates = {};
             const opts = options || {};
-            const armor = isArmorItem(item);
+            const loose = looseItem(item);
             const gridWidth = Math.max(1, Number(item.gridWidth) || 1);
             const footprint = gridWidth * CELL_SIZE;
             const rawX = point ? Number(point.x) || 0 : 0;
             const rawZ = point ? Number(point.z) || 0 : 0;
-            // Las armaduras flotan donde se sueltan; el resto se ajusta a la grilla.
-            const freePlace = opts.freePlace || armor || !!item.npcId;
+            const freePlace = opts.freePlace || loose || !!item.npcId;
             const posX = freePlace ? rawX : Math.round((rawX - footprint / 2) / CELL_SIZE) * CELL_SIZE + footprint / 2;
             const posZ = freePlace ? rawZ : Math.round((rawZ - footprint / 2) / CELL_SIZE) * CELL_SIZE + footprint / 2;
-            if (!opts.freePlace && !armor && !item.npcId && !canPlaceOnTiles(posX, posZ, gridWidth)) return false;
-            if (!opts.freePlace && !armor && !item.npcId && placementOverlapsItem(posX, posZ, footprint, item.id)) return false;
-            const build = Number(item.buildTime) || 0;
+            if (!freePlace && !canPlaceOnTiles(posX, posZ, gridWidth)) return false;
+            if (!freePlace && placementOverlapsItem(posX, posZ, footprint, item.id)) return false;
+            const build = loose ? 0 : Number(item.buildTime) || 0;
             const now = serverNow();
             // Soltar al suelo reinicia la cuenta atras: 2 minutos hasta desaparecer.
             const expiresAt = worldItemDespawns(item) ? now + WORLD_ITEM_LIFETIME_MS : 0;
@@ -11019,7 +11192,7 @@ function connectFirebaseMultiplayer() {
                 x: posX,
                 z: posZ,
                 y: terrainHeightAt(posX, posZ),
-                rot: armor ? 0 : (Number(rotation) || 0),
+                rot: loose ? 0 : (Number(rotation) || 0),
                 startAt: now,
                 readyAt: now + build * 1000,
                 ...(item.renewable ? {idle:true} : {}),
@@ -11076,13 +11249,23 @@ function connectFirebaseMultiplayer() {
                     location: loc
                 }, def);
             }
+            if(item.npcId && !Dungeon.isLobby(activeDungeonId)){
+                // Reservar un único puesto junto con el objeto, incluso entre dos sesiones.
+                const used=new Set(Object.values(instances).filter(o=>o.location?.type==='world').map(o=>o.spawnSlot));
+                let slot=0;
+                while(used.has(String(slot))) slot++;
+                if(slot>=Dungeon.settings.maxSpawns) return false;
+                const record=Object.values(updates)[0];
+                record.spawnSlot=String(slot);
+                updates['instances/spawnSlots/'+slot]=record.id;
+            }
             if (extraUpdates) Object.assign(updates, extraUpdates);
             if (from === 'finished') return commitInventory(updates,()=>scheduleRenderUI());
             if (from === 'craft') return commitCraft(craftRecipes[item.recipeId], updates);
-            db.ref().update(updates);
+            db.ref().update(updates).catch(()=>showToast('No se pudo colocar el objeto.'));
             if (from === 'action' || from === 'equip') removeFromActionBar(item.id);
             // Gesto de "formando algo con las manos" al colocar el item en el suelo.
-            if (!opts.silent) {
+            if (!opts.silent && !loose) {
                 startHandsGesture(0.6);
                 globalThis.gameAudio?.play('build');
             }
@@ -11090,6 +11273,13 @@ function connectFirebaseMultiplayer() {
         }
 
         function handleDrop(zone, slot, payload) {
+            if(payload?.from==='recycler'){
+                if(zone==='container' && selectedWorldItemId)
+                    return takeFromRecycler(recycleMachine,items[payload.itemId],slot,selectedWorldItemId);
+                if(zone==='bag' && slot>=0 && slot<bagCapacity())
+                    return takeFromRecycler(recycleMachine,items[payload.itemId],slot);
+                return;
+            }
             if(zone==='bag' && payload?.from==='universal-shop') return tradeWithShop(payload.defId);
             if (zone==='shop' && payload && !['draft','shop'].includes(payload.from)) return rejectSale();
             if(zone==='bag' && slot>=bagCapacity()) return showToast('Espacio fuera de capacidad.');
@@ -11482,7 +11672,7 @@ function connectFirebaseMultiplayer() {
             const occupied = new Set();
             Object.values(items).forEach((other) => {
                 if (!other.location || other.location.type !== 'world' || other.id === excludeId) return;
-                if (isArmorItem(other)) return;
+                if (looseItem(other)) return;
                 const otherWidth = Math.max(1, Number(other.gridWidth) || 1);
                 const otherCells = placementCells(Number(other.location.x) || 0, Number(other.location.z) || 0, otherWidth);
                 for (let dx = 0; dx < otherWidth; dx++) {
@@ -11701,7 +11891,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function paintTilesAt(point, erase) {
-            if (!point || !canBuild) return;
+            if (!point || !canEditFloor()) return;
             const gx = Math.floor(point.x / CELL_SIZE);
             const gz = Math.floor(point.z / CELL_SIZE);
             const half = Math.floor((brushSize - 1) / 2);
@@ -11716,14 +11906,14 @@ function connectFirebaseMultiplayer() {
                 keys.includes(tileKey(Math.floor(i.location.x/CELL_SIZE),Math.floor(i.location.z/CELL_SIZE)))))
                 return showToast('Mové la máquina inicial antes de quitar esa loseta.');
             if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elegí una loseta del catálogo.');
-            const updates = Dungeon.brush(floorTiles, keys, erase ? null : 't:'+selectedTexture, floorLimit);
+            const updates = Dungeon.brush(floorTiles, keys, erase ? null : 't:'+selectedTexture, floorLimit, arenaBase);
             if (!updates) return showToast('Límite de suelo alcanzado.');
             saveFloorBrush(keys, updates, erase);
         }
 
         // Modelar: solo modifica alturas (no toca colores ni texturas).
         function sculptHeightAt(point) {
-            if (!canBuild) return;
+            if (!canEditFloor()) return;
             if (!point) return;
             const cx = point.x / CELL_SIZE;
             const cz = point.z / CELL_SIZE;
@@ -11747,7 +11937,7 @@ function connectFirebaseMultiplayer() {
         // Emparejar: promedia las alturas del area (baja picos y rellena valles de a poco).
         // La fuerza sale del slider de difuminado (1-10): a mas difuminado, empareja mas por pasada.
         function smoothHeightAt(point) {
-            if (!canBuild) return;
+            if (!canEditFloor()) return;
             if (!point) return;
             const cx = point.x / CELL_SIZE;
             const cz = point.z / CELL_SIZE;
@@ -11783,7 +11973,7 @@ function connectFirebaseMultiplayer() {
 
         // Restauración instantánea de todas las esquinas seleccionadas.
         function restoreHeightAt(point) {
-            if (!canBuild || !point) return;
+            if (!canEditFloor() || !point) return;
             const half=Math.floor((brushSize-1)/2);
             const gx=Math.floor(point.x/CELL_SIZE)-half, gz=Math.floor(point.z/CELL_SIZE)-half;
             const updates={};
@@ -11795,6 +11985,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function characterEntryPoint() {
+            if(globalThis.arenaMode) return arenaMode.entry();
             const start={x:CELL_SIZE/2,z:CELL_SIZE/2};
             const origin=hasFloorAt(start.x,start.z) ? start : nearestPaintedTile(start);
             return nearestSafeNpcPoint(origin || start,.35) || origin || start;
@@ -11804,7 +11995,7 @@ function connectFirebaseMultiplayer() {
             const occupied = new Set();
             Object.values(items).forEach((item) => {
                 if (!item.location || item.location.type !== 'world') return;
-                if (isArmorItem(item)) return;
+                if (looseItem(item)) return;
                 const width = Math.max(1, Number(item.gridWidth) || 1);
                 const cells = placementCells(Number(item.location.x) || 0, Number(item.location.z) || 0, width);
                 for (let dx = 0; dx < width; dx++) {
@@ -12018,7 +12209,7 @@ function findTilePath(start, goal) {
         }
 
         function onCanvasMouseDown(event) {
-            if (worldPlacement || event.button !== 0 || !canBuild || brushMode === 'off' || document.getElementById('floor-panel').hidden) return;
+            if (worldPlacement || event.button !== 0 || !canEditFloor() || brushMode === 'off' || document.getElementById('floor-panel').hidden) return;
             pointerOnCanvas = true;
             if (raycaster && renderer) {
                 raycaster.setFromCamera(mouseNdc, camera);
@@ -12033,7 +12224,7 @@ function findTilePath(start, goal) {
 
         function updateBrushPreview() {
             if (!scene || !raycaster || !camera) return;
-            const visible = !worldPlacement && canBuild && !document.getElementById('floor-panel').hidden && brushMode !== 'off' && pointerOnCanvas;
+            const visible = !worldPlacement && canEditFloor() && !document.getElementById('floor-panel').hidden && brushMode !== 'off' && pointerOnCanvas;
             if (!visible) {
                 if (brushPreviewGroup) brushPreviewGroup.visible = false;
                 if (brushCircle) brushCircle.visible = false;
@@ -12356,7 +12547,6 @@ function findTilePath(start, goal) {
                         group.add(cube);
                         group.userData.cube = cube;
                     }
-                    group.add(createWorldLabel(item.name || 'item'));
                     group.position.set(x, elev, z);
                     group.userData.worldItemId = item.id;
                     group.userData.isArmor = true;
@@ -12377,7 +12567,7 @@ function findTilePath(start, goal) {
                         hideExportedConfigBoxes(piece, item);
                         groundObject(piece);
                         group.add(piece);
-                        if (!item.noHitbox) { if (!addConfiguredBoxesFromParts(group, item)) addDefaultCollisionBox(group, piece); }
+                        if (!looseItem(item) && !item.noHitbox) { if (!addConfiguredBoxesFromParts(group, item)) addDefaultCollisionBox(group, piece); }
                         group.position.set(x, elev, z);
                         group.rotation.y = Number(item.location.rot) || 0;
                         group.userData.worldItemId = item.id;
@@ -12402,7 +12592,7 @@ function findTilePath(start, goal) {
                 } else if (item.parts && item.parts.length) {
                     // Piezas hechas en el editor 3D (sin GLB exportado).
                     const group = new THREE.Group();
-                    const worldParts = item.noHitbox ? item.parts.filter((part) => part.type !== 'hitbox') : item.parts;
+                    const worldParts = item.noHitbox || looseItem(item) ? item.parts.filter((part) => part.type !== 'hitbox') : item.parts;
                     const built = buildPartsGroup(worldParts, true, !!item.noHitbox);
                     groundObject(built);
                     group.add(built);
@@ -12452,7 +12642,7 @@ function findTilePath(start, goal) {
                     const piece = worldModelTemplates[item.model].clone(true);
                     if (Astra.catalog[item.model]) group.animateStation=stationAnimator(piece);
                     group.add(piece);
-                    if (!item.noHitbox && !addConfiguredBoxesFromParts(group, item)) addDefaultCollisionBox(group, piece);
+                    if (!looseItem(item) && !item.noHitbox && !addConfiguredBoxesFromParts(group, item)) addDefaultCollisionBox(group, piece);
                     group.position.set(x, elev, z);
                     group.rotation.y = Number(item.location.rot) || 0;
                     group.userData.worldItemId = item.id;
@@ -12483,6 +12673,20 @@ function findTilePath(start, goal) {
                     worldItemMeshes[item.id] = mesh;
                 }
                 const currentWorldMesh = worldItemMeshes[item.id];
+                if(currentWorldMesh && looseItem(item) && !currentWorldMesh.userData.floating){
+                    // Centrar cada modelo en su pivote y acotar su dimensión mayor.
+                    const mesh=currentWorldMesh;
+                    mesh.position.set(0,0,0);
+                    mesh.rotation.y=0;
+                    const bounds=new THREE.Box3().setFromObject(mesh);
+                    const size=bounds.getSize(new THREE.Vector3());
+                    const center=bounds.getCenter(new THREE.Vector3());
+                    const scale=.58/Math.max(size.x,size.y,size.z,.001);
+                    mesh.scale.setScalar(scale);
+                    if(mesh.isGroup) for(const child of mesh.children) child.position.sub(center);
+                    mesh.userData.floating=true;
+                    mesh.position.set(x,elev+.56,z);
+                }
                 if (currentWorldMesh) currentWorldMesh.userData.worldItemNoHitbox = !!item.noHitbox;
                 const shadowMesh = worldItemMeshes[item.id];
                 if (shadowMesh && !shadowMesh.userData.shadowsEnabled) {
@@ -12618,10 +12822,10 @@ function findTilePath(start, goal) {
                     mesh.animateStation(active,frameDelta*speed,item?.renewable ? (loc?.idle?0:progress) : null,ready,(now-startAt)*speed/1000);
                 }
 
-                if (mesh.userData.isArmor) {
-                    mesh.visible = fadeOpacity > 0;
-                    if (mesh.userData.cube) mesh.userData.cube.rotation.y += 0.7 * frameDelta;
-                    else if (mesh.userData.visual) mesh.userData.visual.rotation.y += 0.7 * frameDelta;
+                if(mesh.userData.floating){
+                    mesh.visible=fadeOpacity>0;
+                    mesh.position.y=worldItemElev(item)+.56+.045*Math.sin(now*.0028);
+                    mesh.rotation.y=(now%6000)*Math.PI/3000;
                     if (progress !== null) {
                         const bar = ensureProgressBar(id);
                         bar.group.visible = true;
@@ -12683,6 +12887,7 @@ function findTilePath(start, goal) {
 
         function adjustSelectedWorld(deltaRot, deltaY) {
             if (!selectedWorldItemId || !items[selectedWorldItemId]) return;
+            if (!canBuild && !(items[selectedWorldItemId].npcId && ownsDungeon)) return;
             if (String(items[selectedWorldItemId].ownerId || '') !== String(myId || '')) return;
             const loc = items[selectedWorldItemId].location || {};
             const rot = (Number(loc.rot) || 0) + (Number(deltaRot) || 0);
@@ -12707,6 +12912,7 @@ function findTilePath(start, goal) {
         function beginWorldPlacement(event) {
             const item = items[selectedWorldItemId];
             const root = worldItemMeshes[selectedWorldItemId];
+            if (!canBuild && !(item?.npcId && ownsDungeon)) return;
             if (!root || !item || item.ownerId !== myId || isDecorLocked(item)) return;
             cancelWorldPlacement();
             isPainting = false;
@@ -12939,7 +13145,7 @@ function findTilePath(start, goal) {
             bar.controlId=item?.id;
             const me = players[myId];
             const hoverTime = performance.now();
-            const hide = () => { bar.hidden=true; hoverControlId=null; worldControlsMouseOver=false; };
+            const hide = () => { bar.hidden=true; bar.controlId=null; hoverControlId=null; worldControlsMouseOver=false; worldControlsHoverUntil=0; };
             if (worldPlacement || !item || !item.location || item.location.type !== 'world' || !camera || !me) { hide(); return; }
             if (item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
                 hide();
@@ -12956,7 +13162,7 @@ function findTilePath(start, goal) {
                 Number(item.location.z) || 0
             ).project(camera);
             if (v.z > 1) { hide(); return; }
-            const mine = (canBuild || worldItemDespawns(item)) && !!item.ownerId && item.ownerId === myId;
+            const mine = (canBuild || (item.npcId && ownsDungeon)) && !!item.ownerId && item.ownerId === myId;
             const upgrade=document.getElementById('upgrade-machine');
             upgrade.hidden=!(item.renewable || item.battery) || !mine || worldItemStatus(item).busy;
             const collect=document.getElementById('collect-item');
@@ -12968,7 +13174,7 @@ function findTilePath(start, goal) {
                 expandBtn.classList.toggle('active',expanded);
             }
             // El botón de recolección/cosecha vive fuera del desplegable: siempre visible.
-            collect.hidden=!!(item.renewable ? false : status.busy || ((item.recycler || item.battery || item.utility) && !mine));
+            collect.hidden=!!(item.npcId && !canBuild && !ownsDungeon) || !!(item.renewable ? false : status.busy || ((item.recycler || item.battery || item.utility) && !mine));
             const pendingItems=item.recycler ? recyclePending(item.id) : [];
             const craftedPending=item.craftStation ? craftPendingAt(item.id) : [];
             if(item.permanent && !item.renewable && !craftedPending.length) collect.hidden=true;
@@ -12977,9 +13183,12 @@ function findTilePath(start, goal) {
             const now=serverNow();
             const job=stationJobs.get(item.id);
             const heading=document.getElementById('machine-heading');
-            heading.hidden=!Astra.machine(item);
-            if(!heading.hidden){
-                const name=document.getElementById('machine-name'),rate=document.getElementById('machine-rate');
+            heading.hidden=false;
+            const name=document.getElementById('machine-name'),rate=document.getElementById('machine-rate');
+            const title=item.name || defs[item.defId]?.name || (isContainerItem(item)?'Contenedor':'Objeto');
+            if(name.textContent!==title) name.textContent=title;
+            rate.hidden=!Astra.machine(item);
+            if(!rate.hidden){
                 const running=job ? !job.pausedAt && job.end>now :
                     item.renewable && !loc.idle && !loc.pausedAt && now>=loc.startAt && now<loc.readyAt;
                 const generation=item.battery && !loc.pausedAt ? 1+(loc.tier||0)
@@ -12988,12 +13197,21 @@ function findTilePath(start, goal) {
                 const label=generation?'+'+String(generation).replace('.',',')+' ⚡/s':
                     item.battery?'Pausada':item.utility ? (item.boostTarget && !Astra.boostPartner(item,items)?'Inactivo':'0,01 ⚡/s') : load+' ⚡/s';
                 rate.classList?.toggle('boost-benefit',!!running);
-                if(name.textContent!==item.name) name.textContent=item.name;
                 if(rate.textContent!==label) rate.textContent=label;
             }
             renderPriorities(item,mine);
             const network=document.getElementById('network-control');
-            network.hidden=!item.utility || !mine;
+            const modes=document.getElementById('power-modes');
+            modes.hidden=item.utility!=='regulator' || !mine;
+            if(!modes.hidden){
+                const pool=currentRoomPower();
+                for(const button of modes.children){
+                    const active=button.dataset.mode===Energy.mode(pool);
+                    button.setAttribute('aria-pressed',String(active));
+                    button.disabled=active || tradingNow || !!(pool?.regulator && pool.regulator!==item.id);
+                }
+            }
+            network.hidden=!item.utility || item.utility==='regulator' || !mine;
             network.classList.toggle('boost-benefit',!!item.boostTarget && !!Astra.boostPartner(item,items));
             const restart=document.getElementById('restart-percent');
             restart.hidden=!mine || item.utility!=='restart';
@@ -13008,7 +13226,7 @@ function findTilePath(start, goal) {
                 network.nextRead=now+250;
                 const reading=networkReading(item,now);
                 if(network.textContent!==reading) network.textContent=reading;
-                network.disabled=!['switch','regulator','restart'].includes(item.utility);
+                network.disabled=!['switch','restart'].includes(item.utility);
             }
             const pause=document.getElementById('pause-machine');
             const paused=loc.pausedAt || job?.pausedAt;
@@ -13025,7 +13243,7 @@ function findTilePath(start, goal) {
                     label=(stocked?'RETIRAR ':'')+stocked+'/'+Astra.capacity+
                         (status.busy?' · '+seconds+' s':stocked===Astra.capacity?' · LLENO':' · SIN ENERGÍA');
                 }else if(status.busy) label=status.remain+' s';
-                else if(loc.idle) label='RECOLECTAR · 1 cada '+fmtNum(growthInterval(item)/1000)+' s';
+                else if(loc.idle) label='RECOLECTAR · '+fmtNum(growthInterval(item)/1000)+'s';
                 else label='COSECHAR ×'+Astra.harvestAmount(item);
             }else label=pendingItems.length||craftedPending.length ? 'RECOLECTAR · '+[...pendingItems,...craftedPending].reduce((sum,entry)=>sum+recycleStoredAmount(entry),0) : 'RECOGER';
             const harvesting=harvestOf(item.id);
@@ -13228,15 +13446,31 @@ function findTilePath(start, goal) {
             const busy=!!(stationJob || ready);
             const jobPanel=document.getElementById('craft-job');
             jobPanel.hidden=!busy;
-            jobPanel.dataset.state=ready?'ready':stationJob?.pausedAt?'paused':'running';
+            jobPanel.dataset.state=stationJob?(stationJob.pausedAt?'paused':'running'):'ready';
+            const queue=document.getElementById('craft-queue');
+            const waiting=new Map();
+            for(const entry of Object.values(instances)){
+                const loc=entry.location,work=loc?.work;
+                if(loc?.containerId===stationId && loc.pending && work?.kind==='craft' && work.start>stationJob?.start)
+                    waiting.set(work.start,work);
+            }
+            const lines=[...waiting.values()].sort((a,b)=>a.start-b.start).map((w,i)=>
+                (i+1)+'. '+(craftRecipes[w.recipeId]?.name || w.recipeId)+' × '+(w.copies||1));
+            if(ready && (stationJob || pending.length>1)) lines.unshift('Listo para retirar · '+pending.map(o=>craftDefName(o.defId)).join(', '));
+            queue.hidden=!lines.length;
+            queue.replaceChildren(...lines.map(label=>{
+                const tag=document.createElement('span');
+                tag.textContent=label;
+                return tag;
+            }));
             const resume=document.getElementById('craft-resume');
             resume.hidden=!stationJob?.pausedAt;
             resume.onclick=()=>toggleMachinePause(stationId);
             if(busy){
                 const active=craftRecipes[stationJob?.recipeId];
-                const output=ready || items[stationJob?.outputId];
+                const output=stationJob ? items[stationJob.outputId] : ready;
                 const id=output?.defId || active?.resultId;
-                const count=ready ? pending.reduce((sum,o)=>sum+recycleStoredAmount(o),0) : stationJob.copies||1;
+                const count=stationJob ? stationJob.copies||1 : recycleStoredAmount(ready);
                 const icon=document.getElementById('craft-job-icon');
                 icon.replaceChildren();
                 if(id) icon.append(craftSquare(id,count));
@@ -13362,7 +13596,7 @@ function findTilePath(start, goal) {
             }
             durationEl.textContent='Tiempo de fabricación · '+craftTimeLabel(printSeconds(recipe,printFactor));
             const toBag = availability.resultDef?.kind !== 'skill' && availability.resultDef;
-            if (toBag && !busy) {
+            if (toBag) {
                 batch.hidden=false;
                 if(qty.dataset.recipe!==recipe.id) qty.value='1';
                 qty.dataset.recipe=recipe.id;
@@ -13376,9 +13610,9 @@ function findTilePath(start, goal) {
                 const refresh=()=>{
                     const n=Math.min(maximum,Math.max(1,Math.floor(Number(qty.value)||1)));
                     if(qty.value!=='' || document.activeElement!==qty) qty.value=n;
-                    submit.disabled=!availability.canCraft || !qty.value;
-                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +25 % velocidad':'')+(currentRoomPower()?.regulator?' · ECO':'');
-                    submit.textContent='FABRICAR'+(n>1?' × '+n:'')+(availability.canCraft && n===1?' · +'+Dungeon.craftReward(workshop.level,recipe.requiredLevel)+' XP':'');
+                    submit.disabled=!availability.canCraft || !qty.value || !!stationJob?.pausedAt;
+                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +25 % velocidad':'')+' · '+Energy.mode(currentRoomPower());
+                    submit.textContent=(stationJob?'PONER EN COLA':'FABRICAR')+(n>1?' × '+n:'')+(availability.canCraft && n===1?' · +'+Dungeon.craftReward(workshop.level,recipe.requiredLevel)+' XP':'');
                     for(const [i,row] of availability.rows.entries()){
                         const badge=ingredientsEl.children[i]?.querySelector('.slot-stack');
                         if(badge) badge.textContent=Math.min(row.have,row.need*(n||1))+'/'+row.need*(n||1);
@@ -13424,7 +13658,7 @@ function findTilePath(start, goal) {
             resultCell.className = 'slot' + (resultType ? ' slot-type-' + resultType : '') + (availability.canCraft ? ' craft-result-ready' : ' craft-result-missing');
             if(resultItem) setItemTooltip(resultCell,resultItem);
             if(resultItem) appendSlotIcon(resultCell,resultItem);
-            if (!busy && availability.canCraft) {
+            if (!stationJob?.pausedAt && availability.canCraft) {
                 resultCell.setAttribute('aria-label',craftDefName(recipe.resultId));
                 resultCell.draggable = true;
                 resultCell.addEventListener('dragstart', (event) => {
@@ -13455,7 +13689,7 @@ function findTilePath(start, goal) {
             }
             resultEl.appendChild(resultCell);
             if(busy && availability.canCraft){
-                statusEl.textContent=ready?'Retirá el resultado para imprimir.':'Materiales disponibles.';
+                statusEl.textContent=stationJob?.pausedAt?'Reanudá la impresora.':'Los materiales se descuentan al confirmar.';
                 return;
             }
             statusEl.textContent = !availability.limit ? 'Límite de 4 máquinas de este tipo.' : !stationReady() ? 'Estación fuera de alcance.' : workshop.level < recipe.requiredLevel ? 'Requiere taller LVL ' + recipe.requiredLevel : tradingNow ? 'Guardando…' : availability.canCraft
@@ -13583,7 +13817,7 @@ function findTilePath(start, goal) {
 
         // Lo crafteado queda esperando dentro de la mesa hasta recolectarlo.
         function craftPendingAt(stationIdVal) {
-            return stationIdVal ? containerContents(stationIdVal).filter(e=>e.location?.pending) : [];
+            return stationIdVal ? containerContents(stationIdVal).filter(e=>e.location?.pending).sort((a,b)=>(a.location.work?.end||0)-(b.location.work?.end||0)) : [];
         }
         function finishCraftPending(recipe, zone, slot, stationIdAtStart,work) {
             const stationIdVal = stationIdAtStart || stationId;
@@ -13673,7 +13907,7 @@ function findTilePath(start, goal) {
             if(!dest || tradingNow) return false;
             const updates={['playerInventoryState/'+myId+'/workshop']:Dungeon.advanceCraft(workshop,job.level)};
             if(dest.point){
-                if(isArmorItem(output) && !inArmorRange(dest.point)) return false;
+                if(looseItem(output) && !inArmorRange(dest.point)) return false;
                 return placeItemInWorld(output,'finished',dest.point,dest.rotation,updates);
             }
             if(!dest.trade || dest.trade!==myTradeId || !trades[myTradeId]) return false;
@@ -13789,7 +14023,7 @@ function findTilePath(start, goal) {
             if(item?.utility==='regulator' && currentRoomPower()?.regulator===itemId)
                 return showToast('Desactivá el regulador antes de recogerlo.');
             if(item?.permanent && !(mode==='collect' && item.renewable)) return;
-            if (item && !canBuild && !item.collectInto && !worldItemDespawns(item)) {
+            if (item && !canBuild && !(item.npcId && ownsDungeon) && !item.collectInto && !worldItemDespawns(item)) {
                 showToast('Este objeto pertenece al mapa.');
                 return;
             }
@@ -13804,7 +14038,7 @@ function findTilePath(start, goal) {
             if (picker && !(mode === 'collect' && item.renewable)) {
                 const ix = Number(item.location.x) || 0;
                 const iz = Number(item.location.z) || 0;
-                if (Math.hypot(ix - picker.x, iz - picker.z) > PICKUP_RANGE) {
+                if (Math.hypot(ix - picker.x, iz - picker.z) > (mode==='pickup' && looseItem(item)?ARMOR_WORLD_RANGE:PICKUP_RANGE)) {
                     showToast('Estas muy lejos: acerquate al item para recogerlo.');
                     return;
                 }
@@ -13890,7 +14124,7 @@ function findTilePath(start, goal) {
         function connectWorldItems() {
             db.ref('world/gateLocks').on('value',snap=>{gateLocks=snap.val()||{};});
             db.ref('world/tiles').on('value', (snapshot) => {
-                floorTiles = snapshot.val() || {};
+                floorTiles = arenaBase ? Arenas.floor(snapshot.val()) : (snapshot.val()||{});
                 updateFloorCount();
                 updateFloorTiles();
             });
@@ -14604,7 +14838,23 @@ function findTilePath(start, goal) {
             return ring;
         }
 
+        let dropRing;
         function updateTargetRing(){
+            const drop=items[hoverWorldItemId];
+            const model=drop?.location?.type==='world' && !drop.location.picking && looseItem(drop) && worldItemMeshes[hoverWorldItemId];
+            dropRing=placeTargetRing(dropRing,drop?.location,model,0xffffff,false);
+            const label=document.getElementById('drop-name');
+            label.hidden=!dropRing?.visible;
+            if(!label.hidden){
+                const point=model.position.clone();
+                dropRing.position.y=worldItemElev(drop)+.035;
+                dropRing.scale.setScalar(.75);
+                point.y+=.48;
+                point.project(camera);
+                label.style.left=(point.x+1)*innerWidth/2+'px';
+                label.style.top=(1-point.y)*innerHeight/2+'px';
+                if(label.textContent!==drop.name) label.textContent=drop.name;
+            }
             const enemy=selectedEnemyId && enemies[selectedEnemyId];
             const target=enemy || players[selectedPlayerId];
             targetRing=placeTargetRing(targetRing,target,enemy?enemyMeshes[selectedEnemyId]:target?.mesh,
@@ -14875,7 +15125,20 @@ function findTilePath(start, goal) {
             // destacan mas y viven mas tiempo para que se lean con calma.
             const height=kind==='pickup' ? .51 : kind==='crit' ? .55 : .5;
             sprite.scale.set(height*canvas.width/canvas.height,height,1);
-            sprite.position.set(Number(x)||0,(Number(y)||0)+.84,Number(z)||0);
+            const top=(Number(y)||0)+2.65;
+            // Los impactos nuevos entran por abajo, sin subir indefinidamente el punto de aparición.
+            if(kind!=='pickup'){
+                const nearby=damageSprites.filter(line=>line.kind!=='pickup' &&
+                    Math.hypot(line.origin.x-x,line.origin.z-z)<1.6);
+                let minY=top+.86;
+                for(const line of nearby.reverse()){
+                    const lift=Math.max(0,minY-line.sprite.position.y);
+                    line.origin.y+=lift;
+                    line.sprite.position.y+=lift;
+                    minY=line.sprite.position.y+.86;
+                }
+            }
+            sprite.position.set(Number(x)||0,top,Number(z)||0);
             sprite.renderOrder=20;
             scene.add(sprite);
             damageSprites.push({sprite,kind,origin:sprite.position.clone(),born:performance.now(),life:kind==='pickup'?3400:2400});
@@ -14971,24 +15234,9 @@ function findTilePath(start, goal) {
         }
 
         let npcLastDamageCleanup = 0;
-        // Aviso de deteccion: algun enemigo te percibe dentro de su anillo exterior.
         function updateDetectedWarning() {
-            const me = players[myId];
-            let detected = false;
-            if (me && Number(me.health) > 0) {
-                for (const id in enemies) {
-                    const e = enemies[id];
-                    if (!e || e.isDummy || Number(e.health) <= 0 || (sight && !sight.visible(e))) continue;
-                    const def = npcDefs[e.defId] || {};
-                    const vision = npcOuterVisionRadius(def);
-                    const dx = (Number(e.x) || 0) - me.x;
-                    const dz = (Number(e.z) || 0) - me.z;
-                    if ((dx * dx + dz * dz) <= vision * vision) {
-                        detected = true;
-                        break;
-                    }
-                }
-            }
+            const me=players[myId];
+            const detected=!!(me?.health>0 && me.hitWarningUntil>serverNow());
             document.getElementById('player-info-panel').classList.toggle('detected', detected);
         }
 
@@ -15197,6 +15445,7 @@ function findTilePath(start, goal) {
         }
 
         function npcTick() {
+            if(globalThis.arenaMode) return;
             // Un único jugador conectado simula la sala, incluso si el creador está ausente.
             if (!gameReady || !myId || !players[myId] || !db) return;
             tickLoot();
@@ -15309,6 +15558,11 @@ function findTilePath(start, goal) {
                 if (speedFactor <= 0) return;
                 const def = npcDefs[enemy.defId];
                 if(!def) return;
+                const apart=separateNpc(enemy,enemies);
+                if(apart && !npcLineBlocked(enemy,apart,.9)){
+                    db.ref('enemies/'+enemy.id).update({...apart,y:terrainHeightAt(apart.x,apart.z)});
+                    enemy={...enemy,...apart};
+                }
                 // Las balizas de Astra no atraen al NPC desde el anillo exterior.
                 const vision = npcVisionRadius(def);
                 const outerVision = npcOuterVisionRadius(def);

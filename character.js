@@ -327,13 +327,14 @@ function armorPartById(partId) {
             if (myRef) myRef.update({ handsWork: me.handsWorkAt, handsWorkDur: dur });
         }
 
-        // Golpe alterno de un brazo: el siguiente ataque usa el otro lado.
-        // El lado se sincroniza para que los clientes remotos vean el mismo giro.
+        // Sincronizar el golpe elegido para que todos vean la misma secuencia.
         function startPunchGesture(durSec) {
             const me = players[myId];
             if (!me) return;
             const dur = Math.max(0.2, Number(durSec) || 0.4);
-            me.punchSide = me.punchSide === 'R' ? 'L' : 'R';
+            if(me.character?.twoHanded){
+                me.punchSide=({alto:'barrido',barrido:'vuelta'})[me.punchSide] || 'alto';
+            } else me.punchSide = me.punchSide === 'R' ? 'L' : 'R';
             me.punchAt = serverNow();
             me.punchDur = dur;
             if (myRef) myRef.update({ punch: me.punchAt, punchDur: dur, punchSide: me.punchSide });
@@ -345,6 +346,8 @@ function armorPartById(partId) {
         }
 
         function applyPunchAnimation(c,u,side) {
+            if(c.twoHanded) return applyBladeAttack(c,u,side);
+            if(c.weapon && !c.cannon && !c.staff) return applyHook(c,u,side);
             // Preparación corta, extensión rápida, retroceso y vuelta a guardia.
             const load=easePose(u/.21)*(1-easePose((u-.21)/.22));
             const strike=easePose((u-.18)/.27)*(1-easePose((u-.51)/.49));
@@ -361,6 +364,48 @@ function armorPartById(partId) {
             c.pelvisG.rotation.y+=.36*torque;
             c.headG.rotation.y-=.7*torque;
             c.torsoG.rotation.z-=.14*strike;
+        }
+
+        function turnStrike(c,angle){
+            c.pelvisG.rotation.y+=angle*.45;
+            c.torsoG.rotation.y+=angle*.55;
+            c.headG.rotation.y-=angle*.78;
+        }
+
+        function applyHook(c,u,side){
+            const right=side!=='L', sign=right?1:-1;
+            const arm=right?c.shoulderR:c.shoulderL, elbow=right?c.elbowR:c.elbowL;
+            const weight=easePose(u/.25)*(1-easePose((u-.68)/.32));
+            const sweep=easePose((u-.24)/.44);
+            turnStrike(c,sign*(.56-1.24*sweep)*weight);
+            if(right) c.swingYaw=(.46-1.58*sweep)*weight;
+            arm.rotation.z+=(Math.PI/2-arm.rotation.z)*weight;
+            arm.rotation.y+=(sign*(1.18-.9*sweep)-arm.rotation.y)*weight;
+            arm.rotation.x*=1-weight;
+            elbow.rotation.z*=1-weight;
+            elbow.rotation.x=-sign*Math.PI/2*weight;
+        }
+
+        function applyBladeAttack(c,u,side){
+            const back=side==='vuelta', high=side!=='barrido' && !back;
+            const weight=easePose(u/.31)*(1-easePose((u-.73)/.27));
+            const sweep=easePose((u-.3)/.43);
+            const arc=(back?1:-1)*(1-2*sweep);
+            const arm=c.shoulderR.rotation, elbow=c.elbowR.rotation;
+            const pitch=high ? 2.24-1.89*sweep : 1.66-.62*sweep;
+            arm.set(.09,-.36,.62);
+            elbow.z=1.18;
+            arm.z+=(pitch-arm.z)*weight;
+            arm.y+=((high?-.64:-.65+.21*arc)-arm.y)*weight;
+            arm.x*=1-weight;
+            elbow.z+=((high?1.08:1.14)-elbow.z)*weight;
+            turnStrike(c,high?0:.92*arc*weight);
+            c.swingYaw=high?0:1.53*arc*weight;
+            c.swingTilt=(high?-.68+2.24*sweep:1.24)*weight;
+            if(back){
+                c.releaseGrip=c.bladeRoll=weight;
+                c.elbowL.rotation.z+=(1.95-c.elbowL.rotation.z)*weight;
+            }
         }
 
         // El tobillo describe una fase de apoyo y un arco de recuperación.
@@ -641,32 +686,54 @@ function armorPartById(partId) {
 
             const punchAt = p.id === myId ? (Number(p.punchAt) || 0) : (Number(p.syncedPunch) || 0);
             const punchSide = p.id === myId ? (p.punchSide || 'R') : (p.syncedPunchSide || 'R');
+            c.swingYaw=c.swingTilt=c.releaseGrip=c.bladeRoll=0;
+            let striking=false;
             if (punchAt) {
                 const punchDurRaw = p.id === myId ? (Number(p.punchDur) || 0) : (Number(p.syncedPunchDur) || 0);
                 const punchDur = punchDurRaw > 0 ? punchDurRaw : 0.4;
-                const punchElapsed = (serverNow() - punchAt) / 1000;
+                const punchElapsed = (now - punchAt) / 1000;
+                if(c.twoHanded) c.gripUntil=punchAt+punchDur*1000+2000;
                 if (punchElapsed >= punchDur) { if (p.id === myId) { p.punchAt = 0; p.punchDur = 0; } }
-                else { applyPunchAnimation(c, punchElapsed / punchDur, punchSide); }
+                else if(punchElapsed>=0) {
+                    striking=true;
+                    applyPunchAnimation(c, punchElapsed / punchDur, punchSide);
+                }
             }
             const shotAge=performance.now()-(p.castAt||-10000);
             const recoil=shotAge>=0 && shotAge<320 ? Math.sin(shotAge*Math.PI/320) : 0;
-            const combat=aimHold || channel || punchAt || shotAge<1300 || p.combatUntil>now;
+            const combat=aimHold || channel || striking || shotAge<1300 || p.combatUntil>now;
             const dodge=combat ? idle*Math.sin(now*.0042)*.052 : 0;
             c.pelvisG.position.z+=dodge;
             c.torsoG.rotation.x+=dodge*.85;
             c.torsoG.rotation.y+=recoil*(Math.sin((p.castAt||0)*.023)*.13);
             c.shoulderR.rotation.z+=recoil*.17;
             if(c.weapon && (c.twoHanded || c.cannon)){
-                const parked=recycling || (!combat && amp>.22 && !work);
-                c.holstered+=(Number(parked)-c.holstered)*(1-Math.exp(-step*19));
+                const parked=recycling || (!combat && (c.twoHanded ? !(now<c.gripUntil) : amp>.22 && !work));
+                // Soltar desde el hombro, sin llevar el codo detrás del torso.
+                if(c.twoHanded && parked && !recycling){
+                    c.stow=Math.min(1,(c.stow||0)+step/.46);
+                    c.holstered=c.stow>=.55?1:0;
+                }else{
+                    c.stow=0;
+                    c.holstered+=(Number(parked)-c.holstered)*(1-Math.exp(-step*19));
+                }
                 if(c.holstered<.005) c.holstered=0;
-                c.bladeTilt=.41*amp+.64*recoil;
-                if(c.twoHanded && !recycling && !punchAt && !channel && c.holstered<.5){
-                    c.shoulderR.rotation.set(.09,twist*.12-.36,.62+.2*aimA);
-                    c.elbowR.rotation.z=1.18-.32*aimA;
+                c.bladeTilt=striking?c.swingTilt:.41*amp+.64*recoil;
+                if(c.twoHanded && !recycling && !striking && !channel){
+                    const lift=easePose(c.stow/.55);
+                    const run=aimHold?0:easePose(amp/.75);
+                    const reach=Math.max(run,lift);
+                    const weight=1-easePose((c.stow-.55)/.45);
+                    const arm=c.shoulderR.rotation,elbow=c.elbowR.rotation;
+                    arm.x+=(.09-arm.x)*weight;
+                    arm.y+=((twist*.12-.36)*(1-reach)+.17*reach-arm.y)*weight;
+                    arm.z+=(.62+.2*aimA+.79*reach-arm.z)*weight;
+                    elbow.z+=(1.18-.32*aimA+1.24*reach-elbow.z)*weight;
+                    c.bladeTilt+=(-Math.PI/2-.26-c.bladeTilt)*reach;
+                    c.releaseGrip=Math.max(reach,1-weight);
                 }
             }
-            alignWeapon(c,aimHold?fullAim:fullAim*aimA,spell);
+            alignWeapon(c,(aimHold?fullAim:fullAim*aimA)+c.swingYaw,spell);
             if(c.weapon && c.holstered) carryWeapon(c);
             if(c.weapon && c.twoHanded && c.holstered<.15 && !channel && !recycling) supportGrip(c);
         }

@@ -421,6 +421,8 @@ function makeUniversalBagSlot(slot, record) {
         });
         cell.addEventListener('dblclick', () => {
             const def = defs[record.defId] || items[record.defId] || item;
+            if(window._gameStarted && myId===universalBagOwnerId && items[recycleMachine]?.recycler &&
+                !document.getElementById('recycler-panel').hidden) return quickRecycle(items[record.id]);
             if (isCapsule(def)) {
                 if (window._gameStarted && myId===universalBagOwnerId) return useCapsule(record.id);
                 return showToast('Usá la cápsula en la mochila dentro del juego.');
@@ -549,11 +551,6 @@ function shopCategoryItems(stock, tabsId, refresh) {
     return groups.get(tabs.dataset.category) || [];
 }
 
-function labelSpawnPrice(cell,item){
-    const level=npcDefs[item.npcId]?.level;
-    cell.dataset.cost=(level?'Nv '+level+' · ':'')+Dungeon.price(item)+' CR';
-}
-
 function renderStartShop() {
     const zone = document.getElementById('start-shop-window');
     const bagZone = document.getElementById('start-shop-bag');
@@ -596,7 +593,6 @@ function renderStartShop() {
     list.forEach((item, index) => {
         const cell = document.createElement('div');
         cell.className = 'slot';
-        labelSpawnPrice(cell,item);
         cell.onclick=()=>purchaseUniversalItem(item);
         applySlotBackground(cell, 'shop', index, true);
         setItemTooltip(cell,item);
@@ -812,7 +808,11 @@ function renderConsumables(){
             key.textContent=bindingSlot===ACTION_SLOT_COUNT+i?'TECLA':entry.key||'';
             count.className='slot-stack';
             count.textContent='×'+amount;
-            cell.append(key,count);
+            const timer=document.createElement('span');
+            timer.className='capsule-time';
+            timer.hidden=true;
+            cell.capsuleKind=def.restoreEnergy?'energy':'health';
+            cell.append(key,count,timer);
             cell.onclick=()=>{
                 if(actionLocked) return useConsumableSlot(i);
                 bindingSlot=ACTION_SLOT_COUNT+i;
@@ -837,5 +837,15 @@ function renderConsumables(){
             delete slots[i];
             saveConsumables(slots);
         };
+    }
+}
+
+function updateCapsuleLabels(now){
+    for(const cell of document.getElementById('consumable-bar').children){
+        if(!cell.capsuleKind) continue;
+        const left=Math.ceil(((capsuleReady[cell.capsuleKind]||0)-now)/1000);
+        const timer=cell.lastElementChild;
+        if(timer.hidden!==(left<=0)) timer.hidden=left<=0;
+        if(left>0 && timer.textContent!==String(left)) timer.textContent=left;
     }
 }

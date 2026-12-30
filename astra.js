@@ -185,7 +185,7 @@ const Astra = (() => {
     for(const [utility,name,lore,inputs] of [
         ['switch','Interruptor general','Enciende recolectores y reanuda trabajos propios de la sala. También permite pausarlos.',[[coil],[plate],[chip]]],
         ['restart','Relé de autoencendido','Reanuda tus máquinas tras un corte de energía. Elegí la carga necesaria desde el módulo. Las pausas manuales se respetan.',[[coil],[chip],[cell]]],
-        ['regulator','Regulador de consumo','Activá el ahorro en esta sala. Tus máquinas consumen 0,25 de energía/s y tardan cuatro veces más. Conservan el progreso. No se acumula.',[[coil],[cell],[plate]]],
+        ['regulator','Regulador de consumo','Cambiá la velocidad de las máquinas sin perder progreso. Eco 25 %, Normal 50 % y Deporte 100 %. Sin regulador funcionan en Normal.',[[coil],[cell],[plate]]],
         ['stabilizer','Estabilizador de energía','Desconecta las máquinas por etapas al bajar del 20 % de energía. Elegí hasta tres prioridades.',[[chip,3],[cell,2],[coil,3],[plate,2]]],
         ['siphon','Antena de absorción','Extrae 0,18 de energía/s de un único enemigo a 6 m. Cada enemigo alimenta una sola antena.',[[core,5],[lens,4],[coil,6],[cell,4],[chip,4]]]
     ]){

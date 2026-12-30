@@ -481,7 +481,7 @@ function updateCableFlow(working,now){
         const partner=running && typeof Astra!=='undefined' && Astra.boostPartner ? Astra.boostPartner(item,items)?.id||null : undefined;
         nodes.push({key,item,running,regulating,boosted,partner});
     }
-    const eco=!!pool?.regulator;
+    const eco=!!pool?.regulator && !pool.sport;
     if(grid.eco!==eco){
         grid.eco=eco;
         for(const edge of grid.edges.values()) paintCable(edge,null,now,eco);

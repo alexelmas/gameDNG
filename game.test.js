@@ -54,7 +54,43 @@ test('Lobby por personaje y editor por propietario', () => {
     assert.ok(!rules.canEdit(false,'a',rules.lobby('b')));
     assert.ok(rules.canEdit(false,'a','sala','a'));
     assert.ok(!rules.canEdit(false,'a','sala','b'));
-    assert.ok(rules.canEdit(true,'a','sala','b'));
+    assert.ok(!rules.canEdit(true,'a','sala','b'));
+});
+
+test('Mazmorras personales: diez spawns y solo botín para visitantes',()=>{
+    const spawn={npcId:'baba'};
+    assert.ok(rules.placementError(spawn,false,0));
+    assert.equal(rules.placementError(spawn,true,9),'');
+    assert.ok(rules.placementError(spawn,true,10));
+    for(const owner of [true,false]){
+        for(const item of [{armorPart:'pecho'},{category:'Recursos'},{category:'Componentes de reciclaje'}])
+            assert.equal(rules.placementError(item,owner,10),'');
+        assert.ok(rules.placementError({category:'Piezas',stackable:true},owner,0));
+    }
+});
+
+test('La espada sincroniza tres ataques y suelta la izquierda solo al volver',()=>{
+    const src=read('character.js'), sent=[];
+    const me={character:{twoHanded:true}};
+    const ctx=vm.createContext({myId:'p',players:{p:me},myRef:{update:v=>sent.push(v.punchSide)},serverNow:()=>100});
+    vm.runInContext(src.slice(src.indexOf('function startPunchGesture'),src.indexOf('const runFlight')),ctx);
+    function pose(side,u){
+        const c={twoHanded:me.character.twoHanded,weapon:{},releaseGrip:0};
+        for(const key of ['shoulderR','shoulderL','elbowR','elbowL','pelvisG','torsoG','headG'])
+            c[key]={rotation:{x:0,y:0,z:0,set(x,y,z){Object.assign(this,{x,y,z});}}};
+        ctx.applyPunchAnimation(c,u,side);
+        return c;
+    }
+    for(let i=0;i<4;i++) ctx.startPunchGesture(.4);
+    assert.deepEqual(sent,['alto','barrido','vuelta','alto']);
+    assert.ok(pose('alto',.31).shoulderR.rotation.z>2);
+    assert.ok(pose('alto',.73).shoulderR.rotation.z<.5);
+    assert.equal(pose('barrido',.5).releaseGrip,0);
+    assert.equal(pose('vuelta',.5).releaseGrip,1);
+    assert.ok(pose('barrido',.31).swingYaw*pose('barrido',.73).swingYaw<0);
+    me.character.twoHanded=false;
+    assert.equal(pose('R',.5).elbowR.rotation.x,-Math.PI/2);
+    assert.equal(pose('L',.5).elbowL.rotation.x,Math.PI/2);
 });
 
 test('Límite de pincel, repintado, borrado, mapas anteriores y origen', () => {
@@ -381,7 +417,7 @@ test('La ampliación cuesta 10 CR por pieza y no se compra sin fondos',async()=>
 
 test('Restaurar lleva las cuatro esquinas a cero sin eliminar alturas contiguas',()=>{
     const floorHeights={'0_0':4,'0_1':6,'1_0':7,'1_1':8};
-    const ctx=vm.createContext({floorHeights,canBuild:true,CELL_SIZE:2,brushSize:1,floorTiles:{'0_0':'grid'},
+    const ctx=vm.createContext({floorHeights,canEditFloor:()=>true,CELL_SIZE:2,brushSize:1,floorTiles:{'0_0':'grid'},
         tileKey:(x,z)=>x+'_'+z,db:{ref:()=>({update:patch=>{
             for(const [key,value] of Object.entries(patch)) floorHeights[key.split('/').pop()]=value;
         }})}});
@@ -1011,7 +1047,7 @@ test('Una mecánica sin daño directo combina estados y solo interrumpe el lanza
 test('Al reconectar se ignoran coordenadas anteriores y se conserva el progreso',async()=>{
     const old={online:true,x:45,y:7,z:99,health:38,maxHealth:120,actionBar:['a'],level:5,xp:10};
     let joined,cleanup;
-    const ctx=vm.createContext({myId:'p',myName:'P',myRole:null,currentUser:null,ROLE_IDS:[],
+    const ctx=vm.createContext({arenaBase:null,myId:'p',myName:'P',myRole:null,currentUser:null,ROLE_IDS:[],
         BASE_STATS:{health:100,damage:1},Dungeon:rules,updateFloorTiles(){},terrainHeightAt:()=>2,
         chosenPassives:{},characterEntryPoint:()=>({x:1,z:1}),syncStats(){},syncPlayerFromDb(){},applyNpcControl(){},
         getActiveEffectsFor:()=>[],document:{getElementById:()=>({})},
@@ -1250,23 +1286,18 @@ test('Los tiempos de la placa NPC respetan el casteo y el orden de la rotación'
     assert.equal(ctx.mechanicTimers({nextCastAt:7000},[choices[0]],5000)[0].fraction,.5);
 });
 
-test('El borde de detección respeta la visión y se apaga al salir de alcance',()=>{
-    const npc={x:2,z:0,health:1};
+test('El borde rojo se activa solo al recibir impactos y se apaga al vencer el aviso',()=>{
     let detected;
-    const ctx=vm.createContext({myId:'p',players:{p:{x:0,z:0,health:10}},enemies:{npc},npcDefs:{},
-        npcOuterVisionRadius:()=>4,sight:{visible:()=>true},document:{getElementById:id=>{
-            assert.equal(id,'player-info-panel');
-            return {classList:{toggle:(name,on)=>{assert.equal(name,'detected');detected=on}}};
-        }}});
+    const ctx=vm.createContext({myId:'p',players:{p:{health:10}},enemies:{npc:{health:1,x:0,z:0,targetId:'p'}},
+        serverNow:()=>1000,document:{getElementById:()=>({classList:{toggle:(name,on)=>detected=on}})}});
     const start=game.indexOf('function updateDetectedWarning(');
     vm.runInContext(game.slice(start,game.indexOf('\n        }',start)+10),ctx);
     ctx.updateDetectedWarning();
-    assert.equal(detected,true);
-    npc.x=5;
-    ctx.updateDetectedWarning();
     assert.equal(detected,false);
-    npc.x=2;
-    ctx.sight.visible=()=>false;
+    ctx.players.p.hitWarningUntil=1200;
+    ctx.updateDetectedWarning();
+    assert.equal(detected,true);
+    ctx.serverNow=()=>1201;
     ctx.updateDetectedWarning();
     assert.equal(detected,false);
 });
@@ -1378,10 +1409,10 @@ test('Las tiradas visibles de necesidad determinan el ganador y el refugio no ti
     assert.deepEqual(rules.rollLoot({personal:true,eligible:{a:'A'},votes:{a:1}},assert.fail),{winner:'a',rolls:[]});
 });
 
-test('Escape cierra ventanas antes de preguntar y solo confirma al volver a pulsar',()=>{
+test('Escape cierra las ventanas y el diálogo sin cambiar de sala',()=>{
     const events={};
     let windows=1,exits=0;
-    const dialog={classList:{toggle(){}},open:false,showModal(){this.open=true}};
+    const dialog={classList:{toggle(){}},open:false,close(){this.open=false},showModal(){this.open=true}};
     const ctx=vm.createContext({
         window:{_gameStarted:true,addEventListener:(k,f)=>events[k]=f},
         document:{getElementById:id=>id==='leave-dungeon'?dialog:{click:()=>exits++}},
@@ -1397,7 +1428,8 @@ test('Escape cierra ventanas antes de preguntar y solo confirma al volver a puls
     events.keydown({...esc,repeat:true});
     assert.equal(exits,0);
     events.keydown(esc);
-    assert.equal(exits,1);
+    assert.equal(exits,0);
+    assert.equal(dialog.open,false);
 });
 
 test('Una baja de un invitado reparte una sola tarjeta aunque el coordinador también la reclame',async()=>{
@@ -1609,7 +1641,7 @@ test('Reciclar ocupa las casillas liberadas, suma pilas y rechaza faltantes y du
 });
 test('Las cápsulas respetan ambos niveles límite, la vida máxima y el consumo unitario',()=>{
     const me={health:1,maxHealth:7000}, items={}, writes=[];
-    const ctx=vm.createContext({players:{p:me},myId:'p',items,showToast(){},
+    const ctx=vm.createContext({players:{p:me},myId:'p',items,serverNow:()=>100,showToast(){},
         commitInventory:update=>writes.push(update)});
     vm.runInContext(read('inventory.js')+'\n'+read('production.js'),ctx);
     for(const [tier,low,high,hp] of [[1,1,10,300],[2,10,20,1000],[3,20,30,5000]]){
@@ -1771,13 +1803,13 @@ test('Recicladora: la armadura guardada dentro y su componente se intercambian e
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(writes.length,1);
     const result=writes[0]['instances/items/new'];
-    assert.equal(result.location.work.end,12000);
+    assert.equal(result.location.work.end,22000);
     ctx.instances={new:JSON.parse(JSON.stringify(result))};
     ctx.items.new=ctx.instances.new;
     ctx.restoreStationJobs();
-    now=11000;ctx.tickStationJobs(now);
+    now=21000;ctx.tickStationJobs(now);
     assert.equal(controls['recycle-confirm'].textContent,'RECICLANDO · 1 s');
-    now=12000;ctx.tickStationJobs(now);
+    now=22000;ctx.tickStationJobs(now);
     assert.equal(vm.runInContext('recycleJob',ctx),null);
     assert.equal(writes.length,1);
     const patch=writes[0];
@@ -1799,7 +1831,7 @@ test('Recicladora: colocar guarda el objeto dentro y lo saca de la mochila',asyn
     const stored={id:'stored',defId:'comida',ownerId:'p',slot:2,stackCount:1,stackable:true,location:{type:'container',containerId:'recycler'}};
     const writes=[],messages=[];
     const ctx=vm.createContext({Dungeon:rules,Astra,universalBag:{},universalEquipment:{},items:{recycler:machine,ore,plate,stored},instances:{ore,plate,stored},
-        myId:'p',players:{p:{health:100,x:0,z:0}},selectedWorldItemId:'recycler',activeDungeonId:'room',
+        myId:'p',players:{p:{health:100,x:0,z:0}},selectedWorldItemId:'recycler',PICKUP_RANGE:4,activeDungeonId:'room',
         slotOf:o=>o.slot??0,getZoneItems:()=>[ore,plate],freeBagSlots:()=>[3],
         containerContents:id=>Object.values(ctx.items).filter(o=>o.location?.containerId===id),
         makeSplitInstanceData:(defId,location,slot,equipped,amount)=>({id:'split1',data:{id:'split1',defId,ownerId:'p',equipped:false,slot,stackCount:amount,location}}),
@@ -1850,9 +1882,9 @@ test('Crafteo: al terminar el item espera en la mesa y recolectar lo pasa a la m
     assert.equal(writes[0]['instances/items/made1'].location.bagSlot,1);
     assert.equal(writes[0]['instances/items/ore/stackCount'],0);
     assert.deepEqual(overhead,[]);
-    assert.equal(writes[0]['instances/items/made1'].location.work.end,61000);
+    assert.equal(writes[0]['instances/items/made1'].location.work.end,121000);
     assert.equal(messages.length,0);
-    ctx.serverNow=()=>61000;
+    ctx.serverNow=()=>121000;
     ctx.items.made1={...writes[0]['instances/items/made1'],stackable:true};
     assert.ok(ctx.collectCrafted('desk'));
     await new Promise(resolve=>setImmediate(resolve));
@@ -1950,11 +1982,11 @@ test('Dos cosechas conservan sus tiempos de entrega al reconectar',async()=>{
 test('Controles del item: recoger, mover y girar quedan bajo el botón desplegable',()=>{
     const makeEl=()=>({hidden:false,textContent:'',disabled:false,style:{},classList:{toggle(){}}});
     const els={};
-    for(const id of ['world-item-controls','machine-heading','machine-name','machine-rate','network-control','restart-percent','pause-machine','upgrade-machine','world-controls-expand','collect-item','world-rot-left','world-rot-right','world-up','world-down','world-reposition','delete-world-item'])
+    for(const id of ['world-item-controls','power-modes','machine-heading','machine-name','machine-rate','network-control','restart-percent','pause-machine','upgrade-machine','world-controls-expand','collect-item','world-rot-left','world-rot-right','world-up','world-down','world-reposition','delete-world-item'])
         els[id]=makeEl();
     const ctx=vm.createContext({
         document:{getElementById:id=>els[id]},
-        items:{it:{id:'it',ownerId:'p',location:{type:'world',x:0,z:0}}},
+        items:{it:{id:'it',name:'Cofre',ownerId:'p',location:{type:'world',x:0,z:0}}},
         players:{p:{x:0,z:0}},myId:'p',selectedWorldItemId:'it',worldPlacement:null,camera:{},
         isDecorLocked:()=>false,WORLD_ITEM_UI_RANGE:7,hoverControlId:null,worldControlsMouseOver:true,worldControlsHoverUntil:0,worldControlsExpandedFor:null,
         performance:{now:()=>1000},serverNow:()=>1000,
@@ -1968,6 +2000,17 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     vm.runInContext(game.slice(game.indexOf('function updateWorldItemControlsPosition'),game.indexOf('function findBagStack')),ctx);
     ctx.updateWorldItemControlsPosition();
     assert.equal(els['world-item-controls'].hidden,false);
+    assert.equal(els['machine-name'].textContent,'Cofre');
+    ctx.items.far={id:'far',location:{type:'world',x:50,z:0}};
+    ctx.hoverControlId='far';
+    ctx.worldControlsHoverUntil=4000;
+    ctx.worldControlsMouseOver=false;
+    ctx.updateWorldItemControlsPosition();
+    ctx.updateWorldItemControlsPosition();
+    assert.equal(els['world-item-controls'].hidden,true);
+    ctx.worldControlsMouseOver=true;
+    ctx.updateWorldItemControlsPosition();
+    assert.equal(els['machine-rate'].hidden,true);
     assert.equal(els['world-controls-expand'].textContent,'>');
     assert.equal(els['collect-item'].hidden,true);
     assert.equal(els['world-rot-left'].hidden,true);
@@ -1984,7 +2027,7 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     let t=1200;
     ctx.stationId=null;
     ctx.items.printer={id:'printer',name:'Impresora 3D',ownerId:'p',craftStation:true,location:{type:'world',x:1,z:1}};
-    Object.assign(ctx,{Astra,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
+    Object.assign(ctx,{Astra,looseItem:()=>false,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
         _hoverCheckAt:0,mouseNdc:{},hoverEnemyId:null,draggingItemId:null,isStartScreenOpen:()=>false,
         sight:null,worldItemMeshes:{printer:{}},worldItemRootOf:()=>'printer',enemyUnderPointer:()=>null,
         setHoveredWorldItem(){},worldControlsDismissed:false,WORLD_CONTROLS_HIDE_MS:3000,raycaster:{setFromCamera(){},intersectObjects:()=>[{object:{}}]}});
@@ -1995,14 +2038,14 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     assert.equal(els['world-item-controls'].hidden,false);
     assert.equal(els['world-item-controls'].controlId,'printer');
     assert.equal(els['machine-name'].textContent,'Impresora 3D');
-    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
     ctx.instances={job:{ownerId:'p'}};
     ctx.stationJobs.set('printer',{end:6000,outputId:'job'});
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
     ctx.stationJobs.get('printer').pausedAt=900;
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'1,25 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
     assert.equal(ctx.selectedWorldItemId,'it');
     t+=2;
     ctx.updateWorldItemControlsPosition();
@@ -2091,13 +2134,13 @@ test('Energía separada: spells gastan del personaje y las máquinas de la sala,
     close(started.rooms.lobby.value,100);
     close(started.character.value,50);
     const done=Energy.advance(started,10000,'lobby');
-    close(done.rooms.lobby.value,87.5);
+    close(done.rooms.lobby.value,93.75);
     assert.equal(Object.keys(done.rooms.lobby.jobs).length,0);
     close(done.character.value,60);
     // Otra sala nace llena y no hereda el gasto de la anterior.
     const elsewhere=Energy.advance(done,10000,'dungeon');
     close(elsewhere.rooms.dungeon.value,100);
-    close(elsewhere.rooms.lobby.value,87.5);
+    close(elsewhere.rooms.lobby.value,93.75);
     // Sin energía en la sala no arranca la máquina, pero el spell sí puede salir.
     const dry={character:{value:90,at:0,max:100,regen:1},
         rooms:{lobby:{value:10,at:0,max:100,regen:0,jobs:{}}},batteries:{}};
@@ -2112,11 +2155,11 @@ test('La energía del refugio se traslada una sola vez sin afectar a las mazmorr
     const pool={value:50,at:0,max:100,regen:1,jobs:{grow_1:5000}};
     const state={character:{...pool,jobs:{}},rooms:{home_a:pool,cueva:pool},batteries:{home_a:2}};
     const next=Energy.advance(state,1000,'home_a_1','home_a');
-    assert.equal(next.rooms.home_a_1.value,51.75);
-    assert.equal(next.rooms.cueva.value,49.75);
+    assert.equal(next.rooms.home_a_1.value,52.375);
+    assert.equal(next.rooms.cueva.value,50.375);
     assert.equal(next.rooms.home_a,undefined);
     assert.equal(next.batteries.home_a_1,2);
-    assert.equal(Energy.advance(next,2000,'home_a_1','home_a').rooms.home_a_1.value,53.5);
+    assert.equal(Energy.advance(next,2000,'home_a_1','home_a').rooms.home_a_1.value,54.75);
 });
 
 test('Una estación compartida sigue activa hasta que termina el último trabajo',()=>{
@@ -2160,14 +2203,14 @@ test('La luz, la broca y el cabezal vuelven al reposo al detenerse la estación'
     assert.equal(head.position.x,0);
 });
 
-test('Reciclaje: diez segundos por la primera unidad y cinco por cada una adicional, incluidas las pilas',()=>{
+test('Reciclaje normal: veinte segundos por la primera unidad y diez por cada una adicional, incluidas las pilas',()=>{
     const ctx=vm.createContext({...powerDefaults,});
     vm.runInContext(read('production.js'),ctx);
     assert.equal(ctx.recycleSeconds([]),0);
-    assert.equal(ctx.recycleSeconds([{amount:1}]),10);
-    assert.equal(ctx.recycleSeconds([{amount:1},{amount:1}]),15);
-    assert.equal(ctx.recycleSeconds([{amount:3},{amount:1}]),25);
-    assert.equal(ctx.recycleSeconds([{amount:10}]),55);
+    assert.equal(ctx.recycleSeconds([{amount:1}]),20);
+    assert.equal(ctx.recycleSeconds([{amount:1},{amount:1}]),30);
+    assert.equal(ctx.recycleSeconds([{amount:3},{amount:1}]),50);
+    assert.equal(ctx.recycleSeconds([{amount:10}]),110);
 });
 
 test('Los muros siguen el perímetro de la sala y cambian al ampliar o borrar losetas',()=>{
@@ -2696,7 +2739,7 @@ test('El atajo conserva la cápsula con energía llena y recarga solo al persona
     assert.equal(writes.length,1);
     assert.equal(writes[0]['playerInventoryState/p/energy/character'].value,100);
     assert.equal(writes[0]['instances/items/cap/stackCount'],1);
-    assert.equal(Object.keys(writes[0]).length,2);
+    assert.equal(writes[0]['playerInventoryState/p/capsuleReady/energy'],31000);
 });
 
 function npcArena(){
@@ -2731,7 +2774,8 @@ test('El tirador rodea el obstáculo antes de lanzar un proyectil',()=>{
         npcVisionRadius:()=>15,npcOuterVisionRadius:()=>30,getEnemySpeedFactor:()=>1,terrainHeightAt:()=>0,
         serverNow:Date.now,beginMechanic(){assert.ok(!ctx.npcLineBlocked(enemy,player));return false},
         db:{ref:path=>({push:()=>({key:'shot'}),set:s=>shots.push(s),update:u=>Object.assign(enemy,u)})}});
-    vm.runInContext(game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
+    vm.runInContext(game.slice(game.indexOf('function separateNpc('),game.indexOf('function npcNextStep('))+
+        game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
     ctx.coverGrid.add({left:-.5,right:.5,top:-2,bottom:4});
     for(let i=0;i<40 && !shots.length;i++){
         const previous={...enemy};
@@ -2944,7 +2988,7 @@ test('El recolector inicial se instala en casa y permite cosechar sin recoger la
         terrainHeightAt:()=>0,canPlaceOnTiles:()=>true,placementOverlapsItem:()=>false,isArmorItem:()=>false,
         serverNow:()=>5,showToast(){},commitInventory:u=>{patch=u;return true}});
     vm.runInContext(read('inventory.js')+'\n'+read('production.js')+'\n'+
-        game.slice(game.indexOf('function worldItemDespawns('),game.indexOf('function handleDrop('))+
+        game.slice(game.indexOf('function looseItem('),game.indexOf('function handleDrop('))+
         game.slice(game.indexOf('function machineRoom('),game.indexOf('function craftAvailability('))+
         game.slice(game.indexOf('function startPickup('),game.indexOf('function worldItemDespawnTick(')),ctx);
     assert.equal(ctx.recycleCandidate(id),false);
@@ -3045,7 +3089,7 @@ test('El retiro parcial conserva el avance y permite volver a llenar el depósit
     let now=1000,capacity=0;
     const machine={...Astra.catalog['astra-mod-agua'],id:'well',location:{type:'world',idle:true,tier:0}};
     const path='instances/items/well/location',energyPath='playerInventoryState/p/energy/rooms/home';
-    const pool={value:100,max:100,regen:1.125,at:now,jobs:{}};
+    const pool={regulator:'r',sport:true,value:100,max:100,regen:1.125,at:now,jobs:{}};
     const state={character:pool,rooms:{home:pool},batteries:{}};
     const bag=[],messages=[];
     const ctx=vm.createContext({Astra,myId:'p',activeDungeonId:'home',tradingNow:false,instances:{},items:{well:machine},
@@ -3130,7 +3174,7 @@ test('Pausar congela el trabajo y el gasto aunque se reconecte tras la entrega o
     vm.runInContext(read('energy.js')+'\n'+read('production.js')+"\npowerOwner='p';powerState=state;",ctx);
     ctx.restoreStationJobs();
     ctx.toggleMachinePause('desk');
-    assert.equal(state.rooms.home.value,77.5);
+    assert.equal(state.rooms.home.value,78.75);
     assert.equal(state.rooms.home.jobs.craft_desk,undefined);
     now=103000;
     ctx.restoreStationJobs();
@@ -3139,7 +3183,7 @@ test('Pausar congela el trabajo y el gasto aunque se reconecte tras la entrega o
     ctx.toggleMachinePause('desk');
     assert.equal(result.location.work.end,111000);
     assert.equal(state.rooms.home.jobs.craft_desk,111000);
-    assert.equal(state.rooms.home.value,77.5);
+    assert.equal(state.rooms.home.value,78.75);
     ctx.restoreStationJobs();
     assert.ok(ctx.activeStations({},now).has('desk'));
     assert.equal(Astra.stock({pausedAt:3000,unitMs:1500,stockAt:1000,readyAt:8500},now),1);
@@ -3163,7 +3207,8 @@ test('La tienda admite spawns publicados anteriores y diez balizas con NPC, mode
                 else items[path.split('/')[2]].location.lastSpawnEventAt=value;
             }
         }})}});
-    vm.runInContext(game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
+    vm.runInContext(game.slice(game.indexOf('function separateNpc('),game.indexOf('function npcNextStep('))+
+        game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
     const seen=new Set();
     let price=0,level=0;
     for(const def of stock){
@@ -3243,7 +3288,7 @@ test('Interruptor general arranca, pausa y reanuda sin cobrar dos veces ni afect
         }});
     vm.runInContext(read('energy.js')+'\n'+read('production.js')+"\npowerOwner='p';powerState=state;",ctx);
     ctx.switchMachines('s');
-    assert.equal(items.m.location.readyAt,301000);
+    assert.equal(items.m.location.readyAt,601000);
     assert.equal(state.rooms.home.value,100);
     assert.ok(items.o.location.idle && items.p.location.idle);
     now=11000;
@@ -3253,8 +3298,8 @@ test('Interruptor general arranca, pausa y reanuda sin cobrar dos veces ni afect
     assert.deepEqual(Object.keys(state.rooms.home.jobs),[]);
     now=81000;
     ctx.switchMachines('s');
-    assert.equal(items.m.location.readyAt,371000);
-    assert.equal(state.rooms.home.jobs.grow_m,371000);
+    assert.equal(items.m.location.readyAt,671000);
+    assert.equal(state.rooms.home.jobs.grow_m,671000);
     assert.equal(state.rooms.home.value,100);
     assert.equal(state.batteries.home,1);
     assert.equal(Astra.stock(items.m.location,now),0);
@@ -3298,7 +3343,7 @@ test('Las máquinas se cablean sin batería ni interruptor en cada isla de suelo
 test('Sobrecarga: arranque con saldo mínimo, corte preciso y recarga sin reanudar tareas',()=>{
     const ctx=vm.createContext({});
     const E=vm.runInContext(read('energy.js')+'\nEnergy;',ctx);
-    const pool={value:1,at:1000,max:100,regen:1,jobs:{}};
+    const pool={regulator:'r',sport:true,value:1,at:1000,max:100,regen:1,jobs:{}};
     let state={character:{...pool,value:60},rooms:{r:pool},batteries:{}};
     for(const key of ['craft_d','grow_h','recycle_b','grow_g']){
         state=E.spend(state,0,key,60000,'r');
@@ -3333,7 +3378,7 @@ test('Sobrecarga: arranque con saldo mínimo, corte preciso y recarga sin reanud
 
 test('Los trabajos que terminan antes del corte reducen el consumo y conservan su resultado',()=>{
     const E=vm.runInNewContext(read('energy.js')+'\nEnergy;');
-    const pool={value:5,at:1000,max:100,regen:0,jobs:{short:2000,long:30000}};
+    const pool={regulator:'r',sport:true,value:5,at:1000,max:100,regen:0,jobs:{short:2000,long:30000}};
     const state={character:{...pool,jobs:{}},rooms:{r:pool}};
     const result=E.advance(state,60000,'r').rooms.r;
     assert.equal(result.outages.long.at,4000);
@@ -3343,7 +3388,7 @@ test('Los trabajos que terminan antes del corte reducen el consumo y conservan s
 
 test('Al recargar se reanuda desde el corte sin perder el lote',async()=>{
     let now=5000;
-    const pool={value:1,at:1000,max:100,regen:1,jobs:{craft_desk:11000}};
+    const pool={regulator:'r',sport:true,value:1,at:1000,max:100,regen:1,jobs:{craft_desk:11000}};
     const state={character:{...pool,jobs:{}},rooms:{home:pool},batteries:{}};
     const out={id:'out',ownerId:'p',location:{type:'container',containerId:'desk',pending:true,work:{kind:'craft',start:1000,end:11000}}};
     const writes=[];
@@ -3421,7 +3466,7 @@ test('Cinco módulos económicos aceleran solo el proceso correspondiente sin ac
             assert.equal(Astra.productionFactor(machine,items),matches ? .8 : 1);
             assert.equal(Astra.productionFactor({...machine,ownerId:'q'},items),1);
             if(base.renewable) assert.equal(Astra.unitTime(machine,0,items),matches?48000:60000);
-            else assert.equal(ctx.printSeconds({craftTime:60},Astra.productionFactor(machine,items)),matches?48:60);
+            else assert.equal(ctx.printSeconds({craftTime:60},Astra.productionFactor(machine,items)),matches?96:120);
         }
     }
 });
@@ -3523,14 +3568,14 @@ test('Regulador de consumo conserva avances, pausas y entregas al cambiar de vel
     vm.runInContext(read('energy.js')+'\n'+read('production.js')+'\n'+
         read('services.js').split('function waitForCraft(')[0].slice(read('services.js').indexOf('function printSeconds('))+
         "\npowerOwner='p';powerState=state;roomPowerReady=true;",ctx);
-    ctx.switchMachines('r');
+    ctx.regulateMachines('r','Eco');
     assert.equal(state.rooms.home.regulator,'r');
     assert.equal(Astra.stock(g.location,now),2);
-    assert.equal(state.rooms.home.jobs.grow_g,113000);
-    assert.equal(state.rooms.home.jobs.craft_d,121000);
-    assert.equal(records.a.location.work.start,81000);
-    assert.equal(records.b.location.work.end,121000);
-    assert.equal(records.c.location.work.end,120000);
+    assert.equal(state.rooms.home.jobs.grow_g,107000);
+    assert.equal(state.rooms.home.jobs.craft_d,111000);
+    assert.equal(records.a.location.work.start,91000);
+    assert.equal(records.b.location.work.end,111000);
+    assert.equal(records.c.location.work.end,110000);
     assert.equal(records.c.location.work.pausedAt,100000);
     assert.equal(state.rooms.home.jobs.recycle_bin,undefined);
     assert.equal(records.other.location.work.end,106000);
@@ -3541,16 +3586,19 @@ test('Regulador de consumo conserva avances, pausas y entregas al cambiar de vel
     assert.equal(ctx.recycleSeconds([{amount:2}]),60);
     assert.equal(ctx.recycleSeconds([{amount:2}],true),60);
     const offline=powerDefaults.Energy.advance(JSON.parse(JSON.stringify(state)),130000,'home');
-    assert.equal(offline.rooms.home.value,72);
+    assert.equal(offline.rooms.home.value,76);
     now+=2000;
-    ctx.switchMachines('r');
+    ctx.regulateMachines('r','Deporte');
     assert.equal(state.rooms.home.value,79);
+    assert.equal(state.rooms.home.sport,true);
+    assert.equal(g.location.unitMs,500);
+    ctx.regulateMachines('r','Normal');
     assert.equal(state.rooms.home.regulator,undefined);
     assert.equal(g.location.unitMs,1000);
-    assert.equal(Astra.stock(g.location,now),2);
+    assert.equal(Astra.stock(g.location,now),3);
     assert.equal(Astra.stock(g.location,now+500),3);
-    assert.equal(state.rooms.home.jobs.grow_g,105500);
-    assert.equal(records.a.location.work.end,107500);
+    assert.equal(state.rooms.home.jobs.grow_g,105000);
+    assert.equal(records.a.location.work.end,107000);
     assert.equal(records.c.location.work.end,105000);
 });
 
@@ -3582,12 +3630,12 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
     const pending=[],collected=[];
     const job={recipeId:'a',start:1000,duration:60000,copies:2};
     const ctx=vm.createContext({document:{getElementById:el,createElement:node,querySelectorAll:()=>[tab]},
-        Astra,Dungeon:rules,workshop:{level:1,xp:0},craftGroup:'basic',selectedCraftRecipeId:'a',
+        ...powerDefaults,Astra,Dungeon:rules,workshop:{level:1,xp:0},craftGroup:'basic',selectedCraftRecipeId:'a',
         items:{},myId:'p',instances:{},defs:{part:{name:'Bobina'},device:{name:'Medidor',utility:'meter'},box:{name:'Caja',containerSlots:8}},
         craftRecipes:{a:{id:'a',name:'Caja',resultId:'box'},b:{id:'b',name:'Medidor',resultId:'device'},
             c:{id:'c',name:'Bobina',resultId:'part'}},
         craftDragging:false,stationId:'desk',stationJobs:new Map([['desk',job]]),serverNow:()=>2000,
-        craftPendingAt:()=>pending,craftAvailability:r=>({canCraft:true,limit:1,resultDef:{},
+        craftPendingAt:()=>pending,craftAvailability:r=>({canCraft:true,maxCopies:2,limit:1,resultDef:{},
             rows:r.id==='b'?[{defId:'part',need:1,have:1}]:[]}),craftBagCounts:()=>new Map(),
         craftSquare:node,craftDefName:id=>id,craftTimeLabel:String,printSeconds:()=>60,craftSearchText:String,
         setItemTooltip(){},appendSlotIcon(){},tradingNow:false,recycleStoredAmount:()=>2,collectCrafted:id=>collected.push(id)});
@@ -3601,8 +3649,9 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
     el('craft-search').oninput();
     el('craft-recipes').children[0].onclick();
     assert.equal(ctx.selectedCraftRecipeId,'b');
-    assert.ok(!el('craft-result-slot').children[0].draggable);
-    assert.ok(el('craft-submit').hidden);
+    assert.ok(el('craft-result-slot').children[0].draggable);
+    assert.equal(el('craft-submit').hidden,false);
+    assert.match(el('craft-submit').textContent,/PONER EN COLA/);
     el('craft-ingredients').children[0].onclick();
     assert.equal(ctx.selectedCraftRecipeId,'c');
     assert.equal(el('craft-job-name').textContent,'Caja × 2');
@@ -3641,7 +3690,7 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
 test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',()=>{
     const ctx=vm.createContext({});
     const E=vm.runInContext(read('energy.js')+'\nEnergy;',ctx);
-    const home={at:1000,value:3,max:100,regen:1,jobs:{grow_g:7000,craft_d:41000},autoStart:{id:'relay',percent:20}};
+    const home={regulator:'r',sport:true,at:1000,value:3,max:100,regen:1,jobs:{grow_g:7000,craft_d:41000},autoStart:{id:'relay',percent:20}};
     const state={character:{...home,jobs:{}},rooms:{home}};
     const records={
         g:{ownerId:'p',location:{type:'world',startAt:1000,stockAt:1000,unitMs:1200,readyAt:7000}},
@@ -3682,7 +3731,7 @@ test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',(
 
 test('El relé conserva varios ciclos offline y permite cancelar la espera o reanudar a mano',()=>{
     const E=powerDefaults.Energy;
-    const home={at:1000,value:3,max:100,regen:1,jobs:{grow_g:51000,recycle_d:51000},autoStart:{id:'relay',percent:30}};
+    const home={regulator:'r',sport:true,at:1000,value:3,max:100,regen:1,jobs:{grow_g:51000,recycle_d:51000},autoStart:{id:'relay',percent:30}};
     const state={character:{...home,jobs:{}},rooms:{home}};
     const saved=E.advance(state,60000,'home');
     assert.equal(saved.rooms.home.waiting.grow_g.at,53000);
@@ -3731,9 +3780,9 @@ test('El modo ECO recalcula el tiempo en espera y apagar todo cancela el reinici
             }
         }});
     vm.runInContext(read('energy.js')+'\n'+read('production.js')+"\npowerState=data;powerOwner='p';roomPowerReady=true;",ctx);
-    ctx.switchMachines('eco');
-    assert.equal(data.rooms.home.waiting.grow_g.end,24000);
-    assert.equal(powerDefaults.Energy.advance(data,24000,'home').rooms.home.jobs.grow_g,44000);
+    ctx.regulateMachines('eco','Eco');
+    assert.equal(data.rooms.home.waiting.grow_g.end,14000);
+    assert.equal(powerDefaults.Energy.advance(data,24000,'home').rooms.home.jobs.grow_g,34000);
     ctx.switchMachines('s');
     assert.equal(data.rooms.home.waiting,undefined);
     assert.equal(data.rooms.home.autoStart.percent,20);
@@ -3763,7 +3812,8 @@ test('La Baba de neón golpea, canaliza y espera un minuto desde su muerte',()=>
                     else ctx.enemies.spawn_b=v;
                 }
             }})}});
-    vm.runInContext(game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
+    vm.runInContext(game.slice(game.indexOf('function separateNpc('),game.indexOf('function npcNextStep('))+
+        game.slice(game.indexOf('function npcTick('),game.indexOf('function connectNPCs(')),ctx);
     ctx.npcTick();
     assert.equal(enemy.lastAttackKind,'punch');
     assert.equal(player.health,100-def.damage);
@@ -3875,7 +3925,7 @@ test('Cada mejora tiene una máquina propia y las sobrantes quedan apagadas',()=
 });
 test('El consumo de módulos termina exactamente con cada trabajo incluso sin conexión',()=>{
     const {Energy}=powerDefaults;
-    const pool={at:0,max:100,value:80,regen:0,controls:1,boosters:{craft_p:true},jobs:{craft_p:1000,grow_b:2000}};
+    const pool={regulator:'r',sport:true,at:0,max:100,value:80,regen:0,controls:1,boosters:{craft_p:true},jobs:{craft_p:1000,grow_b:2000}};
     const state={character:{at:0,max:100,value:100,regen:0},rooms:{home:pool}};
     const after=Energy.advance(state,60000,'home').rooms.home;
     assert.ok(Math.abs(after.value-(80-2.52-1.26))<1e-6);
@@ -3949,7 +3999,11 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
         items:{},getZoneItems:()=>[],isInventoryBagItem:()=>true,floorTiles:{},terrainHeightAt:()=>0,npcPathCache:{},tradingNow:false,
         pointerOnCanvas:true,sight:null,raycaster:{ray:{distanceSqToSegment:()=>.2}},setItemTooltip(){},
         placeTargetRing:(ring,actor)=>({visible:!!actor}),findBagStack:()=>null,freeBagSlots:()=>[1],
-        makeCraftInstance:defId=>({id:'item',data:{defId}}),commitInventory:(updates,done)=>done(),scheduleRenderUI(){},showToast(){},
+        visitorReputation:{},craftSquare:(id,count)=>({id,count,className:'slot'}),
+        makeCraftInstance:defId=>({id:'item',data:{defId}}),commitInventory:(updates,done)=>{
+            assert.equal(updates['playerInventoryState/p/visitorReputation/Vega'],(ctx.visitorReputation.Vega||0)+1);
+            done();
+        },scheduleRenderUI(){},showToast(){},
         CELL_SIZE:2,lockedFloor:()=>false,blockedByHitbox:()=>false,npcLineBlocked:()=>false,
         npcNextStep:(actor,x,z)=>({x,z})
     });
@@ -3958,7 +4012,7 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     assert.equal(scene.size,0);
     now+=901000;ctx.updateSocial(now);
     assert.equal(scene.size,5);
-    for(const guest of scene) assert.equal(guest.size,.5);
+    for(const guest of scene) assert.equal(guest.size,.55);
     now+=180000;ctx.updateSocial(now);
     assert.equal(scene.size,5);
     ctx.sight={visible:()=>false};
@@ -3970,10 +4024,11 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     const shop=nodes.find(n=>n.className==='visit-shop');
     const offers=()=>shop.children.filter(n=>n.className==='visit-offer');
     assert.equal(offers().length,2);
-    const purchased=offers()[0].textContent;
+    const purchased=offers()[0].children[2].children[0].id;
     offers()[0].onclick();
     assert.equal(offers().length,1);
-    assert.notEqual(offers()[0].textContent,purchased);
+    assert.notEqual(offers()[0].children[2].children[0].id,purchased);
+    assert.equal(ctx.visitorReputation.Vega,1);
     shop.children.find(n=>n.className==='visit-close').onclick();
     assert.equal(scene.size,5);
     ctx.clickVisitor();
@@ -4010,7 +4065,8 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     ctx.items.printer={id:'printer',craftStation:true,location:{type:'world',x:11,z:1}};
     now+=15000;ctx.updateSocial(now);
     now+=500;ctx.updateSocial(now);
-    assert.ok(nodes.some(n=>n.textContent?.includes('esta impresora')));
+    assert.ok([...scene].some(v=>v.position.x===9));
+    assert.ok(!nodes.some(n=>n.textContent?.includes('esta impresora')));
     ctx.clickVisitor();
     now=1211100;ctx.updateSocial(now);
     assert.ok(nodes.some(n=>n.textContent?.includes('vendré la próxima')));
@@ -4156,6 +4212,14 @@ test('Caja abierta: pila entera, separación con Shift y doble clic antes de equ
     answer='3';dest.drop(event);
     assert.equal(writes[1]['instances/items/ore/stackCount'],6);
     assert.equal(writes[1]['instances/items/split'].stackCount,3);
+    ctx.recycleMachine='r';
+    items.r={id:'r',recycler:true};
+    let recycled;
+    ctx.quickRecycle=item=>recycled=item.id;
+    src.dblclick(event);
+    assert.equal(recycled,ore.id);
+    assert.equal(writes.length,2);
+    ctx.recycleMachine=null;
     src.dblclick(event);
     assert.equal(writes[2]['instances/items/stored/stackCount'],13);
     cell(coat).dblclick(event);
@@ -4193,4 +4257,417 @@ test('Vida baja: al fallar la transacción se cura por la ruta de la cápsula si
     p.health=20;hp=90;await tick();
     hp=0;await tick();
     assert.deepEqual(writes,[32,36]);
+});
+
+
+test('Impresora: dos recetas descuentan materiales al confirmar y comparten un único consumo',async()=>{
+    let now=1000;
+    const room={value:100,max:100,at:now,regen:1,jobs:{}};
+    const state={rooms:{home:room},character:{...room}};
+    const instances={ore:{id:'ore',defId:'ore',ownerId:'p',slot:0,stackable:true,stackCount:3,location:{type:'inventory'}}};
+    const ctx=vm.createContext({Astra,Dungeon:rules,myId:'p',state,activeDungeonId:'home',instances,
+        items:{desk:{craftStation:true}},defs:{cell:{stackable:true},chip:{stackable:true}},
+        universalBag:{},universalEquipment:{},serverNow:()=>now,showToast:assert.fail,
+        renderCraftPlayerPanel(){},scheduleRenderUI(){},getZoneItems:()=>instances.ore?[instances.ore]:[],
+        makeCraftInstance:(id,location)=>({id,data:{id,defId:id,ownerId:'p',location}}),
+        db:{ref:()=>({update:async updates=>{
+            state.rooms.home=updates['playerInventoryState/p/energy/rooms/home'];
+            instances.ore=updates['playerInventories/p/ore'];
+            for(const id of ['cell','chip']){
+                const record=updates['instances/items/'+id];
+                if(record) instances[id]=record;
+            }
+        }})}});
+    vm.runInContext(['inventory.js','energy.js','production.js','services.js'].map(read).join('\n')+
+        game.slice(game.indexOf('function craftBagQuantity('),game.indexOf('function bagAfterCraftUpdates('))+
+        game.slice(game.indexOf('function finishCraftPending('),game.indexOf('function collectCrafted('))+
+        "stationId='desk';powerState=state;powerOwner=walletOwner='p';",ctx);
+    const order=(id,count)=>ctx.waitForCraft({id,resultId:id,craftTime:10,requiredLevel:1,ingredients:[{defId:'ore',count}]},'auto');
+    assert.ok(order('cell',1));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(instances.ore.stackCount,2);
+    ctx.restoreStationJobs();
+    now=2000;
+    assert.ok(order('chip',2));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(instances.ore,null);
+    assert.equal(instances.cell.location.work.end,21000);
+    assert.equal(instances.chip.location.work.start,21000);
+    assert.deepEqual({...state.rooms.home.jobs},{craft_desk:41000});
+    ctx.instances={chip:instances.chip,cell:instances.cell};
+    const active=()=>vm.runInContext("stationJobs.get('desk')",ctx);
+    ctx.restoreStationJobs();
+    assert.equal(active().recipeId,'cell');
+    assert.equal(active().queueEnd,41000);
+    ctx.restoreStationJobs(21000);
+    assert.equal(active().recipeId,'chip');
+    ctx.restoreStationJobs(41000);
+    assert.equal(active(),undefined);
+});
+
+test('Placas, bobinas y núcleos caen sin grilla ni tiempo de construcción',()=>{
+    let result;
+    const ctx=vm.createContext({Astra,Dungeon:rules,myId:'p',activeDungeonId:'home_p',items:{},canBuild:true,
+        isArmorItem:i=>!!i.armorPart,CELL_SIZE:2,serverNow:()=>100,terrainHeightAt:()=>0,WORLD_ITEM_LIFETIME_MS:120000,
+        db:{ref:()=>({update:async changes=>{result=changes['instances/items/id'];}})}});
+    vm.runInContext(game.slice(game.indexOf('function looseItem('),game.indexOf('function handleDrop(')),ctx);
+    for(const code of ['placa','bobina','nucleo']){
+        const item={...Astra.catalog['astra-'+code],id:'id',instId:'id',buildTime:15};
+        assert.ok(ctx.placeItemInWorld(item,'bag',{x:1.3,z:2.7}));
+        assert.equal(result.location.x,1.3);
+        assert.equal(result.location.z,2.7);
+        assert.equal(result.location.readyAt,100);
+        assert.equal(result.expiresAt,120100);
+    }
+    assert.ok(!ctx.looseItem(Astra.catalog['astra-mod-agua']));
+});
+
+
+test('Una cola sin conexión conserva entregas previas al corte y desplaza solo las pendientes',()=>{
+    const ctx=vm.createContext({});
+    const E=vm.runInContext(read('energy.js')+';Energy;',ctx);
+    const room={value:3,at:1000,max:100,regen:1,regulator:'r',sport:true,
+        jobs:{craft_d:41000,grow_g:7000},autoStart:{id:'relay',percent:20}};
+    const pool=E.advance({character:{...room,jobs:{}},rooms:{home:room}},23000,'home').rooms.home;
+    const output=(start,end)=>({ownerId:'p',location:{pending:true,containerId:'d',work:{kind:'craft',start,end}}});
+    const patch=ctx.outagePatch(pool,{done:output(1000,2000),active:output(2000,10000),last:output(10000,41000)},'p','home');
+    assert.equal(patch['instances/items/done/location/work/end'],undefined);
+    assert.equal(patch['instances/items/active/location/work/end'],30000);
+    assert.equal(patch['instances/items/last/location/work/start'],30000);
+    assert.equal(patch['instances/items/last/location/work/end'],61000);
+});
+
+test('Arma a dos manos: espera, apoyo horizontal y suelta sin girar el brazo hacia atrás',()=>{
+    const src=read('character.js');
+    const c={twoHanded:true,weapon:{},holstered:0,stow:0,gripUntil:2400,swingTilt:0};
+    const ctx=vm.createContext({c});
+    vm.runInContext(src.slice(src.indexOf('function easePose'),src.indexOf('function applyPunchAnimation'))+
+        'function frame(now,amp){const step=.01,combat=false,recycling=false,work=0,aimHold=false,aimA=0,twist=0,striking=false,channel=false,recoil=0;'+
+        'c.shoulderR={rotation:{x:0,y:0,z:0}};c.elbowR={rotation:{z:0}};'+
+        src.slice(src.indexOf('if(c.weapon && (c.twoHanded || c.cannon))'),src.indexOf('alignWeapon(c,(aimHold'))+'}',ctx);
+    ctx.frame(1000,1);
+    assert.equal(c.holstered,0);
+    assert.ok(Math.abs(c.bladeTilt+.26+Math.PI/2)<1e-6);
+    assert.ok(Math.sin(c.shoulderR.rotation.z)>.95);
+    ctx.frame(2399,0);
+    assert.equal(c.stow,0);
+    let highest=0;
+    for(let t=2400;t<2900;t+=10){
+        ctx.frame(t,0);
+        highest=Math.max(highest,c.shoulderR.rotation.z);
+    }
+    assert.ok(Math.abs(highest-1.41)<.01);
+    assert.equal(c.shoulderR.rotation.z,0);
+    assert.equal(c.holstered,1);
+});
+
+
+test('Cofre y recicladora permanecen abiertos y una pila se transfiere sin pasar por la mochila',()=>{
+    const els={'container-panel':{},'recycler-panel':{}};
+    const machine={id:'r',recycler:true,location:{type:'world',x:0,z:1}};
+    const chest={id:'box',ownerId:'p',containerSlots:8,location:{type:'world',x:1,z:0}};
+    const ore={id:'ore',defId:'astra-mena',ownerId:'p',slot:0,stackable:true,stackCount:5,location:{type:'container',containerId:'box'}};
+    const writes=[],items={r:machine,box:chest,ore};
+    const ctx=vm.createContext({Astra,items,instances:{ore},document:{getElementById:id=>els[id]},
+        selectedWorldItemId:'box',containerPanelClosedId:null,worldItemMeshes:{},isContainerItem:o=>o?.containerSlots>0,
+        myId:'p',players:{p:{x:0,z:0,health:1}},PICKUP_RANGE:4,containerContents:()=>[],tradingNow:false,
+        isInventoryBagItem:()=>false,slotOf:o=>o.slot,showToast:assert.fail,
+        makeSplitInstanceData:(defId,location,slot,equipped,stackCount)=>({id:'part',data:{defId,location,slot,stackCount}}),
+        commitInventory:changes=>writes.push(changes)});
+    vm.runInContext(read('production.js')+game.slice(game.indexOf('function updateContainerPanel('),game.indexOf('function renderPlateHealth('))+
+        "recycleMachine='r';updateContainerPanel();",ctx);
+    assert.equal(els['container-panel'].hidden,false);
+    assert.equal(els['recycler-panel'].hidden,false);
+    ctx.storeInRecycler('r',1,ore,2);
+    assert.equal(writes[0]['instances/items/ore/stackCount'],3);
+    assert.equal(writes[0]['instances/items/part'].location.containerId,'r');
+    assert.equal(writes[0]['instances/items/part'].stackCount,2);
+    items.part={...writes[0]['instances/items/part'],id:'part',ownerId:'p',stackable:true};
+    ctx.containerContents=()=>[ore];
+    vm.runInContext(game.slice(game.indexOf('function handleDrop('),game.indexOf("if(zone==='bag' && payload?.from==='universal-shop')"))+'}',ctx);
+    const payload={from:'recycler',itemId:'part'};
+    ctx.handleDrop('container',3,payload);
+    assert.equal(writes[1]['instances/items/part'].location.containerId,'box');
+    assert.equal(writes[1]['instances/items/part'].slot,3);
+    ctx.handleDrop('container',0,payload);
+    assert.equal(writes[2]['instances/items/ore/stackCount'],7);
+    assert.equal(writes[2]['instances/items/part'],null);
+    items.part.location.pending=true;
+    ctx.handleDrop('container',2,payload);
+    assert.equal(writes.length,3);
+    ctx.players.p.x=10;
+    ctx.updateContainerPanel();
+    assert.equal(els['recycler-panel'].hidden,true);
+});
+
+test('Recicladora activa reserva la última salida y rechaza el siguiente objeto sin descontarlo',()=>{
+    const now=1500,writes=[],messages=[];
+    const home={value:100,max:100,at:now,regen:1,jobs:{recycle_r:5000}};
+    const state={character:{...home,jobs:{}},rooms:{home}};
+    const items={r:{id:'r',recycler:true,location:{type:'world',x:0,z:1}},
+        box:{id:'box',ownerId:'p',containerSlots:8,location:{type:'world',x:1,z:0}}};
+    const instances={};
+    for(let i=0;i<9;i++){
+        const work={kind:'recycle',powerKey:'recycle_r',start:1000,end:5000,inputs:[]};
+        instances[i]={id:String(i),slot:i,ownerId:'p',location:{type:'container',containerId:'r',pending:true,work}};
+    }
+    const source=items.ore={id:'ore',defId:'astra-bobina',ownerId:'p',slot:0,stackCount:3,stackable:true,location:{type:'container',containerId:'box'}};
+    const ctx=vm.createContext({Astra,items,instances,state,tradingNow:false,activeDungeonId:'home',serverNow:()=>now,
+        myId:'p',walletOwner:'p',players:{p:{x:0,z:0,health:1}},PICKUP_RANGE:4,selectedWorldItemId:'box',
+        containerContents:()=>[],isInventoryBagItem:()=>false,slotOf:o=>o.slot,showToast:m=>messages.push(m),
+        makeCraftInstance:(defId,location,slot)=>({id:'last',data:{id:'last',ownerId:'p',defId,location,slot}}),
+        commitInventory:changes=>writes.push(changes)});
+    const services=read('services.js');
+    vm.runInContext(read('energy.js')+'\n'+read('production.js')+'\n'+
+        services.slice(services.indexOf('function saveMachineJob('),services.indexOf('function printSeconds('))+
+        "powerState=state;powerOwner='p';restoreStationJobs();",ctx);
+    ctx.storeInRecycler('r',9,source,1);
+    const patch=writes[0],last=patch['instances/items/last'];
+    assert.equal(last.slot,9);
+    assert.equal(last.location.work.start,5000);
+    assert.equal(last.location.work.end,25000);
+    assert.equal(patch['playerInventoryState/p/energy/rooms/home'].jobs.recycle_r,25000);
+    assert.equal(patch['instances/items/ore/stackCount'],2);
+    instances.last=last;
+    ctx.restoreStationJobs();
+    assert.equal(ctx.storeInRecycler('r',0,source,1),false);
+    assert.match(messages[0],/Retirá materiales/);
+    assert.equal(writes.length,1);
+    ctx.restoreStationJobs(5000);
+    assert.equal(vm.runInContext("stationJobs.get('r').outputId",ctx),'last');
+});
+
+
+test('Cada visitante amplía sus ofertas sin cambiar los precios ni repetir productos',()=>{
+    const V=vm.runInNewContext(read('social.js')+';Visitors');
+    const catalog={...Astra.catalog};
+    for(let i=0;i<9;i++) catalog['armor'+i]={id:'armor'+i,levelReq:1,armorPart:'torso'};
+    for(let index=0;index<V.people.length;index++){
+        const plan={index,at:600000};
+        const base=V.stock(plan,1,catalog,Astra,0);
+        for(const points of [2,3,6,9,30]){
+            const offers=V.stock(plan,1,catalog,Astra,points);
+            if(index===3){
+                assert.deepEqual(Array.from(offers,o=>o.take),[Astra.harvests[1],Astra.harvests[0],Astra.harvests[3]]);
+                assert.ok(offers.every(o=>!o.give && o.cost<0));
+                continue;
+            }
+            assert.equal(offers.length,base.length+Math.min(3,Math.floor(points/3)));
+            assert.deepEqual(offers.slice(0,base.length),base);
+            assert.equal(new Set(offers.map(o=>o.give||o.take)).size,offers.length);
+            for(const o of offers) assert.ok((!o.take||catalog[o.take]) && (!o.give||catalog[o.give]));
+        }
+    }
+});
+
+
+test('Antes de reciclar se puede devolver un objeto a la casilla elegida sin retirar trabajos en curso',()=>{
+    const writes=[],machine={id:'r',recycler:true,location:{type:'world',x:0,z:1}};
+    const entry={id:'plate',ownerId:'p',defId:'armor',slot:1,location:{type:'container',containerId:'r'}};
+    const ctx=vm.createContext({myId:'p',items:{r:machine,plate:entry},instances:{plate:entry},tradingNow:false,
+        players:{p:{health:1,x:0,z:0}},PICKUP_RANGE:4,bagCapacity:()=>8,freeBagSlots:()=>[0,5],
+        commitInventory:updates=>writes.push(updates),showToast:()=>{}});
+    vm.runInContext(read('production.js')+"\nrecycleMachine='r';"+
+        game.slice(game.indexOf('function handleDrop('),game.indexOf('function runtimeItem(')),ctx);
+    const drop=()=>ctx.handleDrop('bag',5,{from:'recycler',itemId:'plate'});
+    drop();
+    assert.equal(writes[0]['instances/items/plate'].slot,5);
+    assert.equal(writes[0]['instances/items/plate'].location.type,'inventory');
+    entry.location.pending=true;
+    drop();
+    entry.location.pending=false;
+    vm.runInContext("stationJobs.set('r',{end:1000});",ctx);
+    drop();
+    assert.equal(writes.length,1);
+});
+
+test('Botín muestra las dos últimas elecciones y un único resultado por hora de resolución',()=>{
+    function node(){
+        return {children:[],dataset:{},getBoundingClientRect:()=>({top:0}),
+            replaceChildren(...nodes){this.children=nodes;},
+            prepend(n){this.children.unshift(n);},
+            append(n){this.insertBefore(n,null);},
+            insertBefore(n,before){
+                n.remove?.();
+                this.children.splice(before?this.children.indexOf(before):this.children.length,0,n);
+                n.remove=()=>this.children.splice(this.children.indexOf(n),1);
+            }};
+    }
+    const queue=node(),results=node();
+    const ctx=vm.createContext({myId:'p',serverNow:()=>100,defs:{x:{name:'X'}},craftSquare:node,
+        document:{createElement:node,getElementById:id=>id==='loot-queue'?queue:results}});
+    const src=read('combat.js');
+    vm.runInContext(src.slice(src.indexOf('function renderLootCards'),src.indexOf('async function deliverLoot')),ctx);
+    const drops=ctx.lootDrops={};
+    const keys=n=>n.children.map(el=>el.dataset.key).join('');
+    for(const k of 'cabd') drops[k]={defId:'x',personal:true,eligible:{p:true},until:200};
+    ctx.renderLootCards();
+    assert.equal(keys(queue),'dc');
+    for(const [k,t] of [['d',80],['c',90]]){
+        Object.assign(drops[k],{votes:{p:1},result:{winner:'p'},delivered:true,finished:t});
+        ctx.renderLootCards();
+        assert.equal(keys(results),k);
+    }
+    assert.equal(keys(queue),'ba');
+});
+
+test('Borrar mazmorra exige dueño, sala vacía y confirmación antes de eliminar ambas rutas',async()=>{
+    const writes=[];
+    const ctx=vm.createContext({currentUser:{id:'u'},Dungeon:rules,window:{confirm:()=>false},
+        db:{ref:()=>({update:patch=>writes.push(patch)})},loadDungeonList(){},setDungeonStatus(){}});
+    vm.runInContext(game.slice(game.indexOf('async function deleteDungeon('),game.indexOf('async function loadDungeonList(')),ctx);
+    const room={id:'r',name:'Sala',ownerUserId:'u'};
+    await ctx.deleteDungeon(room);
+    ctx.window.confirm=()=>true;
+    await ctx.deleteDungeon({...room,ownerUserId:'otro'});
+    await ctx.deleteDungeon({...room,members:{p:true}});
+    await ctx.deleteDungeon({...room,id:'home_u'});
+    assert.equal(writes.length,0);
+    await ctx.deleteDungeon(room);
+    assert.deepEqual({...writes[0]},{'dungeonCatalog/r':null,'dungeonData/r':null});
+});
+
+test('Soltar en un slot limpia el círculo en captura aunque el slot detenga el evento',()=>{
+    const events={};
+    const ctx=vm.createContext({document:{addEventListener:(name,fn,capture)=>{if(capture) events[name]=fn;}},
+        window:{addEventListener(){}},draggingItemId:'ore',rangeIndicator:{visible:true},placementPreview:{visible:true}});
+    const start=game.indexOf('function clearPlacementDrag()');
+    vm.runInContext(game.slice(start,game.indexOf("document.addEventListener('drop', (event)",start)),ctx);
+    events.drop();
+    assert.equal(ctx.draggingItemId,null);
+    assert.equal(ctx.rangeIndicator.visible,false);
+    assert.equal(ctx.placementPreview.visible,false);
+});
+
+const arenas=require('./arena');
+test('Arenas equilibran equipos, comparan niveles con todos y esperan el último jugador listo',()=>{
+    for(const mode of ['1','2','5','free']){
+        let group={};
+        const n=arenas.modes[mode];
+        for(let i=0;i<n;i++){
+            group=arenas.reserve(mode,group,{id:'p'+i,level:i%2?8:10,readyAt:1000+i},1100);
+            assert.equal(group['p'+i].slot,i);
+            if(i===0) assert.equal(arenas.reason(mode,group,7,1100),mode==='free'?'':'Fuera de nivel');
+            if(i<n-1 && mode!=='free') assert.equal(arenas.phase(mode,group,99999).stage,'waiting');
+        }
+        assert.equal(arenas.reserve(mode,group,{id:'more',level:9},1500),undefined);
+        const start=1000+(mode==='free'?1:n-1);
+        assert.equal(arenas.phase(mode,group,start+29999).stage,'prepare');
+        assert.equal(arenas.phase(mode,group,start+30000).left,5);
+        assert.equal(arenas.phase(mode,group,start+34999).stage,'freeze');
+        assert.equal(arenas.phase(mode,group,start+35000).stage,'fight');
+        assert.equal(arenas.rival(mode,group.p0,group.p1),true);
+        assert.equal(arenas.rival(mode,group.p0,group.p2),mode==='free');
+        const positions=Object.values(group).map(m=>JSON.stringify(arenas.spawn(m.slot)));
+        assert.equal(new Set(positions).size,n);
+    }
+});
+test('En arena el ataque solo resta vida al rival tras la señal, incluso con radio',()=>{
+    const players={p:{health:100,x:0,z:0},a:{health:100,x:1,z:0},b:{health:100,x:1,z:1}};
+    const arenaMode={rival:id=>id==='b',canHit:id=>arenaMode.stage==='fight' && id==='b'};
+    const ctx=vm.createContext({arenaMode,players,myId:'p',items:{},serverNow:()=>500,
+        rollPlayerDamage:(_,amount)=>({amount}),mitigateDamage:n=>n,publishDamageNumber(){},
+        shieldChange:(p,now,d)=>({...p,health:p.health-d}),
+        db:{ref:path=>({transaction:fn=>{const id=path.split('/')[1];players[id]=fn(players[id]);}})}});
+    vm.runInContext(game.slice(game.indexOf('function applySkillHit('),game.indexOf('function updateProjectiles(')),ctx);
+    const attack={damage:30,targetType:'player',targetId:'b',skillRadius:2};
+    ctx.applySkillHit(attack);
+    assert.equal(players.b.health,100);
+    arenaMode.stage='fight';
+    ctx.applySkillHit(attack);
+    assert.equal(players.b.health,90);
+    assert.equal(players.a.health,100);
+    assert.equal(players.p.health,100);
+});
+test('Consumibles comparten el tiempo por categoría entre calidades y respetan el instante límite',()=>{
+    const writes=[],items={};
+    const ctx=vm.createContext({myId:'p',players:{p:{level:10,health:10,maxHealth:2000}},items,
+        serverNow:()=>1000,isInventoryBagItem:()=>true,commitInventory:update=>writes.push(update),showToast(){}});
+    vm.runInContext(read('production.js'),ctx);
+    items.a={restoreHp:300};items.b={restoreHp:1000};
+    ctx.useCapsule('a');
+    assert.equal(writes[0]['playerInventoryState/p/capsuleReady/health'],61000);
+    vm.runInContext('capsuleReady={health:61000}',ctx);
+    ctx.useCapsule('b');
+    assert.equal(writes.length,1);
+    ctx.serverNow=()=>61000;
+    ctx.useCapsule('b');
+    assert.equal(writes.length,2);
+});
+test('Enemigos superpuestos se separan en sentidos opuestos y conservan la distancia libre',()=>{
+    const {separateNpc}=npcArena(),a={id:'a',health:1,x:0,z:0},b={...a,id:'b'};
+    assert.ok(separateNpc(a,{a,b}).x<0 && separateNpc(b,{a,b}).x>0);
+    b.x=2;
+    assert.equal(separateNpc(a,{a,b}),null);
+});
+
+test('Dos clientes vuelven a sus posiciones a 50 metros durante el conteo, y vuelven a esperar al salir el rival',()=>{
+    const members={p:{slot:0,id:'p',readyAt:100},b:{slot:1,id:'b',readyAt:1000}};
+    const floorTiles=Object.fromEntries(Array.from({length:26},(_,i)=>[(i-13)+'_0','t:losa']));
+    const clients=['p','b'].map(myId=>{
+        const hud={querySelector:()=>({querySelectorAll:()=>[]}),classList:{toggle(){}}};
+        const ctx=vm.createContext({players:{p:{},b:{}},myId,floorTiles,CELL_SIZE:2,scene:{add(){}},document:{getElementById:()=>hud},
+            serverNow:()=>1001,stopMovement(){},syncMyPosition(){},ownsDungeon:myId==='p',casting:null,
+            terrainHeightAt:()=>0,THREE:{Mesh:class{rotation={};position={set(){}}},RingGeometry:class{},MeshBasicMaterial:class{}},
+            db:{ref:path=>({on:(_,fn)=>{
+                if(path.endsWith('/members')){ctx.receive=fn;fn({val:()=>members});}
+                else fn({val:()=>[{x:-5,z:3},{x:7,z:1}]});
+            }})}});
+        vm.runInContext(read('arena.js')+";connectArena({id:'arena_test',arena:'1'})",ctx);
+        const state=ctx.arenaMode;
+        state.tick();
+        assert.equal(state.stage,'prepare');
+        assert.equal(state.canHit('b'),false);
+        ctx.serverNow=()=>31000;
+        state.tick();
+        assert.equal(state.stage,'freeze');
+        assert.equal(ctx.players[myId].x,myId==='p'?-25:25);
+        assert.ok(floorTiles[Math.floor(ctx.players[myId].x/2)+'_0']);
+        ctx.serverNow=()=>36000;
+        state.tick();
+        assert.equal(state.stage,'fight');
+        return ctx;
+    });
+    assert.equal(clients[0].arenaMode.canHit('b'),true);
+    clients[0].receive({val:()=>({p:members.p})});
+    clients[0].arenaMode.tick();
+    assert.equal(clients[0].arenaMode.stage,'waiting');
+    assert.equal(clients[0].arenaMode.canHit('b'),false);
+});
+
+test('El dueño puede extender la arena sin límite y recuperar el diseño guardado',async()=>{
+    const base=arenas.floor(),floorTiles={...base},nodes={},writes=[];
+    const ctx=vm.createContext({Dungeon:rules,Arenas:arenas,floorTiles,myId:'p',base,pendingDungeonAccount:null,
+        document:{getElementById:id=>nodes[id]??={}},brushHeight:0,showToast:assert.fail,
+        db:{ref:()=>({update:async patch=>writes.push(patch)})}});
+    vm.runInContext(read('services.js')+";arenaBase=base;walletOwner='p';selectedTexture='losa';ownedTiles={losa:true};",ctx);
+    ctx.updateFloorCount();
+    assert.deepEqual(base,{'0_0':'grid'});
+    vm.runInContext('renderFloorCatalog=()=>{};initFloorLibrary(100)',ctx);
+    assert.equal(nodes['expand-floor'].hidden,true);
+    assert.equal(nodes['tile-count'].textContent,'Losetas adicionales · 0');
+    assert.equal(ctx.canEditFloor(),false);
+    vm.runInContext('ownsDungeon=true',ctx);
+    assert.equal(ctx.canEditFloor(),true);
+    assert.equal(vm.runInContext('canBuild',ctx),false);
+    const brush=(keys,value='t:losa')=>rules.brush(floorTiles,keys,value,vm.runInContext('floorLimit',ctx),base);
+    await ctx.saveFloorBrush(['18_0'],brush(['18_0']),false);
+    assert.equal(writes[0]['world/tiles/18_0'],'t:losa');
+    for(let i=0;i<100;i++) floorTiles['18_'+i]='t:losa';
+    assert.equal(ctx.placedTiles(),100);
+    assert.ok(brush(['19_0']));
+    assert.ok(brush(['2_2']));
+    await ctx.saveFloorBrush(['18_0'],brush(['18_0'],null),true);
+    assert.equal(writes[1]['world/tiles/18_0'],null);
+    const saved=arenas.floor({'0_0':'grid','1_0':'grid','0_1':'t:losa','0_2':'t:azul'});
+    assert.deepEqual(saved,{'0_0':'grid','0_1':'t:losa','0_2':'t:azul'});
+    assert.deepEqual(arenas.entry(0,saved,2),{x:1,z:1});
+    assert.deepEqual(arenas.entry(1,saved,2),{x:1,z:5});
+    assert.deepEqual(arenas.entry(1,base,2),{x:1,z:1});
+});
+test('La arena libre acepta niveles 1 y 30 y conserva el máximo de diez',()=>{
+    const group=arenas.reserve('free',{a:{id:'a',level:1,slot:0}},{id:'b',level:30},100);
+    assert.equal(group.b.level,30);
+    assert.equal(arenas.modes.free,10);
+    for(const mode of ['1','2','5']) assert.equal(arenas.reserve(mode,{a:group.a},group.b,100),undefined);
 });

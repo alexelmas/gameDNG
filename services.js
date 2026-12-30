@@ -1,6 +1,14 @@
 let isAdmin = false;
-let canBuild = false;
+let canBuild = false, ownsDungeon = false;
 let floorLimit = Dungeon.settings.tiles;
+let arenaBase=null;
+function canEditFloor(){
+    return canBuild || (!!arenaBase && ownsDungeon);
+}
+function placedTiles(){
+    const keys=Object.keys(floorTiles);
+    return arenaBase ? keys.filter(key=>!arenaBase[key]).length : keys.length;
+}
 let wallet = Dungeon.initialWallet();
 let walletOwner = null;
 let tradingNow = false;
@@ -14,7 +22,7 @@ function updateFloorCount() {
         document.getElementById('balance').textContent = balance.textContent;
     }
     document.getElementById('floor-budget').textContent = 'Compra única de '+Dungeon.settings.tilePrice + ' CR por diseño · ' + wallet.credits + ' CR disponibles';
-    document.getElementById('tile-count').textContent = 'Losetas colocadas · ' + Object.keys(floorTiles).length + ' / ' + floorLimit;
+    document.getElementById('tile-count').textContent = arenaBase ? 'Losetas adicionales · '+placedTiles() : 'Losetas colocadas · '+placedTiles()+' / '+floorLimit;
 }
 
 // Solo se importa una vez. La transacción respeta una sala creada en otra sesión.
@@ -49,7 +57,9 @@ async function configureEditor(roomId) {
     const personal = roomId === Dungeon.lobby(myId);
     const owner = personal ? currentUser.id :
         (await db.ref('dungeonCatalog/' + roomId + '/ownerUserId').once('value')).val();
-    canBuild = Dungeon.canEdit(isAdmin, currentUser.id, roomId, owner);
+    canBuild = personal;
+    arenaBase = roomId.startsWith('arena_') ? Arenas.floor() : null;
+    ownsDungeon = !personal && Dungeon.canEdit(isAdmin, currentUser.id, roomId, owner);
     const extra = (await db.ref('floorAllowances/' + roomId).once('value')).val();
     floorLimit = Dungeon.settings.tiles + (Number.isSafeInteger(extra) && extra > 0 ? extra : 0);
     initFloorLibrary(floorLimit);
@@ -189,6 +199,7 @@ function initCategoryOptions() {
 }
 
 let workshop = { level:1, xp:0 };
+let visitorReputation={};
 let stationId = null;
 function stationReady() {
     const station = items[stationId], me = players[myId];
@@ -217,6 +228,8 @@ function connectWorkshop() {
             scheduleRenderUI();
         }
         workshop = state.workshop || {level:1,xp:0};
+        visitorReputation=state.visitorReputation || {};
+        capsuleReady=state.capsuleReady || {};
         consumableBar={};
         for(const [slot,entry] of Object.entries(state.consumables||{})){
             if(entry) consumableBar[slot]={...entry,key:barKey(entry.key)};
@@ -384,16 +397,16 @@ function syncTileOwnership() {
     const tile=floorCatalog.get(inspectedTile);
     const owned=ownsFloorTile(inspectedTile);
     const buy=document.getElementById('buy-tile');
-    buy.hidden=!tile || owned || !canBuild;
+    buy.hidden=!tile || owned || !canEditFloor();
     buy.textContent='Comprar · '+Dungeon.settings.tilePrice+' CR';
     document.getElementById('tile-selection').textContent=tile
-        ? tile.name+' · '+(owned?'Adquirida':'Sin comprar')+(canBuild?'':' · Solo lectura')
-        : canBuild?'Elegí una loseta':'Solo lectura en este mapa';
+        ? tile.name+' · '+(owned?'Adquirida':'Sin comprar')+(canEditFloor()?'':' · Solo lectura')
+        : canEditFloor()?'Elegí una loseta':'Solo lectura en este mapa';
 }
 
 function selectFloorTile(id) {
     inspectedTile=id;
-    selectedTexture=canBuild && ownsFloorTile(id) ? id : '';
+    selectedTexture=canEditFloor() && ownsFloorTile(id) ? id : '';
     brushMode=brushTool=selectedTexture ? 'paint' : 'off';
     brushErase=isPainting=false;
     lastPaintKey=null;
@@ -412,7 +425,7 @@ function purchaseTile(state,id) {
 
 async function buyFloorTile() {
     const id=inspectedTile, owner=myId;
-    if(!canBuild || tradingNow || !owner || walletOwner!==owner || !floorCatalog.has(id) || ownsFloorTile(id)) return;
+    if(!canEditFloor() || tradingNow || !owner || walletOwner!==owner || !floorCatalog.has(id) || ownsFloorTile(id)) return;
     const button=document.getElementById('buy-tile');
     tradingNow=button.disabled=true;
     try {
@@ -444,8 +457,14 @@ function renderFloorCatalog(){
 function initFloorLibrary(baseLimit) {
     renderFloorCatalog();
     const expand = document.getElementById('expand-floor');
-    expand.hidden=document.getElementById('floor-tools-grid').hidden=!canBuild;
+    expand.hidden=document.getElementById('floor-tools-grid').hidden=!canEditFloor();
     document.getElementById('floor-title').textContent='SUELO';
+    if(arenaBase){
+        floorLimit=Infinity;
+        expand.hidden=true;
+        updateFloorCount();
+        return;
+    }
     const { expansionPrice } = Dungeon.settings;
     expand.textContent = 'Ampliar límite +1 · '+expansionPrice+' CR';
     const bonus = db.ref('world/extraTiles');
@@ -453,9 +472,9 @@ function initFloorLibrary(baseLimit) {
         floorLimit = baseLimit + Math.max(0, Number(snap.val()) || 0);
         updateFloorCount();
     });
-    if(!canBuild) return;
+    if(!canEditFloor()) return;
     expand.onclick = async () => {
-        if (!canBuild || tradingNow || walletOwner!==myId) return;
+        if (!canEditFloor() || tradingNow || walletOwner!==myId) return;
         if(wallet.credits<expansionPrice) return showToast('Saldo insuficiente.');
         tradingNow=expand.disabled=true;
         try {
@@ -470,11 +489,12 @@ function initFloorLibrary(baseLimit) {
 }
 
 async function saveFloorBrush(keys, updates, erase) {
-    if (tradingNow || !canBuild || walletOwner !== myId) { lastPaintKey = null; return; }
+    if (tradingNow || !canEditFloor() || walletOwner !== myId) { lastPaintKey = null; return; }
     if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elegí una loseta adquirida.');
     for (const key of new Set(keys)) {
         const path = 'world/tiles/' + key;
         const old = floorTiles[key];
+        if(erase && arenaBase?.[key]) updates[path]=arenaBase[key];
         if (erase && !(path in updates)) continue;
         if (erase || !old || brushHeight!==0) updates['world/heights/'+key]=erase ? null : brushHeight;
         if (!erase) {
@@ -525,7 +545,9 @@ function craftTimeLabel(seconds) {
     return minutes+' min'+(rest?' '+rest+' s':'');
 }
 function saveMachineJob(work,updates){
-    if(tradingNow || walletOwner!==myId || !startPowerJob(work.powerKey || (work.kind==='craft'?'craft_'+stationId:work.kind),work.end,updates)) return false;
+    const printing=work.kind==='craft';
+    const key=work.powerKey || (printing?'craft_'+stationId:work.kind);
+    if(tradingNow || walletOwner!==myId || !startPowerJob(key,work.end,updates,work.start)) return false;
     return commitInventory(updates,()=>globalThis.gameAudio?.play('start'),
         'No se pudo iniciar el trabajo.');
 }
@@ -534,12 +556,13 @@ function printSeconds(recipe,factor=Astra.productionFactor(items[stationId],item
 }
 function waitForCraft(recipe,zone,slot,destination=null,copies=1){
     if(!Number.isSafeInteger(copies) || copies<1 || (copies>1 && (zone!=='auto' || copies>craftAvailability(recipe).maxCopies))) return false;
-    if(!stationId || stationJobs.has(stationId) || tradingNow) return false;
-    if(craftPendingAt(stationId).length){
-        showToast('Recolectá el item terminado de la mesa primero.');
+    if(!stationId || tradingNow) return false;
+    const job=stationJobs.get(stationId);
+    if(job && (job.kind!=='craft' || job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
+        showToast('Reanudá la impresora antes de agregar trabajos.');
         return false;
     }
-    const start=serverNow();
+    const start=Math.max(serverNow(),job?.queueEnd || job?.end || 0);
     const work={kind:'craft',recipeId:recipe.id,level:recipe.requiredLevel,
         copies,start,boosted:Astra.productionFactor(items[stationId],items)<1,end:start+printSeconds(recipe)*1000*copies,destination};
     return finishCraftPending(recipe,zone,slot,stationId,work);

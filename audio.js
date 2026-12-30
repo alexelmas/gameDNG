@@ -11,7 +11,7 @@ globalThis.gameAudio = (() => {
             for(const id in enemies){
                 const npc=enemies[id];
                 if(!npc || npc.isDummy || !(npc.health>0)) continue;
-                if(me.id && npc.targetId===me.id){detected=true;break;}
+                if(me.id && npc.targetId===me.id && (typeof npcLineBlocked!=='function' || !npcLineBlocked(npc,me))){detected=true;break;}
             }
         }else dangerUntil=0;
         if(detected) dangerUntil=now+1800;
@@ -176,6 +176,9 @@ globalThis.gameAudio = (() => {
     const crystals=(notes,spacing)=>notes.map((hz,i)=>tone(hz,.58,.065,i*spacing));
     const sparks=[0,.023,.062,.083,.135].map((d,i)=>air(i%2?3700:7200,900,.055,.42,d));
     const effects={
+        wardMagic:[tone(560,.48,.14,0,820),tone(1120,.65,.07,.08,1230)],
+        wardPhysical:[air(900,240,.2,.22),tone(190,.36,.23,0,92)],
+        wardBoth:[tone(210,.5,.16,0,125),tone(840,.65,.12,.04,1080),air(1500,800,.3,.1)],
         kinetic:[air(3200,750,.12,.32),tone(174,.22,.15,0,87),air(800,2650,.24,.19,.038)],
         orb:[tone(196,.48,.13,0,205),tone(294,.46,.08),air(350,1750,.38,.16),tone(588,.36,.062,.072)],
         fire:[air(570,2800,.43,.32),air(2700,530,.42,.21,.07),tone(97,.31,.12,0,66)],
@@ -213,10 +216,30 @@ globalThis.gameAudio = (() => {
                 else if(data.damageType==='physical') style='kinetic';
             }
         }
-        spell(style,x,z);
+        spell(style,x,z,data.projectileSoundSeconds,data.projectileSoundVolume);
     }
-    function spell(style,x,z){
-        if(Object.hasOwn(effects,style)) play('fx:'+style,x,z,effects[style]);
+    function spell(style,x,z,seconds=0,level=100){
+        if(!Object.hasOwn(effects,style)) return;
+        const layers=effects[style];
+        if(!(seconds>0)) return play('fx:'+style,x,z,layers,0,level);
+        // Escalar juntos los retardos y las envolventes sin alterar las frecuencias.
+        const length=Math.max(...layers.map(([,,,duration,,delay=0])=>duration+delay));
+        const scale=seconds/length;
+        play('fx:'+style,x,z,layers.map(([type,from,to,duration,amp,delay=0])=>
+            [type,from,to,duration*scale,amp,delay*scale]),0,level);
+    }
+
+    // El lanzamiento tiene una envolvente de carga propia.
+    const castRise=.6,castFade=.6;
+    const quickCasts=new Set(['kinetic','bolt','arrow','fracture']);
+    function castSound(style,x,z,seconds=0,level=100){
+        if(!Object.hasOwn(effects,style)) return;
+        if(!seconds && quickCasts.has(style)) return spell(style,x,z,0,level);
+        const duration=seconds>0 ? Number(seconds) : castRise+castFade;
+        const rise=duration/2;
+        const layers=effects[style].map(([type,from,to,,amp,delay=0])=>
+            [type,from,to,duration-delay*rise,amp*.64,delay*rise]);
+        play('cast:'+style,x,z,layers,rise,level);
     }
 
     // Frecuencias del filtro y del resonador, velocidad de giro y amplitud estéreo.
@@ -226,15 +249,23 @@ globalThis.gameAudio = (() => {
         vortex:[780,92,1.65,.82]
     };
     const charges=new Map();
-    function stopCharge(id){
+    function stopCharge(id,completed=false){
         const ch=charges.get(id);
         if(!ch) return;
         charges.delete(id);
-        ch.out.gain.setTargetAtTime(0,ctx.currentTime,.013);
-        for(const src of ch.sources) src.stop(ctx.currentTime+.07);
+        const now=ctx.currentTime;
+        if(completed){
+            const peak=Math.max(now,ch.start+castRise);
+            ch.out.gain.setTargetAtTime(ch.peak,now,castRise*.16);
+            ch.out.gain.setTargetAtTime(0,peak,castFade*.23);
+            for(const src of ch.sources) src.stop(peak+castFade);
+        }else{
+            ch.out.gain.setTargetAtTime(0,now,.013);
+            for(const src of ch.sources) src.stop(now+.07);
+        }
     }
-    function charge(id,style,progress,x,z,local){
-        if(!ctx || document.hidden || !volume || !Object.hasOwn(channels,style)) return stopCharge(id);
+    function charge(id,style,progress,x,z,local,level=100){
+        if(!ctx || document.hidden || !volume || !(level>0) || !Object.hasOwn(channels,style)) return stopCharge(id);
         let ch=charges.get(id);
         if(ch && ch.style!==style){stopCharge(id);ch=null;}
         const t=ctx.currentTime;
@@ -266,7 +297,8 @@ globalThis.gameAudio = (() => {
         ch.pan?.setTargetAtTime(pos.pan+width*(1-Math.abs(pos.pan))*Math.sin(phase),t,.024);
         ch.filter.frequency.setTargetAtTime(band*(.86+.49*Math.cos(phase)+.6*progress),t,.025);
         ch.hum.frequency.setTargetAtTime(hz*(1+.13*progress+.02*Math.sin(phase)),t,.03);
-        ch.out.gain.setTargetAtTime(pos.gain*(local ? .105 : .06)*(.4+.6*progress),t,.025);
+        ch.peak=pos.gain*(local ? .105 : .06)*Math.min(1,level/100);
+        ch.out.gain.setTargetAtTime(ch.peak*(.4+.6*progress),t,.025);
     }
 
     // Cada ronda incluye todos los temas. El último tampoco se repite al cambiar de ronda.
@@ -468,12 +500,14 @@ globalThis.gameAudio = (() => {
         gain.connect(stereo).connect(master);
         return stereo.pan;
     }
-    function play(name,x,z,layers=sounds[name]){
+    function play(name,x,z,layers=sounds[name],rise=0,level=100){
+        if(!(level>0)) return;
         if(!ctx || !volume || document.hidden || voices>=32 || !Array.isArray(layers)) return;
         const t=ctx.currentTime;
         if(t-last.get(name)<(name==='error' ? .35 : .065)) return;
         const pos=x===undefined?{gain:1,pan:0}:spatial(x,z);
         if(!pos) return;
+        const loudness=pos.gain*Math.min(1,level/100);
         last.set(name,t);
         const pitch=['gold','heal','level','ready','xp','pickup'].includes(name) ? 1 : .94+Math.random()*.12;
         for(const [type,from,to,duration,amp,delay=0] of layers){
@@ -488,6 +522,7 @@ globalThis.gameAudio = (() => {
             }else if(type==='noise'){
                 src=ctx.createBufferSource();
                 src.buffer=noise;
+                if(duration>noise.duration) src.loop=true;
                 tone=ctx.createBiquadFilter();
                 tone.type='bandpass';
                 src.connect(tone);
@@ -500,9 +535,18 @@ globalThis.gameAudio = (() => {
                 tone.frequency.exponentialRampToValueAtTime(to*pitch,end);
             }
             gain.gain.setValueAtTime(0,start);
-            gain.gain.linearRampToValueAtTime(amp*pos.gain,start+(name==='death' ? .18 : .005));
-            if(sample) gain.gain.setValueAtTime(amp*pos.gain,start+duration*.65);
-            gain.gain.exponentialRampToValueAtTime(.00001,end);
+            if(rise>0){
+                const peak=amp*loudness;
+                gain.gain.linearRampToValueAtTime(peak*.2,start+rise*.15);
+                gain.gain.linearRampToValueAtTime(peak,t+rise);
+                gain.gain.linearRampToValueAtTime(peak*.24,t+rise*1.48);
+                gain.gain.linearRampToValueAtTime(0,end);
+                if(type==='noise') src.loop=true;
+            }else{
+                gain.gain.linearRampToValueAtTime(amp*loudness,start+(name==='death' ? .18 : Math.min(.005,duration*.25)));
+                if(sample) gain.gain.setValueAtTime(amp*loudness,start+duration*.65);
+                gain.gain.exponentialRampToValueAtTime(.00001,end);
+            }
             tone.connect(gain);
             const pan=route(gain,pos.pan);
             if(pan && name==='fx:vortex'){
@@ -579,5 +623,5 @@ globalThis.gameAudio = (() => {
             engine.pan?.setTargetAtTime(pan,t,.065);
         }
     }
-    return {init,setStage,play,update,spell,projectile,charge,stopCharge,changeTrack,enterRoom,characterAppeared};
+    return {init,setStage,play,update,spell,castSound,projectile,charge,stopCharge,changeTrack,enterRoom,characterAppeared};
 })();

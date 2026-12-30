@@ -38,6 +38,7 @@
     <script src="production.js"></script>
     <script src="firebase-config.js"></script>
     <script src="combat.js"></script>
+    <script src="skills.js"></script>
     <script src="services.js"></script>
     <script src="walls.js"></script>
     <script src="technology.js"></script>
@@ -1559,58 +1560,33 @@
                         <div class="form-fields" style="max-height:none;overflow:visible;">
                             <details class="item-acc" open>
                                 <summary>INFORMACI&Oacute;N</summary>
-                            <div><label for="skill-name">Nombre:</label> <input type="text" id="skill-name" maxlength="20" placeholder="nombre" /></div>
-                <div id="skill-price-row"><label>Precio (CR) <input type="number" id="skill-price" min="1" max="1000000" step="1" value="10"></label></div>
+<div class="skill-head">
+<label>Nombre <input id="skill-name" maxlength="20"></label>
                                 <div><label>Categoría <input id="skill-category" maxlength="30" list="skill-categories"></label><datalist id="skill-categories"></datalist></div>
-                                <div id="spell-fields">
-                                    <div id="skill-role" role="group" aria-label="Roles">Roles
+                                    <label>Nivel <input id="spell-level" type="number" min="1" max="30" value="1"></label>
+<div id="spell-fields">                                    <div id="skill-role" role="group" aria-label="Roles">Roles
                                         <label><input type="checkbox" value="tanque"> Tanque</label>
                                         <label><input type="checkbox" value="caster"> DPS</label>
                                         <label><input type="checkbox" value="healer"> Healer</label>
                                     </div>
-                                    <label>Nivel <input id="spell-level" type="number" min="1" max="30" value="1"></label>
                                     <label><input id="spell-passive" type="checkbox"> Pasiva</label>
-                                    <label id="spell-publish-label" hidden><input id="spell-publish" type="checkbox" checked> Publicar en Spells</label>
-                                    <label id="spell-bonus" hidden>Bonificación <select id="spell-stat"></select> + <input type="number" id="spell-value" min="0.05" max="999" step=".05" value="1"> Condición <select id="spell-condition"></select></label>
-                                </div>
-                                <div class="skill-toggles">
-                                    <label><input type="checkbox" id="skill-buff" /> BUFF</label>
-                                    <label><input type="checkbox" id="skill-dash" /> DASH</label>
-                                    <label>Objetivo <select id="skill-mode"><option value="classic">Clásico</option><option value="charge">Arremetida al objetivo</option><option value="circle">Área circular</option><option value="ally">Curación individual</option><option value="party">Curación de grupo</option></select></label>
-                                    <label><input type="checkbox" id="skill-punch" /> Golpe a melee</label>
-                                    <label><input type="checkbox" id="skill-stay" /> QUEDAR QUIETO</label>
-                                </div>
-                            </details>
-                            <details class="item-acc">
-                                <summary id="active-spell-stats">ESTAD&Iacute;STICAS</summary>
-                                <div class="skill-group"><div class="skill-group-title">DA&Ntilde;O / CURACI&Oacute;N</div>
-                                    <div><label>Da&ntilde;o:</label> <input type="number" id="skill-damage" min="0" max="100" step="1" value="0" /></div>
-                                    <div><label for="skill-damage-type">Tipo de da&ntilde;o:</label>
-                                        <select id="skill-damage-type"><option value="physical">F&iacute;sico</option><option value="magic">M&aacute;gico</option></select></div>
-                                    <div><label>Curaci&oacute;n:</label> <input type="number" id="skill-heal" min="0" max="500" step="1" value="0" /></div>
-                                    <div><label>Escudo:</label> <input type="number" id="skill-shield" min="0" max="500" step="1" value="0" /></div>
-                                    <div><label>Regen vida/s:</label> <input type="number" id="skill-regen" min="0" max="50" step="1" value="0" /></div>
-                                    <div><label>Resistencia: <span id="skill-resistance-v">0</span></label> <input type="number" id="skill-resistance" min="-100" max="100" step="1" value="0" /></div>
-                                </div>
-                                <div class="skill-group"><div class="skill-group-title">DEFENSA Y MOVIMIENTO</div>
-                                    <div><label>Defensa: <span id="skill-defense-v">0</span></label> <input type="number" id="skill-defense" min="-100" max="100" step="1" value="0" /></div>
-                                    <div><label>Bono vel. mov. (%): <span id="skill-movespeed-v">0</span></label> <input type="number" id="skill-movespeed" min="-10" max="10" step="0.05" value="0" /></div>
-                                    <div><label>Vel. casteo: <span id="skill-castspeed-v">0</span></label> <input type="number" id="skill-castspeed" min="0" max="100" step="1" value="0" /></div>
-                                    <div><label>Aturdimiento: s</label> <input type="number" id="skill-stun" min="0" max="10" step="0.5" value="0" /></div>
-                                </div>
-                                <div class="skill-group"><div class="skill-group-title">&Aacute;REA Y DURACI&Oacute;N</div>
-                                    <div><label>Alcance (m)</label> <input type="number" id="skill-range" min="2" max="20" step="0.5" value="12" /></div>
-                                    <div><label>Radio de impacto (m)</label> <input type="number" id="skill-radius" min="0" max="5" step="0.5" value="0"></div>
-                                    <div id="limit-row" hidden><label>Máximo de objetivos (0 = todos)</label> <input id="skill-limit" type="number" min="0" max="99" value="0"></div>
-                                    <div><label>Duraci&oacute;n: s</label> <input type="number" id="skill-duration" min="0" max="10" step="1" value="0" /></div>
-                                    <div><label>Envenenamiento: s</label> <input type="number" id="skill-poison" min="0" max="4" step="1" value="0" /></div>
-                                    <div><label for="skill-energy">Coste de energía</label> <input type="number" id="skill-energy" min="0" value="0"></div>
-                                    <div><label>Cooldown: s</label> <input type="number" id="skill-cooldown" min="0" max="10" step="0.5" value="0" /></div>
-                                    <div><label>Casteo: s</label> <input type="number" id="skill-casttime" min="0" max="10" step="0.1" value="0" /></div>
-                                    <div id="skill-fx" class="visual-fields"></div>
-                                    <div><label>Vel. proyectil:</label> <input type="number" id="skill-speed" min="0.5" max="10" step="0.1" value="1" /></div>
-                                </div>
-                            </details>
+</div>                                    <label id="spell-publish-label" hidden><input id="spell-publish" type="checkbox" checked> Publicar en Spells</label>
+</div>
+                <div id="skill-price-row"><label>Precio (CR) <input type="number" id="skill-price" min="1" max="1000000" step="1" value="10"></label></div>
+
+<div class="skill-toggles">
+<label>Objetivo <select id="skill-mode"><option value="target">Al objetivo</option><option value="self">A mí mismo</option><option value="free">Objetivo libre</option><option value="party">Grupo</option></select></label>
+<label><input type="checkbox" id="skill-stay"> Quedar quieto</label>
+<label><input type="checkbox" id="skill-interrupt"> Interrumpir lanzamiento del objetivo</label>
+<label><input type="checkbox" id="skill-travel"> Desplazamiento</label>
+<label><input type="checkbox" id="skill-approach"> Acercarse hasta estar en rango</label>
+</div></details>
+<details class="item-acc" id="spell-bonus" hidden open><summary>CONDICIONALES</summary>
+<div id="spell-legacy" hidden></div>
+<small>Se activa al cumplirse la condición. Con «Siempre» se repite si tiene recarga.</small>
+<label>Activar <select id="spell-condition"></select></label>
+<label>Desactivar <select id="spell-stop"></select></label></details>
+<div id="skill-sections"></div>
                             <details class="item-acc">
                                 <summary>MODELO Y APARIENCIA</summary>
                                 <div class="skill-art-controls">
@@ -1625,12 +1601,6 @@
                                     <canvas id="skill-crop-canvas" width="256" height="256"></canvas>
                                     <button type="button" id="skill-crop-save">USAR RECORTE</button>
                                 </div>
-                            </details>
-                            <details class="item-acc">
-                                <summary id="skill-behavior">COMPORTAMIENTO</summary>
-                                <div><label>Distancia dash: m</label> <input type="number" id="skill-dash-distance" min="2" max="15" step="0.5" value="6" /></div>
-                                <div><label>Vel. dash:</label> <input type="number" id="skill-dash-speed" min="0.01" max="5" step="0.01" value="1" /></div>
-                                <div><label>&Aacute;ngulo del cono: &deg;</label> <input type="number" id="skill-aim-angle" min="0" max="360" step="1" value="60" /></div>
                             </details>
                         </div>
                         <button id="create-skill">CREAR</button>
@@ -2041,7 +2011,7 @@
         }
         function configureAimForSkill(skill) {
             const definition = skill || {};
-            AIM_RANGE = Math.max(2, Math.min(20, Number(definition.range) || 12));
+            AIM_RANGE = definition.skillVersion===2?definition.range:Math.max(2, Math.min(20, Number(definition.range) || 12));
             AIM_ANGLE = normalizeAimAngle(definition.aimAngle, DEFAULT_AIM_ANGLE_DEGREES) * Math.PI / 360;
         }
         // El cono de apuntado se muestra flotando un poco sobre el suelo.
@@ -2506,7 +2476,7 @@
                 const loading=selected && welcomeView.selection.loading;
                 const enter=selected && !loading;
                 row.setAttribute('aria-busy',String(!!loading));
-                row.title = loading ? 'Cargando personaje…' : enter ? 'Entrar con '+account.name : 'Clic para ver el personaje';
+                row.title = loading ? 'Cargando personaje' : enter ? 'Entrar con '+account.name : 'Clic para ver el personaje';
                 row.classList.toggle('enter-ready',enter);
                 row.classList.toggle('entering',loading);
                 row.addEventListener('click', () => selectWelcomeRunner(account));
@@ -2525,8 +2495,8 @@
                 };
                 badge.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd"><path d="'+glyphs[role]+'"/></svg>';
                 const name = document.createElement('strong');
-                name.textContent = loading ? 'Cargando…' : enter ? 'Entrar' : account.name;
-                if (!enter && account.name.length > 10) name.className = 'long-name';
+                name.textContent = loading ? 'Cargando' : enter ? 'Entrar' : account.name;
+                if (!selected && account.name.length > 10) name.className = 'long-name';
                 const label = document.createElement('small');
                 label.textContent = ROLE_LABELS[role] || 'Legacy';
                 info.append(name,label);
@@ -3356,7 +3326,7 @@
             return new THREE.CanvasTexture(canvas);
         }
 
-        function initGame() {
+        function initGame(visit=null) {
             gameReady = false;
             playerReady = false;
             window._gameStarted = true;
@@ -3409,6 +3379,7 @@
             playerLight.position.set(0, 18, 0);
             scene.add(playerLight);
             window._playerLight = playerLight;
+            if(visit) return renderRefugeVisit(visit);
 
             document.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
@@ -3432,6 +3403,7 @@
                 }
 
                 if (e.key === 'Escape') {
+                    if(globalThis.skillKit?.cancelApproach()) return;
                     if (worldPlacement) {
                         cancelWorldPlacement();
                         return;
@@ -3932,7 +3904,9 @@ function refreshAllArmor(force) {
             const badges = [];
             list.forEach((ef) => {
                 const remain = Math.max(0, Math.ceil((Number(ef.expiresAt) - now) / 1000));
-                const tag = remain > 0 ? ' ' + remain + 's' : '';
+                const tag = ef.unlimited ? ' ∞' : remain > 0 ? ' ' + remain + 's' : '';
+                const custom={physicalResist:'RF',magicResist:'RM',physicalDot:'Daño físico',magicDot:'Daño mágico',silence:'Silencio',regen:'Vida',energyRegen:'Energía'};
+                if(custom[ef.param]) badges.push({label:custom[ef.param]+(ef.silence?'':' '+fmtNum(ef[ef.param]))+tag,bg:'#80caff',fg:'#001018'});
                 if ((Number(ef.moveSpeed) || 0) !== 0) badges.push({ label: 'VM ' + (Number(ef.moveSpeed) > 0 ? '+' : '') + Number(ef.moveSpeed) + tag, bg: '#5fd3ff', fg: '#001018' });
                 if ((Number(ef.dotDamage) || 0) > 0 || (Number(ef.poison) || 0) > 0) badges.push({ label: 'DOT ' + (Number(ef.dotDamage) || 0) + tag, bg: '#7fd34a', fg: '#081200' });
                 if ((Number(ef.stun) || 0) > 0) badges.push({ label: 'STUN' + tag, bg: '#f4c542', fg: '#1a1400' });
@@ -4070,12 +4044,17 @@ function connectFirebaseMultiplayer() {
             Object.assign(players[id], Dungeon.progress(p));
             const actor=players[id];
             const shield=Number(p.shield)||0;
-            if((p.health<actor.health && Number(p.maxHealth||0)===actor.maxHealth) || shield<actor.shield)
-            {
-                flashPlayerHit(actor);
-                actor.hitWarningUntil=serverNow()+1100;
+            // Una corrección de vida, un cambio de máximo o un escudo vencido no son golpes.
+            const hit=Number(p.lastDamageAt)||0;
+            const now=serverNow();
+            if(actor.lastDamageAt!==undefined && hit>actor.lastDamageAt && hit>(p.revivedAt||0)){
+                if(hit+1100>now){
+                    flashPlayerHit(actor);
+                    actor.hitWarningUntil=hit+1100;
+                }
+                if(hit+6000>now) actor.combatUntil=Math.max(actor.combatUntil||0,hit+6000);
             }
-            if(shield<actor.shield || p.health<actor.health) actor.combatUntil=serverNow()+6000;
+            actor.lastDamageAt=Math.max(actor.lastDamageAt||0,hit);
             actor.shield=shield;
             actor.revivedAt=p.revivedAt||0;
             actor.protectedUntil=p.protectedUntil||0;
@@ -4403,7 +4382,7 @@ function connectFirebaseMultiplayer() {
             placeMoveMarker(destX, destZ);
         }
 
-        function startDash(dir, dashDistance, dashSpeed) {
+        function startDash(dir, dashDistance, dashSpeed, sound = "auto", soundVolume=100) {
             const me = players[myId];
             if (!me || !dir || Number(me.health) <= 0) return;
             cancelMyPickup();
@@ -4414,7 +4393,7 @@ function connectFirebaseMultiplayer() {
             moveTarget = new THREE.Vector3(destX, 0, destZ);
             moveDashSpeed = Math.max(0.001, (distance / time) * Math.max(0.01, Number(dashSpeed) || 1));
             moveDashUntil = performance.now() + time * 1000;
-            globalThis.gameAudio?.play('dash');
+            if(sound==='auto') globalThis.gameAudio?.play('dash',undefined,undefined,undefined,0,soundVolume);
             ensureMoveMarker();
             placeMoveMarker(destX, destZ);
             syncMyPosition(true);
@@ -4423,6 +4402,7 @@ function connectFirebaseMultiplayer() {
         function moveAndRecycle(){
             const actor=players[myId];
             const oldX=actor?.x,oldZ=actor?.z;
+            globalThis.skillKit?.updateApproach();
             updateMovement();
             if(actor && playerReady && stationJobs.has('manual_'+myId)){
                 updateManualRecycle(serverNow(),actor.x!==oldX || actor.z!==oldZ);
@@ -4479,6 +4459,7 @@ function connectFirebaseMultiplayer() {
             if (!dashing) { moveDashSpeed = 0; moveDashUntil = 0; }
             let speed;
             if (dashing) {
+                if(getMoveSpeedFor(myId,now)<=0) return;
                 speed = moveDashSpeed;
             } else {
                 speed = getMoveSpeedFor(myId, serverNow());
@@ -4591,7 +4572,7 @@ function connectFirebaseMultiplayer() {
                 targetType: resolvedType,
                 skillId: skill.id,
                 defId: skill.defId || skill.id,
-                projectileFx:skill.projectileFx||'orb', projectileSound:skill.projectileSound||'auto', impactFx:skill.impactFx||'pulse',
+                projectileFx:skill.projectileFx||'orb', projectileSound:skill.projectileSound||'auto', projectileSoundSeconds:skill.projectileSoundSeconds||0,projectileSoundVolume:skill.projectileSoundVolume??100, impactFx:skill.impactFx||'pulse',
                 damage: Number(skill.damage) || 0,
                 damageType: skill.damageType === 'magic' ? 'magic' : 'physical',
                 targetLimit: Number(skill.targetLimit) || 0,
@@ -4627,24 +4608,30 @@ function connectFirebaseMultiplayer() {
 
         let nextAuraCheck=0, healingPending=false, nextDecorHeal=0, passiveSignature='{}';
         let passiveLabels='[]', passiveEnergyRate=0;
-        let directHealUntil=0,healWarningAt=0;
+        let healWarningAt=0;
         function renderPassiveTags(active,me){
-            const labels=active.filter(({key})=>!(key==='healthRegen' && me.health>=me.maxHealth ||
-                key==='energyRegen' && me.energy>=me.maxEnergy)).map(({name,key,value})=>{
-                const amount='+'+Number(value.toFixed(2));
+            const labels=active.filter(({key,value})=>!(value>0 && (key==='healthRegen' && me.health>=me.maxHealth ||
+                key==='energyRegen' && me.energy>=me.maxEnergy))).map(({id,name,key,value})=>{
+                if(key==='automatic') return [name,'Automática',id];
+                const amount=(value>0?'+':'')+Number(value.toFixed(2));
                 let effect;
                 if(key==='healthRegen') effect='Regenerando vida';
                 else if(key==='energyRegen') effect='Regenerando energía';
                 else effect=Dungeon.spellStats[key].replace(' (%)','');
                 const unit=key.endsWith('Regen')?'/s':Dungeon.spellStats[key].includes('(%)')?'%':'';
-                return [name,effect+' '+amount+unit];
+                return [name,effect+' '+amount+unit,id];
             });
             const signature=JSON.stringify(labels);
             if(signature===passiveLabels) return;
             passiveLabels=signature;
-            document.getElementById('passive-tags').replaceChildren(...labels.map(([name,effect])=>{
+            document.getElementById('passive-tags').replaceChildren(...labels.map(([name,effect,id])=>{
                 const tag=document.createElement('span');
-                tag.textContent=name?name+' · '+effect:effect;
+                const d=typeof roleSpells==='undefined'?null:roleSpells.find(d=>d.passive && (id?d.id===id:d.name===name));
+                if(d && tag.dataset){
+                    tag.className='slot';
+                    appendSlotIcon(tag,d);
+                    setItemTooltip(tag,d);
+                }else tag.textContent=name?name+' · '+effect:effect;
                 return tag;
             }));
         }
@@ -4669,6 +4656,7 @@ function connectFirebaseMultiplayer() {
             sight.setBonus(aura.vision);
             const active=[];
             const bonus=applyPassives({},me,active);
+            if(globalThis.skillKit && gameReady && playerReady) skillKit.updatePassives(me,roleSpells,active,now);
             passiveEnergyRate=me.health>0 ? bonus.energyRegen||0 : 0;
             renderPassiveTags(me.health>0 ? active : [],me);
             const signature=JSON.stringify(bonus);
@@ -4677,7 +4665,7 @@ function connectFirebaseMultiplayer() {
                 scheduleRenderUI();
             }
             const healing=aura.heal+(bonus.healthRegen||0);
-            if(healingPending || !healing || now<nextDecorHeal || !(me.health>0 && me.health<me.maxHealth)) return;
+            if(healingPending || !healing || now<nextDecorHeal || !(me.health>0 && (healing<0 || me.health<me.maxHealth))) return;
             nextDecorHeal=now+1000;
             healingPending=true;
             applyHealthRegen(me,myId).catch(error=>{
@@ -4692,47 +4680,34 @@ function connectFirebaseMultiplayer() {
 
         async function applyHealthRegen(me,owner){
             const path='players/'+owner+'/health',ref=db.ref(path);
-            const limit=me.maxHealth,initial=me.health;
+            const limit=me.maxHealth;
             let before,regen;
             function heal(hp){
-                if(!(hp>0 && hp<limit)) return;
+                if(!(hp>0) || owner!==myId || me.maxHealth!==limit) return;
                 // Volver a evaluar «Vida inferior al 35 %» si Firebase cambió la vida.
                 const actor={...me,health:Number(hp)};
                 regen=applyPassives({},actor).healthRegen||0;
                 const amount=regen+Astra.auraAt(actor,auraDevices,sight.visible,serverNow()).heal;
-                if(!(amount>0)) return;
                 before=actor.health;
-                return Math.min(limit,before+amount);
+                if(amount>=0 && before>=limit) return;
+                const next=Math.max(1,Math.min(limit,before+amount));
+                if(next!==before) return next;
             }
-            let after;
-            if(serverNow()>=directHealUntil){
-                try{
-                    const result=await ref.transaction(heal,undefined,false);
-                    if(!result?.committed) return;
-                    after=result.snapshot.val();
-                }catch(error){
-                    console.warn('Transacción de vida rechazada',error);
-                    // Una poción o un cambio de vida puede haber reemplazado este pulso.
-                    if(me.health!==initial || owner!==myId || players[owner]!==me) return;
-                    directHealUntil=serverNow()+30000;
-                }
-            }
-            if(after===undefined){
-                // Misma ruta de escritura que las cápsulas. Descartar pulsos desactualizados.
-                const hp=(await ref.get()).val();
-                if(owner!==myId || players[owner]!==me || me.maxHealth!==limit ||
-                   hp!==initial || me.health!==hp) return;
-                after=heal(hp);
-                if(after===undefined) return;
-                await db.ref().update({[path]:after});
-            }
+            // Ante una escritura concurrente, el próximo pulso recalcula desde la vida confirmada.
+            const result=await ref.transaction(heal,undefined,false);
+            if(!result?.committed) return;
+            const after=result.snapshot.val();
             if(regen && owner===myId && players[owner]===me)
                 passiveGain(me,after-before);
         }
 
         function connectEffects() {
+            let initialEffects=true;
+            if(globalThis.skillKit) setInterval(skillKit.tick,100);
             db.ref('runtime/effects').on('value', (snapshot) => {
                 effects = snapshot.val() || {};
+                if(initialEffects) globalThis.skillKit?.resumePassives();
+                initialEffects=false;
                 applyNpcControl(getActiveEffectsFor(myId,'player'));
                 scheduleRenderUI();
             });
@@ -4740,9 +4715,12 @@ function connectFirebaseMultiplayer() {
                 const now = serverNow();
                 Object.keys(effects).forEach((id) => {
                     const ef = effects[id];
-                    if (ef && Number(ef.expiresAt) > 0 && Number(ef.expiresAt) < now - 1000 && effects[id]) {
+                    const expired=ef && Number(ef.expiresAt)>0 && Number(ef.expiresAt)<now-1000;
+                    const gone=ef?.unlimited && ef.targetType==='enemy' && ef.ownerId===myId &&
+                        now-ef.startedAt>3000 && !enemies[ef.targetId];
+                    if (expired || gone) {
                         db.ref('runtime/effects/'+id).transaction(current =>
-                            current && current.expiresAt===ef.expiresAt ? null : undefined);
+                            current && current.expiresAt===ef.expiresAt && current.startedAt===ef.startedAt && current.ownerId===ef.ownerId ? null : undefined);
                     }
                 });
             }, 2000);
@@ -4858,6 +4836,7 @@ function connectFirebaseMultiplayer() {
             const now = serverNow();
             Object.values(effects).forEach((ef) => {
                 if (ef.targetId === targetId && Number(ef.startedAt) <= now && Number(ef.expiresAt) > now) {
+                    defense += Number(ef[type+'Resist'])||0;
                     defense += Number(ef.defense) || 0;
                     defense += Number(ef.resistance) || 0;
                 }
@@ -4900,6 +4879,7 @@ function connectFirebaseMultiplayer() {
             let stunned = false, slowFactor=1;
             Object.values(effects).forEach((ef) => {
                 if (ef.targetId === targetId && Number(ef.startedAt) <= now && Number(ef.expiresAt) > now) {
+                    if(ef.moveSpeed<=-100) stunned=true;
                     if(ef.npcSource && ef.moveSpeed<0) slowFactor*=Math.max(0,1+ef.moveSpeed/100);
                     else moveSpeedPercent += Number(ef.moveSpeed) || 0;
                     if (Number(ef.stun) > 0) stunned = true;
@@ -5346,7 +5326,7 @@ function connectFirebaseMultiplayer() {
                 }
             }
             for(const [id,ef] of Object.entries(effects))
-                if(ef.npcSource && ef.targetId===myId) reset['runtime/effects/'+id]=null;
+                if((ef.npcSource || ef.unlimited) && ef.targetId===myId) reset['runtime/effects/'+id]=null;
             for(const [field,value] of Object.entries({health:maxHp,maxHealth:maxHp,revivedAt,protectedUntil,x:center.x,z:center.z,y:meNow.y}))
                 reset['players/'+myId+'/'+field]=value;
             db.ref().update(reset).catch(()=>showToast('No se pudo guardar la reaparición.'));
@@ -5369,6 +5349,7 @@ function connectFirebaseMultiplayer() {
 
             moveAndRecycle();
             updateRemotePlayers();
+            for(const animateGuest of refugeSessions.values()) animateGuest();
             // Muerte/resurreccion + animacion en un solo loop (menos iteraciones/GC).
             Object.values(players).forEach((p) => {
                 if (!p || !p.mesh) return;
@@ -5450,6 +5431,7 @@ function connectFirebaseMultiplayer() {
             updateVisuals();
             updateLootTimers();
             updateCastEffects();
+            globalThis.skillKit?.wards();
             updateMuzzleFlashes();
             updateEnemyAnimation();
             updateDamageNumbers();
@@ -6006,6 +5988,7 @@ function connectFirebaseMultiplayer() {
             const dir = aimDirection || getAimDirection();
             if (!me || (!dir && AIM_ANGLE < Math.PI)) return null;
 
+            if(skill.skillVersion===2) return skillKit.coneTarget(skill,dir);
             const preferred=skill.heal>0 && !skill.damage ? null : enemies[pressedEnemyId];
             if(preferred?.health>0 && isTargetInCone(preferred,me,dir,AIM_RANGE,AIM_ANGLE,'enemy',pressedEnemyId))
                 return {id:pressedEnemyId,type:'enemy'};
@@ -6063,9 +6046,9 @@ function connectFirebaseMultiplayer() {
             }
             if (aimingSlot !== null && aimingSkill) configureAimForSkill(aimingSkill);
             if (areaRing) areaRing.visible = false;
-            if (aimingSkill?.targetMode === 'circle') {
+            if (['circle','free'].includes(aimingSkill?.targetMode)) {
                 if (aimCone) aimCone.visible = false;
-                previewArea(aimingSkill);
+                previewArea(aimingSkill.skillRadius?aimingSkill:{...aimingSkill,skillRadius:.8});
                 return;
             }
             ensureAimCone();
@@ -6239,22 +6222,19 @@ function connectFirebaseMultiplayer() {
                 return;
             }
 
-            const targets = Object.values(players).filter(p => p.id !== myId && (!sight || sight.visible(p))).map(p => p.character?.root || p.diamond);
-            const hits = raycaster.intersectObjects(targets, true);
             selectedEnemyId = null;
-
-            if (!hits.length) {
-                selectedPlayerId = null;
-                selectedWorldItemId = null;
-            } else {
-                let hit = hits[0].object;
-                while (hit && !hit.userData.playerId) hit = hit.parent;
-                const id = hit?.userData.playerId;
-                selectedPlayerId = (id && id !== myId) ? id : null;
-                if (selectedPlayerId) lockedTargetId = lockedTargetType = null;
-                selectedWorldItemId = null;
-            }
+            selectedPlayerId = playerAtPointer();
+            if (selectedPlayerId) lockedTargetId = lockedTargetType = null;
+            else selectedWorldItemId = null;
             renderTargetPanel();
+        }
+
+        function playerAtPointer(){
+            const targets = Object.values(players).filter(p => p.id !== myId && (!sight || sight.visible(p))).map(p => p.character?.root || p.diamond);
+            let hit = raycaster.intersectObjects(targets,true)[0]?.object;
+            while(hit && !hit.userData.playerId) hit=hit.parent;
+            const id=hit?.userData.playerId;
+            return id && id!==myId ? id : null;
         }
 
         function onCanvasRightClick(event) {
@@ -6439,7 +6419,7 @@ function connectFirebaseMultiplayer() {
             document.getElementById('craft-cancel-edit').addEventListener('click', resetCraftForm);
             resetCraftForm();
             const skillPanel = document.getElementById('skill-panel');
-            if (skillPanel) { bindFineWheelSliders(skillPanel); syncSkillSliderLabels(skillPanel); }
+            if (skillPanel) bindFineWheelSliders(skillPanel);
             const newItemBtn = document.getElementById('new-item');
             if (newItemBtn) newItemBtn.addEventListener('click', resetItemForm);
             document.getElementById('cancel-skill-edit').addEventListener('click', resetSkillForm);
@@ -6472,7 +6452,7 @@ function connectFirebaseMultiplayer() {
             populateNpcSelect();
             populateNpcModelSelect();
             initNpcYawSlider();
-            initSkillSliders();
+            initSkillEditor();
             visualFields(document.getElementById('skill-fx'));
             visualFields(document.getElementById('npc-fx'));
             loadSpellFields();
@@ -8355,32 +8335,7 @@ function connectFirebaseMultiplayer() {
             syncNpcYawSlider();
         }
 
-        const SKILL_SLIDER_IDS = [
-            'skill-damage', 'skill-heal', 'skill-shield', 'skill-regen', 'skill-resistance',
-            'skill-defense', 'skill-movespeed', 'skill-castspeed', 'skill-stun',
-            'skill-range', 'skill-radius', 'skill-duration', 'skill-poison', 'skill-energy', 'skill-cooldown',
-            'skill-casttime', 'skill-speed', 'skill-dash-distance', 'skill-dash-speed', 'skill-aim-angle'
-        ];
-
-        function syncSkillSlider(id) {
-            if (id === 'skill-radius') document.getElementById('limit-row').hidden = Number(document.getElementById(id).value)<=0;
-            const input = document.getElementById(id);
-            const out = document.getElementById(id + '-v');
-            if (input && out) out.textContent = input.value;
-        }
-
-        function syncAllSkillSliders() {
-            SKILL_SLIDER_IDS.forEach(syncSkillSlider);
-        }
-
-        function initSkillSliders() {
-            SKILL_SLIDER_IDS.forEach((id) => {
-                const input = document.getElementById(id);
-                if (input) input.addEventListener('input', () => syncSkillSlider(id));
-            });
-            syncAllSkillSliders();
-        }
-
+        function initSkillEditor(){ skillKit.build(); }
         function setSkillCropStatus(message, prefix) {
             const el = document.getElementById((prefix || 'skill') + '-crop-status');
             if (el) el.textContent = message || '';
@@ -8653,41 +8608,16 @@ function connectFirebaseMultiplayer() {
         function resetSkillForm() {
             loadSpellFields();
             visualFields(document.getElementById('skill-fx'));
-            document.getElementById('skill-mode').value = 'classic';
+            skillKit.load();
             document.getElementById('skill-category').value = '';
-            document.getElementById('skill-limit').value = 0;
+
             editingSkillId = null;
             lastEditedSkillId = null;
             pendingSkillSlotImage = '';
             resetSkillCrop();
             document.getElementById('skill-name').value = '';
             document.getElementById('skill-price').value = Dungeon.settings.price;
-            document.getElementById('skill-buff').checked = false;
-            document.getElementById('skill-dash').checked = false;
-            if (document.getElementById('skill-punch')) document.getElementById('skill-punch').checked = false;
-            if (document.getElementById('skill-stay')) document.getElementById('skill-stay').checked = false;
-            document.getElementById('skill-dash-distance').value = 6;
-            document.getElementById('skill-dash-speed').value = 1;
-            document.getElementById('skill-aim-angle').value = 60;
-            document.getElementById('skill-damage').value = 0;
-            document.getElementById('skill-damage-type').value = 'physical';
-            document.getElementById('skill-heal').value = 0;
-            document.getElementById('skill-shield').value = 0;
-            document.getElementById('skill-regen').value = 0;
-            document.getElementById('skill-energy').value=0;
-            document.getElementById('skill-cooldown').value = 0;
-            document.getElementById('skill-speed').value = 1;
-            document.getElementById('skill-defense').value = 0;
-            document.getElementById('skill-movespeed').value = 0;
-            document.getElementById('skill-castspeed').value = 0;
-            document.getElementById('skill-duration').value = 0;
-            document.getElementById('skill-casttime').value = 0;
-            document.getElementById('skill-range').value = 12;
-            document.getElementById('skill-radius').value = 0;
-            document.getElementById('skill-resistance').value = 0;
-            document.getElementById('skill-poison').value = 0;
-            document.getElementById('skill-stun').value = 0;
-            syncAllSkillSliders();
+
             document.getElementById('create-skill').textContent = 'CREAR';
             document.getElementById('cancel-skill-edit').hidden = true;
         }
@@ -8860,45 +8790,10 @@ function connectFirebaseMultiplayer() {
                 return;
             }
 
-            const buff = !!document.getElementById('skill-buff').checked;
-            const dash = !!document.getElementById('skill-dash').checked;
-            const punch = !!(document.getElementById('skill-punch') || {}).checked;
-            const stay = !!document.getElementById('skill-stay').checked;
-            const dashDistance = Math.max(1, Math.min(20, Number(document.getElementById('skill-dash-distance').value) || 6));
-            const dashSpeed = Math.max(0.01, Math.min(10, Number(document.getElementById('skill-dash-speed').value) || 1));
-            const aimAngle = normalizeAimAngle(document.getElementById('skill-aim-angle').value, DEFAULT_AIM_ANGLE_DEGREES);
-            const damage = Math.max(0, Math.min(100, Number(document.getElementById('skill-damage').value) || 0));
-            const damageType = document.getElementById('skill-damage-type').value === 'magic' ? 'magic' : 'physical';
-            const heal = Math.max(0, Math.floor(Number(document.getElementById('skill-heal').value) || 0));
-            const shield = Math.max(0, Math.floor(Number(document.getElementById('skill-shield').value) || 0));
-            const regen = Math.max(0, Math.floor(Number(document.getElementById('skill-regen').value) || 0));
-            const cooldown = Math.max(0, Math.min(10, Number(document.getElementById('skill-cooldown').value) || 0));
-            const speed = Number(document.getElementById('skill-speed').value) || 1;
-            const defense = Number(document.getElementById('skill-defense').value) || 0;
-            const moveSpeed = Math.max(-30, Math.min(30, Number(document.getElementById('skill-movespeed').value) || 0));
-            const castSpeed = Math.max(0, Math.min(100, Number(document.getElementById('skill-castspeed').value) || 0));
-            const duration = Math.max(0, Math.min(10, Number(document.getElementById('skill-duration').value) || 0));
-            const castTime = Math.max(0, Math.min(10, Number(document.getElementById('skill-casttime').value) || 0));
-            const skillRange = Math.max(2, Math.min(20, Number(document.getElementById('skill-range').value) || 12));
-            const skillRadius = Math.max(0, Math.min(5, Number(document.getElementById('skill-radius').value) || 0));
-            const resistance = Math.max(-100, Math.min(100, Number(document.getElementById('skill-resistance').value) || 0));
-            const poison = Math.max(0, Math.min(4, Number(document.getElementById('skill-poison').value) || 0));
-            const stun = Math.max(0, Math.min(10, Number(document.getElementById('skill-stun').value) || 0)) * 1000;
-
             const spell=readSpellFields();
-            if(spell.passive && !spell.skillRole) return showToast('Asigná un rol a la pasiva.');
-            const targetMode = spell.passive?'classic':document.getElementById('skill-mode').value;
-            if (targetMode === 'circle' && !skillRadius) return showToast('Elegí un radio para el círculo.');
-            const targetLimit = !skillRadius ? 0 : Math.min(99, Math.max(0,Math.floor(Number(document.getElementById('skill-limit').value)||0)));
-            if (targetMode !== 'classic' && (buff || dash || punch)) return showToast('Desactivá buff, dash y golpe a melee para este modo.');
-            if (['party','ally'].includes(targetMode) && !heal) return showToast('Configurá la curación.');
-            const savedData = {
-                energyCost:spell.passive?0:Math.max(0,Math.floor(Number(document.getElementById('skill-energy').value)||0)),
-                ...spell,...readVisuals('skill-fx'), targetMode, targetLimit, price: readPrice('skill'),
-                name, category: document.getElementById('skill-category').value.trim(), slotImage: pendingSkillSlotImage || null, health: 0, buff: buff, dash: dash, punch: punch, stay: stay, dashDistance: dashDistance, dashSpeed: dashSpeed, aimAngle: aimAngle, damage: damage, damageType: damageType, heal: heal, shield: shield, regen: regen,
-                cooldown: cooldown, speed: speed, defense: defense, moveSpeed: moveSpeed, castSpeed: castSpeed,
-                duration: duration, castTime: castTime, range: skillRange, skillRadius: skillRadius, resistance: resistance, poison: poison, stun: stun
-            };
+            if(spell.passive && !spell.skillRole) return showToast('Elegí un rol para la pasiva.');
+            const savedData={...spell,...readVisuals('skill-fx'),...skillKit.read(),price:readPrice('skill'),
+                name,category:document.getElementById('skill-category').value.trim(),slotImage:pendingSkillSlotImage||null,health:0};
             if (editingSkillId && items[editingSkillId]) {
                 const item = items[editingSkillId];
                 const defId = item.defId || item.id;
@@ -9153,9 +9048,9 @@ function connectFirebaseMultiplayer() {
         function loadSkillIntoForm(item) {
             loadSpellFields(item);
             visualFields(document.getElementById('skill-fx'),item);
-            document.getElementById('skill-mode').value = item.targetMode || 'classic';
+            skillKit.load(item);
             document.getElementById('skill-category').value = item.category || '';
-            document.getElementById('skill-limit').value = item.targetLimit || 0;
+
             if (!item) return;
             editingSkillId = item.id;
             lastEditedSkillId = item.id;
@@ -9163,32 +9058,7 @@ function connectFirebaseMultiplayer() {
             document.getElementById('skill-price').value = Dungeon.price(item);
             pendingSkillSlotImage = item.slotImage || '';
             showSkillSlotPreview();
-            document.getElementById('skill-buff').checked = !!item.buff;
-            document.getElementById('skill-dash').checked = !!item.dash;
-            if (document.getElementById('skill-punch')) document.getElementById('skill-punch').checked = !!item.punch;
-            if (document.getElementById('skill-stay')) document.getElementById('skill-stay').checked = !!item.stay;
-            document.getElementById('skill-dash-distance').value = Number(item.dashDistance) || 6;
-            document.getElementById('skill-dash-speed').value = Number(item.dashSpeed) || 1;
-            document.getElementById('skill-aim-angle').value = normalizeAimAngle(item.aimAngle, DEFAULT_AIM_ANGLE_DEGREES);
-            document.getElementById('skill-damage').value = Number(item.damage) || 0;
-            document.getElementById('skill-damage-type').value = item.damageType === 'magic' ? 'magic' : 'physical';
-            document.getElementById('skill-heal').value = Math.max(0, Number(item.heal) || 0);
-            document.getElementById('skill-shield').value = Math.max(0, Number(item.shield) || 0);
-            document.getElementById('skill-regen').value = Math.max(0, Number(item.regen) || 0);
-            document.getElementById('skill-energy').value=item.energyCost||0;
-            document.getElementById('skill-cooldown').value = Math.max(0, Math.min(10, Number(item.cooldown) || 0));
-            document.getElementById('skill-speed').value = Number(item.speed) || 1;
-            document.getElementById('skill-defense').value = Number(item.defense) || 0;
-            document.getElementById('skill-movespeed').value = Math.max(-30, Math.min(30, Number(item.moveSpeed) || 0));
-            document.getElementById('skill-castspeed').value = Math.max(0, Math.min(100, Number(item.castSpeed) || 0));
-            document.getElementById('skill-duration').value = Math.max(0, Math.min(10, Number(item.duration) || 0));
-            document.getElementById('skill-casttime').value = Math.max(0, Math.min(10, Number(item.castTime) || 0));
-            document.getElementById('skill-range').value = Math.max(2, Math.min(20, Number(item.range) || 12));
-            document.getElementById('skill-radius').value = Math.max(0, Math.min(5, Number(item.skillRadius) || 0));
-            document.getElementById('skill-resistance').value = Number(item.resistance) || 0;
-            document.getElementById('skill-poison').value = Math.max(0, Math.min(4, Number(item.poison) || 0));
-            document.getElementById('skill-stun').value = Math.round((Number(item.stun) || 0) / 1000 * 2) / 2;
-            syncAllSkillSliders();
+
             document.getElementById('create-skill').textContent = 'GUARDAR';
             document.getElementById('cancel-skill-edit').hidden = false;
         }
@@ -9444,6 +9314,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function itemTooltip(item, compact=false){
+            if(item.skillVersion===2 && (!item.passive || item.automatic)) return skillKit.describe(item);
             const lines=[item.name||'Ítem'];
             function stat(label,value,unit=''){
                 const amount=Number(value);
@@ -10618,10 +10489,11 @@ function connectFirebaseMultiplayer() {
                     bonus += Number(ef.castSpeed) || 0;
                 }
             });
-            return Math.max(0, Math.min(90, bonus));
+            return Math.min(100, bonus);
         }
 
         function beginAim(slot) {
+            if(globalThis.skillKit?.silenced(myId)) return showToast('Estás silenciado.');
             if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
             const entry = actionBarSlots()[slot];
             const skill = entry ? items[entry.itemId] : null;
@@ -10632,12 +10504,23 @@ function connectFirebaseMultiplayer() {
             if (me.rush || aimingSlot !== null || casting || isSkillOnCooldown(skill)) return;
             if (skill.energyCost>0 && !energyAvailable(skill.energyCost,null,null,false)) return;
             if (skill.punch && serverNow() < (me.punchAt||0) + 1000*(me.punchDur||0)) return;
+            globalThis.skillKit?.cancelApproach();
             if (skill.stay && moveTarget) stopMovement();
             configureAimForSkill(skill);
+            if(skill.skillVersion===2){
+                if(skill.targetMode==='target'){
+                    getAimDirection(true);
+                    if(skill.approach && pointerOnCanvas && (globalThis.arenaMode || !skillKit.hostile(skill)))
+                        pressedEnemyId=playerAtPointer();
+                }
+                aimingSlot=slot;
+                aimingDash=false;
+                if(['self','party'].includes(skill.targetMode)) return releaseAim();
+                return updateAimCone();
+            }
 
             // Capturar también las pulsaciones instantáneas, entre dos cuadros.
-            const facing = isSupportSpell(skill) ? null : getAimDirection(true);
-            if (facing) players[myId].skillFacing = Math.atan2(-facing.z,facing.x);
+            if(!isSupportSpell(skill)) getAimDirection(true);
             if (['ally','party'].includes(skill.targetMode)) {
                 return beginTargetCast(skill, null);
             }
@@ -10679,6 +10562,8 @@ function connectFirebaseMultiplayer() {
             const now = serverNow();
             if (isSkillOnCooldown(skill)) return;
 
+            if(globalThis.skillKit?.silenced(myId)) return;
+            if(skill.skillVersion===2) return skillKit.cast(skill);
             if(skill.targetMode==='charge'){
                 const target=getTargetInCone(getAimDirection(),skill);
                 if(globalThis.arenaMode) return prepareRush(skill,target?.id);
@@ -10691,7 +10576,7 @@ function connectFirebaseMultiplayer() {
             if (skill.dash) {
                 // Dash: no necesita objetivo; impulsa hacia la direccion del mouse.
                 if(skill.energyCost>0 && !energyAvailable(skill.energyCost)) return;
-                startDash(getAimDirection(), skill.dashDistance, skill.dashSpeed);
+                startDash(getAimDirection(), skill.dashDistance, skill.dashSpeed, skill.projectileSound, skill.projectileSoundVolume);
                 if (players[myId]) players[myId].castAt = performance.now();
                 const readyAt = serverNow() + (Number(skill.cooldown) || 0) * 1000;
                 cooldowns[skill.id] = readyAt;
@@ -10704,7 +10589,6 @@ function connectFirebaseMultiplayer() {
             let targetType;
             function miss(){
                 clearAimTargetSelection();
-                if(skill.punch) startPunchGesture(.4);
             }
             if (lockedTargetId) {
                 // Fijado con Tab: sigue siendo el unico valido, pero tambien debe estar en el cono.
@@ -10777,7 +10661,11 @@ function connectFirebaseMultiplayer() {
             if (skill.targetMode==='charge') return startRush(skill,targetId);
             if(skill.energyCost>0 && !energyAvailable(skill.energyCost)) return;
             const isBuff = !!skill.buff && (targetType || 'player') === 'player' && targetId === myId;
-            if (skill.punch) globalThis.gameAudio?.play('strike');
+            const target=targetType==='enemy'?enemies[targetId]:players[targetId];
+            const actor=players[myId];
+            if(actor && target && !isSupportSpell(skill))
+                actor.skillFacing=Math.atan2(actor.z-target.z,target.x-actor.x);
+            if (skill.punch && skill.impactSound!=='none') globalThis.gameAudio?.play('strike',undefined,undefined,undefined,0,skill.impactSoundVolume);
             if (isBuff) {
                 sendSkillVisual(skill,players[myId]);
                 applySkillHit(Object.assign({}, skill, { targetId: targetId, targetType: 'player', buff: true }));
@@ -10866,7 +10754,18 @@ function connectFirebaseMultiplayer() {
             const me = players[myId];
             const target = casting.targetType === 'enemy' ? enemies[casting.targetId] : players[casting.targetId];
             const skill = items[casting.skillId];
-            if(!me || me.health<=0 || !skill || ((skill.skillRole || skill.id.startsWith("spell_")) && !canUseSpell(skill,me))) return interruptCast();
+            if(!me || me.health<=0 || !skill) return interruptCast();
+            if(casting.plan?.automatic){
+                if(!skillKit.equipped(skill,me)) return interruptCast();
+            }else if((skill.skillRole || skill.id.startsWith("spell_")) && !canUseSpell(skill,me)) return interruptCast();
+            if(casting.plan){
+                updateCastBar((now-casting.startsAt)/(casting.endsAt-casting.startsAt));
+                if(now<casting.endsAt) return;
+                const plan=casting.plan;
+                casting=null;
+                hideCastBar();
+                return skillKit.fire(skill,plan);
+            }
             if (casting.direct) {
                 const elapsed = (now - casting.startsAt) / (casting.endsAt - casting.startsAt);
                 updateCastBar(elapsed);
@@ -15094,7 +14993,7 @@ function findTilePath(start, goal) {
             const raw=String(amount);
             const kind=meta.kind || (meta.crit?'crit':meta.status?'status':color==='#66ff66'?'heal':
                 raw.endsWith(' XP')?'xp':raw.endsWith(' ORO')?'gold':raw.startsWith('NIVEL ')?'level':'damage');
-            if(!meta.silent) globalThis.gameAudio?.play(kind,x,z);
+            if(!meta.silent) globalThis.gameAudio?.play(kind,x,z,undefined,0,meta.impactSoundVolume);
             const label=raw.replace('NIVEL ','NV. ').replace('MÁGICO','MÁG.').replace('FÍSICO','FÍS.').replace('CRÍTICO','CRÍT.');
             const parts=kind==='pickup'?[label]:label.split(/([+-]?\d+(?:[.,]\d+)?)/).filter(Boolean);
             const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -15182,6 +15081,8 @@ function findTilePath(start, goal) {
                 amount: hasNumeric ? Math.round(numeric) : String(amount), color: color || '#ffffff', createdAt: Date.now()
             };
             if (meta && typeof meta === 'object') {
+                if (meta.silent) data.silent = true;
+                if (meta.impactSoundVolume!=null) data.impactSoundVolume=meta.impactSoundVolume;
                 if (meta.crit) data.crit = true;
                 if (meta.damageType) data.damageType = meta.damageType === 'magic' ? 'magic' : 'physical';
                 if (meta.status) data.status = String(meta.status);
@@ -15543,7 +15444,8 @@ function findTilePath(start, goal) {
                 }
             });
             Object.values(enemies).filter((e) => e && !e.isDummy && Number(e.health) > 0).forEach((enemy) => {
-                if(enemy.cast && getEnemySpeedFactor(enemy.id)<=0){
+                const stunned=globalThis.skillKit?.stunned(enemy.id);
+                if(enemy.cast && stunned){
                     db.ref('enemies/'+enemy.id+'/cast').transaction(c=>c?.start===enemy.cast?.start ? null : undefined);
                     return;
                 }
@@ -15555,10 +15457,10 @@ function findTilePath(start, goal) {
                 }
                 if (now < (Number(enemy.freezeUntil) || 0)) return;
                 const speedFactor = getEnemySpeedFactor(enemy.id);
-                if (speedFactor <= 0) return;
+                if (stunned) return;
                 const def = npcDefs[enemy.defId];
                 if(!def) return;
-                const apart=separateNpc(enemy,enemies);
+                const apart=speedFactor>0 && separateNpc(enemy,enemies);
                 if(apart && !npcLineBlocked(enemy,apart,.9)){
                     db.ref('enemies/'+enemy.id).update({...apart,y:terrainHeightAt(apart.x,apart.z)});
                     enemy={...enemy,...apart};
@@ -15710,7 +15612,7 @@ function findTilePath(start, goal) {
                             enemyId: enemy.id,
                             skillId: 'enemy',
                             launchedAt:serverNow(),
-                            projectileFx:def.projectileFx||'orb',projectileSound:def.projectileSound||'auto',impactFx:def.impactFx||'pulse',
+                            projectileFx:def.projectileFx||'orb',projectileSound:def.projectileSound||'auto',projectileSoundSeconds:def.projectileSoundSeconds||0,projectileSoundVolume:def.projectileSoundVolume??100,impactFx:def.impactFx||'pulse',
                             damage: dmg,
                             speed: 8,
                             defense: 0,

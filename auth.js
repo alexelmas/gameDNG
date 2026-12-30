@@ -134,7 +134,8 @@ async function resumeCharacter() {
             const account = await readCharacter(entry.accountKey);
             if (account?.ownerUserId === currentUser.id) {
                 pendingDungeonAccount = account;
-                if (dungeon) await startCharacterInDungeon(account, entry.dungeonId);
+                if(entry.peer) await startRefugeVisit(account,entry);
+                else if (dungeon) await startCharacterInDungeon(account, entry.dungeonId);
                 else await startCharacterInLobby(account);
                 return;
             }

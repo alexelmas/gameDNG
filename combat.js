@@ -182,7 +182,7 @@ function readMechanic(row){
     for(const el of row.elements){
         if(!el.name) continue;
         if(el.type==='checkbox') data[el.name]=el.checked;
-        else if(el.type==='number') data[el.name]=Math.max(+el.min,Math.min(+el.max,+el.value));
+        else if(el.type==='number' || el.type==='range') data[el.name]=Math.max(+el.min,Math.min(+el.max,+el.value));
         else data[el.name]=el.value.trim();
     }
     data.dotSeconds=Math.round(data.dotSeconds);
@@ -376,6 +376,7 @@ function updateNpcTimers(enemy,now) {
 }
 
 function beginMechanic(enemy,def,target,dist,now){
+    if(globalThis.skillKit?.silenced(enemy.id,'enemy')) return false;
     const choices=Object.values(def.mechanics||{});
     if(!choices.length) return false;
     const index=(enemy.nextMechanic||0)%choices.length;
@@ -383,7 +384,8 @@ function beginMechanic(enemy,def,target,dist,now){
     if(now<(enemy.nextCastAt||0) || (m.shape!=='target' && dist>m.radius)) return false;
     const angle=Math.atan2(target.x-enemy.x,target.z-enemy.z);
     const center=m.shape==='target'?target:enemy;
-    const cast={...m,mechanicIndex:index,originX:enemy.x,originZ:enemy.z,x:center.x,z:center.z,angle,start:now,end:now+m.duration*1000};
+    const castSpeed=globalThis.skillKit?.castSpeed(enemy.id)||0;
+    const cast={...m,mechanicIndex:index,originX:enemy.x,originZ:enemy.z,x:center.x,z:center.z,angle,start:now,end:now+m.duration*1000*(1-Math.min(100,castSpeed)/100)};
     db.ref('enemies/'+enemy.id).update({cast,rot:angle+Math.PI,targetId:target.id,
         nextMechanic:(index+1)%choices.length,nextCastAt:cast.end+m.cooldown*1000});
     return true;
@@ -403,7 +405,7 @@ function applyNpcControl(active){
     if(!me) return;
     me.stunnedUntil=0;
     for(const ef of active){
-        if(!ef.npcSource || me.revivedAt>ef.startedAt) continue;
+        if((!ef.npcSource && ef.param!=='interrupt') || me.revivedAt>ef.startedAt) continue;
         if(ef.stun) me.stunnedUntil=Math.max(me.stunnedUntil,ef.expiresAt);
         if(casting && (ef.stun || (ef.interrupt && casting.startsAt<=ef.startedAt))) interruptCast();
     }
@@ -710,22 +712,98 @@ const chargeNames={arcane:'Runas',flame:'Llamas',glacier:'Cristales',light:'Asce
 const fxColors={solar:0xffab29,void:0x923aff,leaf:0x70ff74,arrow:0xffe597,disc:0x00deff,venom:0xb6ff19,star:0xff71b6,shard:0x84afff,
     nova:0xff782a,vortex:0x973cff,roots:0x44d980,holy:0xffdd6f,tide:0x169eff,acid:0xa8f532,stars:0xff67d4,fracture:0xff3449,
     arcane:0x778aff,flame:0xff621c,glacier:0x61eaff,light:0xffde69,shadow:0xad54ff,nature:0x60ff9e,orb:0x698eff,fire:0xff651f,ice:0x70efff,bolt:0xc979ff,pulse:0x669aff,embers:0xff631a,frost:0x58e8ff,storm:0xbb6cff,bloom:0x56ffa5};
-const projectileSounds={auto:'Automático',kinetic:'Pulso cinético',...missileNames,none:'Silencio'};
+const {none:noMissileLabel,...missileSounds}=missileNames;
+const projectileSounds={auto:'Automático',none:'Sin sonido',kinetic:'Pulso cinético',...missileSounds};
+const bodyStyles={none:'Sin efecto corporal',trail:'Estelas de velocidad',energy:'Espirales de energía',sparks:'Chispas ascendentes',iceBody:'Cuerpo de hielo',fireBody:'Cuerpo en llamas',pulseBody:'Pulso de sanación'};
+const chargePreview={arcane:'orb',flame:'fire',glacier:'ice',light:'solar',shadow:'void',nature:'leaf',none:'none'};
 function visualFields(root,data={}){
-    root.querySelectorAll('[data-fx]').forEach(label=>label.remove());
-    for(const [key,title,list] of [['projectileFx','Proyectil',missileNames],['projectileSound','Sonido del proyectil',projectileSounds],['impactFx','Impacto',impactNames],['chargeFx','Casteo',chargeNames]]){
-        const label=document.createElement('label'), field=document.createElement('select');
-        label.dataset.fx=key;
-        label.textContent=title+' ';
-        field.name=key;
-        for(const [id,name] of Object.entries(list)) field.add(new Option(name,id));
-        if(list[data[key]]) field.value=data[key];
-        label.append(field);
-        root.append(label);
+    const skill=root.id==='skill-fx';
+    const sounds={...projectileSounds,...impactNames,wardMagic:'Resistencia mágica',wardPhysical:'Resistencia física',wardBoth:'Resistencia doble',none:'Sin sonido'};
+    const groups=skill ? [
+        ['charge','Lanzamiento',chargeNames,sounds],
+        ['projectile','Proyectil',missileNames,sounds],
+        ['impact','Impacto',impactNames,sounds],
+        ['ward','Resistencia',null,sounds],
+        ['body','Efecto corporal',bodyStyles]
+    ] : [
+        ['projectile','Proyectil',missileNames,projectileSounds],
+        ['impact','Impacto',impactNames],
+        ['charge','Lanzamiento',chargeNames]
+    ];
+    // Conservar los controles numéricos al cambiar de habilidad en el editor.
+    const extras=skill ? {
+        projectile:[document.getElementById('param-speed')?.parentElement,document.getElementById('travel-preview')],
+        ward:[document.getElementById('param-opacity')?.parentElement],
+        body:['bodySeconds','meleeAnimation'].map(key=>document.getElementById('param-'+key)?.parentElement)
+    } : {};
+    root.querySelectorAll('[data-fx]').forEach(group=>group.remove());
+    for(const [key,title,styles,options] of groups){
+        const box=document.createElement('div');
+        box.className='fx-group';
+        box.dataset.fx=key;
+        box.setAttribute('role','group');
+        box.setAttribute('aria-label',title);
+        const heading=document.createElement('strong');
+        heading.textContent=title;
+        box.append(heading);
+        root.append(box);
+        function selector(name,label,choices){
+            const row=document.createElement('label'),select=document.createElement('select');
+            select.name=name;
+            for(const [id,text] of Object.entries(choices)) select.add(new Option(text,id));
+            if(choices[data[name]]) select.value=data[name];
+            row.append(label,select);
+            box.append(row);
+            return select;
+        }
+        const style=styles && selector(key+'Fx','Efecto',styles);
+        if(options){
+            const field=selector(key+'Sound','Sonido',options);
+            const play=document.createElement('button');
+            play.type='button';play.textContent='▶';play.title='Escuchar sonido de '+title.toLowerCase();
+            field.parentElement.append(play);
+            const row=document.createElement('label');
+            row.className='fx-duration';
+            row.innerHTML='Duración del sonido <output></output><input type="range" min="0" max="5" step="0.1">';
+            const slider=row.querySelector('input'),out=row.querySelector('output');
+            slider.name=field.name+'Seconds';
+            slider.value=data[slider.name]||0;
+            const volumeRow=document.createElement('label');
+            volumeRow.className='fx-duration';
+            volumeRow.innerHTML='Volumen <output></output><input type="range" min="0" max="100" step="1">';
+            const volume=volumeRow.querySelector('input');
+            volume.name=field.name+'Volume';
+            volume.value=data[volume.name]??100;
+            function refresh(){
+                play.disabled=row.hidden=volumeRow.hidden=field.value==='none';
+                volumeRow.querySelector('output').textContent=volume.value+' %';
+                out.textContent=slider.valueAsNumber ? slider.valueAsNumber.toLocaleString('es-AR')+' s' : 'Original';
+            }
+            slider.oninput=volume.oninput=field.onchange=refresh;
+            refresh();
+            box.append(row,volumeRow);
+            play.onclick=()=>{
+                let sound=field.value;
+                if(sound==='auto'){
+                    if(key==='ward'){
+                        const physical=+document.getElementById('param-physicalResist').value>0;
+                        const magic=+document.getElementById('param-magicResist').value>0;
+                        sound=physical===magic?'wardBoth':physical?'wardPhysical':'wardMagic';
+                    }else sound=key==='charge'?chargePreview[style.value]:style.value;
+                }
+                const audio=globalThis.gameAudio;
+                if(key==='charge') audio?.castSound(sound,undefined,undefined,slider.valueAsNumber,volume.valueAsNumber);
+                else audio?.spell(sound,undefined,undefined,slider.valueAsNumber,volume.valueAsNumber);
+            };
+        }
+        for(const control of extras[key]||[]) if(control) box.append(control);
     }
 }
 function readVisuals(id){
-    return Object.fromEntries([...document.getElementById(id).querySelectorAll('select')].map(el=>[el.name,el.value]));
+    const root=document.getElementById(id);
+    const data=Object.fromEntries([...root.querySelectorAll('select')].map(el=>[el.name,el.value]));
+    for(const slider of root.querySelectorAll('.fx-duration input')) data[slider.name]=slider.valueAsNumber;
+    return data;
 }
 function disposeVisual(group){
     group.removeFromParent?.();
@@ -794,10 +872,12 @@ function flyVisual(mesh,c,t){
 }
 const activeVisuals=[];
 function groundImpact(data){
-    if(!scene || data.impactFx==='none') return;
+    if(!scene) return;
+    if(data.impactSound && data.impactSound!=='auto' && data.impactSound!=='none') globalThis.gameAudio?.spell(data.impactSound,data.x,data.z,data.impactSoundSeconds,data.impactSoundVolume);
+    if(data.impactFx==='none') return;
     const c={...data,angle:data.angle||0,radius:Math.min(40,Math.max(.5,data.radius||1))};
     const style=c.impactFx||'pulse', color=fxColors[style]||fxColors.pulse;
-    globalThis.gameAudio?.spell(style,c.x,c.z);
+    if(!c.impactSound || c.impactSound==='auto') globalThis.gameAudio?.spell(style,c.x,c.z,c.impactSoundSeconds,c.impactSoundVolume);
     const root=new THREE.Group();
     root.position.set(c.x,.02,c.z);
     const mat=new THREE.ShaderMaterial({
@@ -869,33 +949,107 @@ function updateVisuals(){
         } else fx.draw(t);
     }
 }
+// Efectos locales al lanzador. El reloj de la sala sincroniza la animación.
+const bodyTints=new WeakMap();
+function showBodyEffect(c){
+    const p=players[c.casterId], style=c.bodyFx;
+    if(!p || !p.mesh || !Object.hasOwn(bodyStyles,style) || style==='none') return;
+    const trail=style==='trail', spiral=style==='energy', sparks=style==='sparks';
+    const duration=c.bodyMs || (trail?380:1400);
+    const root=new THREE.Group();
+    scene.add(root);
+    const fx={root,start:c.at,duration};
+    if(trail || spiral || sparks){
+        const coords=[];
+        const polar=(a,y,r)=>coords.push(Math.cos(a)*r,y,Math.sin(a)*r);
+        if(trail){
+            // El eje Z local apunta hacia atrás desde el destino.
+            root.rotation.y=Math.atan2(c.originX-c.x,c.originZ-c.z);
+            for(let i=0;i<17;i++){
+                const a=i*2.4,x=.42*Math.cos(a),y=.87+.65*Math.sin(a);
+                coords.push(x,y,.12,x*1.25,y,1.1+(i%5)*.39);
+            }
+        }else if(spiral){
+            for(let i=0;i<144;i++){
+                const turn=Math.floor(i/72)*Math.PI;
+                for(const j of [i%72,i%72+1]){
+                    const f=j/72;
+                    polar(turn+f*8,.08+f*1.6,.37+.19*Math.sin(f*Math.PI));
+                }
+            }
+        }else{
+            for(let i=0;i<32;i++) polar(i*2.4,(i%8)*.18,.26+(i%5)*.08);
+        }
+        const geometry=new THREE.BufferGeometry();
+        geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+        const opts={color:trail?0xb3f3ff:spiral?0x67baff:0xffd265,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending};
+        const shape=sparks?new THREE.Points(geometry,new THREE.PointsMaterial({...opts,size:.065})):
+            new THREE.LineSegments(geometry,new THREE.LineBasicMaterial(opts));
+        root.add(shape);
+        fx.draw=t=>{
+            root.visible=players[c.casterId]===p && p.health>0 && (!sight || sight.visible(p));
+            root.position.copy(p.mesh.position);
+            const age=t*duration/1000;
+            shape.material.opacity=Math.min(1,(1-t)*4)*(.8+.17*Math.cos(age*12));
+            if(trail) shape.scale.z=Math.min(1,.2+t*5,(1-t)*3);
+            else root.rotation.y=age*(spiral?5:2);
+            if(sparks) shape.position.y=t*.75;
+        };
+    }else{
+        // Restaurar el tono de cada material incluso al encadenar dos habilidades.
+        bodyTints.get(p)?.finish();
+        const color=new THREE.Color({iceBody:0x54dcff,fireBody:0xff5422,pulseBody:0x4affa5}[style]);
+        const originals=(p.character?.flashMats||[]).filter(m=>m.color).map(m=>[m,m.color.clone()]);
+        bodyTints.set(p,fx);
+        fx.draw=t=>{
+            if(bodyTints.get(p)!==fx) return;
+            const strength=Math.min(1,(1-t)*4)*(.64+.26*Math.cos(t*duration*.009));
+            for(const [m,base] of originals) m.color.copy(base).lerp(color,strength);
+        };
+        fx.finish=()=>{
+            if(bodyTints.get(p)!==fx) return;
+            for(const [m,base] of originals) m.color.copy(base);
+            bodyTints.delete(p);
+        };
+    }
+    activeVisuals.push(fx);
+}
 function sendSkillVisual(skill,target){
     if(!scene || !target || !players[myId]) return;
     const me=players[myId], ref=db.ref('runtime/visuals').push();
     const data={originX:me.x,originZ:me.z,x:target.x,z:target.z,radius:skill.skillRadius||.9,
+        casterId:myId,bodyFx:skill.bodyFx||'none',bodyMs:(skill.bodySeconds||0)*1000,
         projectileFx:skill.projectileFx||'none',projectileSound:skill.projectileSound||'auto',
-        impactFx:skill.impactFx||'pulse',at:serverNow()};
+        projectileSoundVolume:skill.projectileSoundVolume??100,impactSoundVolume:skill.impactSoundVolume??100,
+        projectileSoundSeconds:skill.projectileSoundSeconds||0,impactSoundSeconds:skill.impactSoundSeconds||0,
+        impactFx:skill.impactFx||'pulse',impactSound:skill.impactSound||'auto',travelMs:skill.travelMs??(skill.projectileFx && skill.projectileFx!=='none'?240:0),at:serverNow()};
     ref.set(data).then(()=>setTimeout(()=>ref.remove(),2000));
 }
 function receiveSkillVisual(c){
     if(!scene || serverNow()-c.at>1500) return;
-    if(c.projectileFx==='none') return groundImpact(c);
-    globalThis.gameAudio?.projectile(c,c.originX,c.originZ);
+    if(c.bodyFx && c.bodyFx!=='none') showBodyEffect(c);
+    if(c.projectileFx==='none'){
+        if(c.projectileSound && c.projectileSound!=='auto' && c.projectileSound!=='none') globalThis.gameAudio?.projectile(c,c.originX,c.originZ);
+        const remaining=c.at+(c.travelMs||0)-serverNow();
+        if(remaining>0) return setTimeout(()=>groundImpact(c),remaining);
+        return groundImpact(c);
+    }
+    if(c.projectileSound!=='none') globalThis.gameAudio?.projectile(c,c.originX,c.originZ);
     const root=makeMissile(c.projectileFx);
     scene.add(root);
-    activeVisuals.push({root,start:c.at,duration:240,draw:t=>flyVisual(root,c,t),finish:()=>groundImpact(c)});
+    activeVisuals.push({root,start:c.at,duration:c.travelMs||240,draw:t=>flyVisual(root,c,t),finish:()=>groundImpact(c)});
 }
 
 // Una sola malla por lanzador. El reloj compartido determina el progreso.
 const charging=new Map();
 function chargeInfo(c){
     const skill=items[c.skillId];
-    return {start:c.startsAt,end:c.endsAt,style:skill?.chargeFx||'arcane',impactFx:skill?.impactFx||'pulse'};
+    return {start:c.startsAt,end:c.endsAt,chargeSoundVolume:skill?.chargeSoundVolume??100,manualSound:skill?.chargeSoundSeconds>0 || (!!skill?.chargeSound && skill.chargeSound!=='auto'),style:skill?.chargeFx||'arcane',impactFx:skill?.impactFx||'pulse'};
 }
 function updateCastEffects(){
     const now=serverNow();
     const seen=new Set();
-    function draw(id,p,start,end,style='arcane',impactFx,local=false){
+    function draw(id,p,start,end,style='arcane',impactFx,local=false,manualSound=false,level=100){
         if(!start || end<=now || p.health<=0 || style==='none') return;
         seen.add(id);
         let fx=charging.get(id);
@@ -910,9 +1064,10 @@ function updateCastEffects(){
             charging.set(id,fx);
             scene.add(fx);
         }
+        fx.userData.chargeEnd=end;
         fx.position.set(p.x,terrainHeightAt(p.x,p.z),p.z);
         const t=Math.max(0,(now-start)/(end-start)),sec=(now-start)/1000;
-        globalThis.gameAudio?.charge(id,impactFx==='vortex'?'vortex':style,t,p.x,p.z,local);
+        if(!manualSound) globalThis.gameAudio?.charge(id,impactFx==='vortex'?'vortex':style,t,p.x,p.z,local,level);
         const m=fx.userData.cursor;
         fx.material.opacity=.48+.5*t;
         for(let i=0;i<36;i++){
@@ -934,11 +1089,11 @@ function updateCastEffects(){
     }
     for(const p of Object.values(players)){
         const c=p.id===myId?(casting && chargeInfo(casting)):p.charge;
-        if(c) draw('p'+p.id,p,c.start,c.end,c.style,c.impactFx,p.id===myId);
+        if(c) draw('p'+p.id,p,c.start,c.end,c.style,c.impactFx,p.id===myId,c.manualSound,c.chargeSoundVolume);
     }
     for(const e of Object.values(enemies)) if(e.cast) draw('e'+e.id,e,e.cast.start,e.cast.end,e.cast.chargeFx,e.cast.impactFx);
     for(const [id,fx] of charging) if(!seen.has(id)){
-        globalThis.gameAudio?.stopCharge(id);
+        globalThis.gameAudio?.stopCharge(id,id.startsWith('p') && now>=fx.userData.chargeEnd);
         disposeVisual(fx);
         charging.delete(id);
     }
@@ -969,7 +1124,11 @@ function shieldChange(player,now,damage=0,key='',amount=0,duration=0) {
     }
     const shield=Math.max(0,legacy-rest)+Object.values(layers).reduce((n,l)=>n+l.amount,0);
     const result={...player,shield,spellShields:layers};
-    if (damage) result.health=Math.max(0,player.health-Math.max(0,rest-Math.max(0,legacy)));
+    if (damage>0) {
+        result.health=Math.max(0,player.health-Math.max(0,rest-Math.max(0,legacy)));
+        // La vida y el impacto se confirman juntos, incluso si el escudo absorbió todo.
+        if(result.health<player.health || shield<(player.shield||0)) result.lastDamageAt=now;
+    }
     return result;
 }
 
@@ -998,7 +1157,7 @@ function startRush(skill,id) {
     cancelMyPickup();
     stopMovement();
     me.rush={id,skill,remaining:skill.range};
-    globalThis.gameAudio?.play('dash');
+    if(!skill.projectileSound || skill.projectileSound==='auto') globalThis.gameAudio?.play('dash',undefined,undefined,undefined,0,skill.projectileSoundVolume);
     const ready=serverNow()+1000*(skill.cooldown || 0);
     cooldowns[skill.id]=ready;
     db.ref('players/'+myId+'/cooldowns/'+skill.id).set(ready);

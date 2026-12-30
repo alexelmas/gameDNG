@@ -1,5 +1,19 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.3.0',changes:[
+        'Refugios · Desde Amigos podés invitar a alguien a recorrer tu refugio. La visita no da acceso a la mochila ni a los cofres.',
+        'Habilidades · Combiná daño físico y mágico, curación, resistencias y efectos periódicos. Cada efecto tiene su propia caja con duración e intervalo cuando corresponde.',
+        'Pasivas · Elegí cuándo se activan y cuándo se apagan. Podés regenerar vida al bajar del 35 % y detener la curación al llegar al 100 %.',
+        'Combate · Activá el acercamiento automático para caminar hasta estar en rango. Un ataque dirigido puede dañar al enemigo y darte beneficios a vos.',
+        'Contagio · Ajustá la distancia, la cantidad de objetivos y la pérdida de intensidad. Los enemigos afectados no vuelven a propagar el efecto.',
+        'Animaciones · Elegí ganchos o golpes según el arma y agregá estelas, espirales de energía o destellos al personaje.',
+        'Sonidos · Escuchá y ajustá por separado el volumen y la duración del lanzamiento, el proyectil, el impacto y la resistencia.',
+        'Inicio · Los planos se funden entre sí y el botón se pone verde cuando el personaje está listo para entrar.'
+    ],fixes:[
+        'Regeneración · Las correcciones de vida ya no activan la alerta roja de combate.',
+        'Ataques · Apuntar o cancelar el acercamiento ya no dispara el gesto de golpe.',
+        'Arremetida · El daño y el impacto pueden viajar sin proyectil visible. La opción Sin sonido también silencia el desplazamiento y los números de daño.'
+    ]},
     {version:'1.2.0',changes:[
         'Arenas PvP · Elegí 1 vs 1, 2 vs 2 o 5 vs 5 con hasta dos niveles de diferencia. En modo libre pueden jugar hasta 10 personas de cualquier nivel.',
         'Preparación · Tenés 30 segundos para prepararte. Durante los últimos 5, los equipos vuelven a sus posiciones, a 50 metros entre sí, y quedan inmóviles hasta la señal.',

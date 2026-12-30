@@ -83,6 +83,8 @@ test('La espada sincroniza tres ataques y suelta la izquierda solo al volver',()
     }
     for(let i=0;i<4;i++) ctx.startPunchGesture(.4);
     assert.deepEqual(sent,['alto','barrido','vuelta','alto']);
+    ctx.startPunchGesture(.4,true);
+    assert.equal(sent.at(-1),'barrido');
     assert.ok(pose('alto',.31).shoulderR.rotation.z>2);
     assert.ok(pose('alto',.73).shoulderR.rotation.z<.5);
     assert.equal(pose('barrido',.5).releaseGrip,0);
@@ -538,6 +540,12 @@ test('El puño se dispara al pulsar y soltar no repite ni corta el golpe',()=>{
     assert.equal(hits,1);
     assert.equal(gestures,1);
     assert.equal(ctx.players.me.punchDur,.4);
+    ctx.players.me.punchAt=0;
+    ctx.getTargetInCone=()=>null;
+    ctx.clearAimTargetSelection=()=>{};
+    ctx.beginAim(0);
+    assert.equal(gestures,1);
+    assert.equal(hits,1);
 });
 
 test('La mesa restaura el pedido desde los datos de sala y no consume de nuevo al vencer',()=>{
@@ -2546,14 +2554,16 @@ test('El audio cubre los efectos del editor y corta las dos capas al cancelar un
     const names=vm.runInNewContext(combat.slice(combat.indexOf('const missileNames='),combat.indexOf('const fxColors='))+
         '({missileNames,impactNames,chargeNames})');
     const events={},sources=[];
-    const param=()=>({setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
+    const peaks=[];
+    const param=()=>({setValueAtTime(){},linearRampToValueAtTime(n){peaks.push(n)},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
     const node=()=>({connect(dest){return dest},disconnect(){},gain:param(),frequency:param(),pan:param()});
     function source(){
-        const src={...node(),playbackRate:param(),start(){sources.push(this)},stop(){this.stopped=true}};
+        const src={...node(),playbackRate:param(),start(){sources.push(this)},stop(at){this.stopped=true;this.stopAt=at}};
         return src;
     }
+    let audioTime=0;
     class AudioContext {
-        currentTime=0;
+        get currentTime(){return audioTime;}
         sampleRate=16000;
         createGain(){return node()}
         createBiquadFilter(){return node()}
@@ -2583,6 +2593,36 @@ test('El audio cubre los efectos del editor y corta las dos capas al cancelar un
         assert.equal(sources.length>0,key!=='none',key);
         for(const src of sources.splice(0)) src.onended();
     }
+    audio.castSound('fire',undefined,undefined,1,0);
+    audio.spell('tide',undefined,undefined,.5,0);
+    audio.projectile({projectileFx:'orb',projectileSoundVolume:0});
+    audio.charge('muted','arcane',.4,0,0,true,0);
+    audio.castSound('none');
+    assert.equal(sources.length,0);
+    audio.castSound('tide');
+    assert.ok(sources.length && sources.every(src=>Math.abs(src.stopAt-1.21)<.001));
+    for(const src of sources.splice(0)) src.onended();
+    for(const [style,seconds] of [['fire',.1],['bolt',.8],['orb',3.5]]){
+        audio.castSound(style,undefined,undefined,seconds);
+        assert.ok(sources.length && sources.every(src=>Math.abs(src.stopAt-seconds-.01)<.001));
+        for(const src of sources.splice(0)) src.onended();
+    }
+    audioTime=1;
+    for(const [style,seconds] of [['acid',.1],['wardMagic',2.3],['vortex',5]]){
+        audio.spell(style,undefined,undefined,seconds);
+        assert.ok(Math.abs(Math.max(...sources.map(src=>src.stopAt))-audioTime-seconds-.01)<.001);
+        for(const src of sources.splice(0)) src.onended();
+    }
+    audio.projectile({projectileSound:'arrow',projectileSoundSeconds:1.7});
+    assert.ok(Math.abs(Math.max(...sources.map(src=>src.stopAt))-audioTime-1.71)<.001);
+    for(const src of sources.splice(0)) src.onended();
+    peaks.length=0;
+    audio.spell('wardPhysical',undefined,undefined,0,25);
+    assert.ok(peaks.includes(.22*.25));
+    for(const src of sources.splice(0)) src.onended();
+    audio.charge('finished','arcane',.5,0,0,true);
+    audio.stopCharge('finished',true);
+    assert.ok(sources.splice(0).every(src=>src.stopAt===audioTime+1.2));
     for(const key of Object.keys({...names.chargeNames,vortex:true})){
         audio.charge('caster',key,.1,0,0,true);
         audio.charge('caster',key,.2,0,0,true);
@@ -4237,26 +4277,33 @@ test('Caja abierta: pila entera, separación con Shift y doble clic antes de equ
     assert.equal(consumed,1);
 });
 
-test('Vida baja: al fallar la transacción se cura por la ruta de la cápsula sin pisar otra curación',async()=>{
+test('Vida baja: descarta el pulso fallido y recalcula sin pisar el daño ni la curación concurrente',async()=>{
     const p={id:'p',role:'tanque',level:2,health:28,maxHealth:100,activePassives:{a:true}};
     let now=10000,hp=28,attempts=0;
-    const numbers=[],writes=[];
+    const numbers=[],writes=[],warnings=[];
     const ctx=vm.createContext({Dungeon:rules,Astra,myId:'p',players:{p},serverNow:()=>now,console:{warn(){}},
-        auraDevices:[],sight:{visible:()=>true,setBonus(){}},scheduleRenderUI(){},showToast:assert.fail,
+        auraDevices:[],sight:{visible:()=>true,setBonus(){}},scheduleRenderUI(){},showToast:msg=>warnings.push(msg),
         document:{createElement:()=>({}),getElementById:()=>({replaceChildren(){}})},
         spawnDamageNumberSprite:(x,y,z,label)=>numbers.push(label),
-        db:{ref:path=>path?{transaction:async()=>{attempts++;throw Error('maxretry');},get:async()=>({val:()=>hp})}:
-            {update:async patch=>{hp=p.health=patch['players/p/health'];writes.push(hp);}}}});
+        db:{ref:()=>({transaction:async fn=>{
+            if(++attempts===1){hp=p.health=20;throw Error('maxretry');}
+            const next=fn(hp);
+            if(next===undefined) return {committed:false};
+            hp=p.health=next;
+            writes.push(hp);
+            return {committed:true,snapshot:{val:()=>hp}};
+        }})}});
     vm.runInContext(read('services.js')+'\n'+game.slice(game.indexOf('let nextAuraCheck='),game.indexOf('function connectEffects()'))+
         "\nroleSpells=[{id:'a',name:'Recuperación',kind:'skill',passive:true,skillRole:'tanque',passiveCondition:'wounded',passiveStat:'healthRegen',passiveValue:4}];",ctx);
     async function tick(){ctx.updateDecorAuras(p);await new Promise(resolve=>setImmediate(resolve));now+=1000;}
     await tick();await tick();await tick();
-    assert.deepEqual(writes,[32,36]);
+    assert.deepEqual(writes,[24,28]);
     assert.deepEqual(numbers,['+4','+4']);
-    assert.equal(attempts,1);
+    assert.equal(attempts,3);
+    assert.equal(warnings.length,1);
     p.health=20;hp=90;await tick();
     hp=0;await tick();
-    assert.deepEqual(writes,[32,36]);
+    assert.deepEqual(writes,[24,28]);
 });
 
 
@@ -4670,4 +4717,324 @@ test('La arena libre acepta niveles 1 y 30 y conserva el máximo de diez',()=>{
     assert.equal(group.b.level,30);
     assert.equal(arenas.modes.free,10);
     for(const mode of ['1','2','5']) assert.equal(arenas.reserve(mode,{a:group.a},group.b,100),undefined);
+});
+
+test('Visitas comparten construcciones sin inventario, botín ni contenido de cofres',()=>{
+    const source=read('friends.js');
+    const view=vm.runInNewContext(source.slice(source.indexOf('function refugeView('),source.indexOf('const refugeSessions'))+';refugeView');
+    const location={type:'world',x:2,z:3};
+    const map=view([{id:'box',defId:'chest',location,contents:['private']},
+        {id:'loot',defId:'coin',location,expiresAt:1000},{id:'bag',defId:'sword',location:{type:'inventory'}}],{},{},{},{});
+    assert.deepEqual(Object.keys(map.structures),['box']);
+    assert.equal(map.structures.box.contents,undefined);
+    assert.equal(map.structures.box.location.z,3);
+});
+
+test('Habilidades combinan daños, contagian una vez y reemplazan resistencias sin duplicar pulsos',()=>{
+    let now=1000;
+    const effects={},hits=[],enemies={};
+    for(const [id,x] of [['a',1],['b',3],['c',5]]) enemies[id]={id,x,z:0,health:500};
+    const ctx=vm.createContext({myId:'me',players:{me:{id:'me',health:100,x:0,z:0}},enemies,effects,sight:null,
+        serverNow:()=>now,Dungeon:rules,cooldowns:{},scene:null,
+        rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:(n)=>n,
+        damageEnemyById:(id,n,owner,meta)=>{assert.equal(meta.silent,true);hits.push([id,n,meta.damageType]);},
+        db:{ref:()=>({set(){},update:patch=>Object.assign(effects,patch)})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const d={id:'one',targetMode:'target',range:12,cooldown:0,projectileFx:'none',impactSound:'none',physicalHit:20,magicHit:10,
+        spreadCount:3,spreadRange:2.5,spreadLoss:50,magicResist:-10,magicResistSeconds:1000,
+        physicalDot:4,physicalDotTick:1,physicalDotSeconds:2,magicDot:6,magicDotTick:2,magicDotSeconds:2};
+    const plan={id:'a',attack:true};
+    ctx.skillKit.fire(d,plan);
+    assert.deepEqual(hits,[['a',20,'physical'],['a',10,'magic'],['b',10,'physical'],['b',5,'magic']]);
+    now+=1000;
+    ctx.skillKit.tick();ctx.skillKit.tick();
+    assert.deepEqual(hits.slice(4),[['a',4,'physical'],['b',2,'physical']]);
+    now+=1000;
+    ctx.skillKit.tick();
+    assert.deepEqual(hits.slice(6),[['a',4,'physical'],['a',6,'magic'],['b',2,'physical'],['b',3,'magic']]);
+    ctx.skillKit.fire({...d,id:'two',magicResist:-20},plan);
+    const res=Object.values(effects).filter(e=>e.magicResist);
+    assert.deepEqual(res.map(e=>e.magicResist),[-20,-10]);
+    assert.equal(res[0].expiresAt-now,1000000);
+});
+
+test('Al objetivo reparte el ataque y concede los beneficios una sola vez al lanzador',()=>{
+    const me={id:'me',health:50,maxHealth:100,x:0,z:0},effects={},hits=[],heals=[];
+    const enemies={a:{id:'a',x:1,z:0,health:100},b:{id:'b',x:2,z:0,health:100}};
+    const ctx=vm.createContext({myId:'me',players:{me},enemies,effects,sight:null,scene:null,
+        serverNow:()=>1000,Dungeon:rules,cooldowns:{},rollPlayerDamage:(id,amount)=>({amount}),
+        mitigateDamage:n=>n,damageEnemyById:(id,n)=>hits.push([id,n]),
+        db:{ref:path=>({set(){},update:patch=>Object.assign(effects,patch),
+            transaction:async fn=>{heals.push([path,fn(50)]);return {committed:false};}})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const d={id:'mix',targetMode:'target',range:12,cooldown:0,projectileFx:'none',physicalHit:20,
+        spreadCount:2,spreadRange:3,spreadLoss:50,heal:15,physicalResist:8,physicalResistSeconds:5,
+        energyRegen:3,energyRegenSeconds:4,energyRegenTick:2,moveSpeed:-50,moveSpeedSeconds:3};
+    ctx.skillKit.fire(d,{id:'a',attack:ctx.skillKit.hostile(d)});
+    assert.deepEqual(hits,[['a',20],['b',10]]);
+    assert.deepEqual(heals,[['players/me/health',65]]);
+    assert.deepEqual(Object.values(effects).map(e=>[e.targetId,e.param,e[e.param]]),
+        [['me','energyRegen',3],['me','physicalResist',8],['a','moveSpeed',-50],['b','moveSpeed',-25]]);
+});
+
+test('Arremetida invisible a 6 m y 12 m/s demora el impacto y el daño medio segundo',()=>{
+    const timers=[],events=[];
+    const ctx=vm.createContext({myId:'me',players:{me:{id:'me',health:100,x:0,z:0}},
+        enemies:{a:{id:'a',health:100,x:6,z:0}},sight:null,scene:{},serverNow:()=>1000,
+        cooldowns:{},getMoveSpeedFor:()=>1,startDash:()=>events.push('dash'),startPunchGesture:()=>events.push('punch'),
+        setTimeout:(fn,ms)=>timers.push({fn,ms}),rollPlayerDamage:(id,amount)=>({amount}),
+        mitigateDamage:n=>n,damageEnemyById:()=>events.push('hit'),
+        db:{ref:()=>({set(){},push:()=>({set:data=>{ctx.receiveSkillVisual(data);return {then(){}};}})})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    ctx.groundImpact=()=>events.push('fx');
+    ctx.skillKit.fire({id:'rush',targetMode:'target',travel:true,dashDistance:6,dashSpeed:1,
+        speed:12,range:10,cooldown:0,projectileFx:'none',physicalHit:5},{id:'a',attack:true});
+    assert.deepEqual(events,['dash']);
+    assert.deepEqual(timers.map(t=>t.ms),[500,500]);
+    timers.forEach(t=>t.fn());
+    assert.deepEqual(events,['dash','fx','punch','hit']);
+});
+
+test('Arremetida con Marea y cuatro sonidos desactivados conserva el impacto sin emitir audio',()=>{
+    const audio=[],hits=[],timers=[],visuals=[];
+    class Stub {position={set(){}};add(){}}
+    const ctx=vm.createContext({myId:'me',players:{me:{id:'me',health:100,x:0,z:0}},
+        enemies:{a:{id:'a',health:100,x:6,z:0}},sight:null,scene:{add:m=>visuals.push(m)},
+        gameAudio:{play:s=>audio.push(s),spell:s=>audio.push(s),projectile:()=>audio.push('projectile')},
+        selectedEnemyId:'a',pressedEnemyId:null,getAimDirection:()=>null,getCastSpeedBonus:()=>0,
+        serverNow:()=>1000,cooldowns:{},getMoveSpeedFor:()=>1,performance,DASH_TUNE:{time:.15},
+        THREE:new Proxy({},{get:()=>Stub}),terrainHeightAt:()=>0,cancelMyPickup(){},
+        ensureMoveMarker(){},placeMoveMarker(){},syncMyPosition(){},setTimeout:fn=>timers.push(fn),
+        rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:n=>n,
+        damageEnemyById:(id,n,owner,meta)=>hits.push([id,n,meta.silent]),
+        db:{ref:()=>({set(){},update(){},push:()=>({set:data=>{ctx.receiveSkillVisual(data);return {then(){}};}})})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js')+'\n'+
+        game.slice(game.indexOf('function startDash('),game.indexOf('function moveAndRecycle(')),ctx);
+    ctx.zoneGeometry=()=>({});
+    ctx.skillKit.cast({id:'rush',targetMode:'target',travel:true,dashDistance:6,dashSpeed:1,
+        speed:12,range:10,cooldown:0,castTime:0,projectileFx:'none',impactFx:'tide',physicalHit:5,
+        physicalResist:4,physicalResistSeconds:3,chargeSound:'none',projectileSound:'none',impactSound:'none',wardSound:'none'});
+    timers.forEach(fn=>fn());
+    assert.equal(visuals.length,1);
+    assert.deepEqual(hits,[['a',5,true]]);
+    assert.deepEqual(audio,[]);
+    ctx.groundImpact({impactFx:'tide',impactSound:'auto',x:0,z:0});
+    assert.deepEqual(audio,['tide']);
+});
+
+test('Acercarse conserva el enemigo señalado, sigue su posición y solo consume al entrar en rango',()=>{
+    const me={id:'me',x:0,z:0,health:100};
+    const far={id:'far',x:10,z:0,health:50},near={id:'near',x:2,z:0,health:50};
+    const d={id:'bolt',ownerId:'me',targetMode:'target',physicalHit:10,range:4,approach:true,
+        stay:true,castTime:0,chargeSound:'none',projectileFx:'none',cooldown:5,energyCost:3};
+    const events=[];
+    const ctx=vm.createContext({players:{me},myId:'me',items:{bolt:d},enemies:{far,near},pressedEnemyId:'far',
+        selectedEnemyId:'near',startPunchGesture:()=>events.push('punch'),getAimDirection:()=>null,scene:null,sight:null,casting:null,moveTarget:null,
+        setMoveTarget:p=>{ctx.moveTarget={x:p.x,z:p.z};},stopMovement:()=>{ctx.moveTarget=null;},
+        serverNow:()=>1000,showToast:msg=>events.push(msg),cooldowns:{},isSkillOnCooldown:()=>false,
+        getActiveEffectsFor:()=>[],getCastSpeedBonus:()=>0,energyAvailable:(n,k,t,commit=true)=>{
+            if(commit) events.push(n);return true;
+        },db:{ref:()=>({set(){}})},rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:n=>n,
+        damageEnemyById:id=>events.push(id)});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const kit=ctx.skillKit;
+    kit.cast(d);
+    assert.match(events.shift(),/Fuera de rango/);
+    far.x=12;me.x=6;
+    kit.updateApproach();
+    assert.equal(ctx.moveTarget.x,12);
+    assert.deepEqual(events,[]);
+    assert.equal(ctx.cooldowns.bolt,undefined);
+    me.x=8;
+    kit.updateApproach();kit.updateApproach();
+    assert.equal(ctx.moveTarget,null);
+    assert.deepEqual(events,[3,'punch','far']);
+    assert.equal(ctx.cooldowns.bolt,6000);
+    me.x=0;kit.cast(d);events.length=0;
+    ctx.setMoveTarget({x:1,z:2});me.x=8;
+    kit.updateApproach();
+    assert.equal(ctx.moveTarget.z,2);
+    assert.deepEqual(events,[]);
+    me.x=0;kit.cast(d);events.length=0;
+    far.health=0;kit.updateApproach();
+    assert.equal(ctx.moveTarget,null);
+    assert.deepEqual(events,[]);
+});
+
+test('Animación melee alterna ganchos sin arma y sincroniza el lado',()=>{
+    const src=read('character.js'),sent=[];
+    const ctx=vm.createContext({myId:'p',players:{p:{character:{}}},serverNow:()=>100,
+        myRef:{update:d=>sent.push(d.punchSide)}});
+    vm.runInContext(src.slice(src.indexOf('function startPunchGesture'),src.indexOf('const runFlight')),ctx);
+    ctx.startPunchGesture(.4,true);
+    ctx.startPunchGesture(.4,true);
+    assert.deepEqual(sent,['hookR','hookL']);
+    const sides=[];
+    ctx.applyHook=(c,u,side)=>sides.push(side);
+    for(const side of sent) ctx.applyPunchAnimation({},.5,side);
+    assert.deepEqual(sides,['R','L']);
+});
+
+test('Pasiva automática usa el lanzamiento común una vez por condición, con energía, recarga y objetivo',()=>{
+    let now=1000;
+    const events=[],me={id:'p',role:'caster',health:20,maxHealth:100,energy:0,level:1,x:0,z:0,activePassives:{a:true}};
+    const d={id:'a',name:'Reacción',kind:'skill',skillVersion:2,automatic:true,passive:true,skillRole:'caster',
+        published:true,unlockLevel:1,passiveCondition:'wounded',targetMode:'target',physicalHit:9,range:6,
+        castTime:1,cooldown:4,energyCost:5,chargeSound:'none',projectileFx:'none',physicalResist:4,physicalResistSeconds:10};
+    const ctx=vm.createContext({myId:'p',players:{p:me},enemies:{first:{id:'first',x:2,z:0,health:100},second:{id:'second',x:4,z:0,health:100}},
+        selectedEnemyId:'second',selectedPlayerId:null,scene:null,sight:null,Dungeon:rules,items:{a:d},effects:{},
+        casting:null,aimingSlot:null,moveTarget:null,serverNow:()=>now,cooldowns:{},getActiveEffectsFor:()=>[],
+        getCastSpeedBonus:()=>0,isSkillOnCooldown:d=>ctx.cooldowns[d.id]>now,energyAvailable:n=>{events.push(n);return true;},
+        showCastBar(){},updateCastBar(){},hideCastBar(){},interruptCast(){ctx.casting=null;},
+        rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:n=>n,damageEnemyById:(id,n)=>events.push([id,n]),
+        db:{ref:()=>({set(){},update:patch=>Object.assign(ctx.effects,patch)})}});
+    const start=game.indexOf('function updateCasting()');
+    const end=game.indexOf('\n        }',start)+10;
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js')+'\n'+game.slice(start,end),ctx);
+    const tick=()=>ctx.skillKit.updatePassives(me,[d],[],now);
+    tick();
+    assert.equal(ctx.casting,null);
+    me.energy=20;tick();
+    assert.equal(ctx.casting.endsAt,2000);
+    assert.deepEqual(events,[]);
+    now=2000;ctx.updateCasting();
+    assert.deepEqual(events,[5,['second',9]]);
+    assert.equal(Object.values(ctx.effects)[0].targetId,'p');
+    assert.equal(ctx.cooldowns.a,6000);
+    me.health=60;tick();me.health=25;tick();
+    assert.equal(ctx.casting,null);
+    now=6100;tick();now=7100;ctx.updateCasting();
+    assert.equal(events.length,4);
+    now=20000;tick();tick();
+    assert.equal(ctx.casting,null);
+    me.health=80;tick();me.health=15;tick();
+    assert.ok(ctx.casting);
+    me.activePassives={};ctx.updateCasting();
+    assert.equal(ctx.casting,null);
+    assert.equal(events.length,4);
+});
+
+test('Siempre sin recarga se ejecuta una vez y con recarga respeta el intervalo',()=>{
+    let now=1000;
+    const me={id:'p',role:'caster',health:80,level:1,x:0,z:0,activePassives:{a:true}};
+    const d={id:'a',name:'Aura',kind:'skill',automatic:true,passive:true,skillRole:'caster',unlockLevel:1,
+        passiveCondition:'always',targetMode:'self',castTime:0,cooldown:0,chargeSound:'none',projectileFx:'none',
+        regen:3,regenSeconds:5,regenTick:1};
+    const writes=[];
+    const ctx=vm.createContext({myId:'p',players:{p:me},enemies:{},scene:null,sight:null,Dungeon:rules,
+        casting:null,aimingSlot:null,moveTarget:null,serverNow:()=>now,cooldowns:{},getActiveEffectsFor:()=>[],
+        getCastSpeedBonus:()=>0,isSkillOnCooldown:d=>ctx.cooldowns[d.id]>now,
+        db:{ref:()=>({set(){},update:patch=>writes.push(Object.values(patch)[0])})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const tick=()=>ctx.skillKit.updatePassives(me,[d],[],now);
+    tick();now=20000;tick();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].expiresAt,6000);
+    me.activePassives={};tick();
+    d.cooldown=5;me.activePassives.a=true;tick();now=24999;tick();
+    assert.equal(writes.length,2);
+    now=25000;tick();
+    assert.equal(writes.length,3);
+});
+
+test('La pasiva sin límite conserva la regeneración hasta el 100 % y respeta otros efectos y la recarga',()=>{
+    let now=1000,casts=0;
+    const me={id:'p',role:'caster',health:18,maxHealth:100,x:0,z:0,activePassives:{a:true}};
+    const d={id:'a',kind:'skill',automatic:true,passive:true,skillRole:'caster',unlockLevel:1,
+        passiveCondition:'wounded',passiveStop:'fullHealth',targetMode:'self',castTime:0,cooldown:10,
+        chargeSound:'none',projectileFx:'none',regen:3,regenSeconds:-1,regenTick:1,
+        physicalResist:4,physicalResistSeconds:-1,magicResist:5,magicResistSeconds:0};
+    const effects={};
+    const ctx=vm.createContext({myId:'p',players:{p:me},enemies:{},scene:null,sight:null,Dungeon:rules,
+        casting:null,aimingSlot:null,moveTarget:null,serverNow:()=>now,cooldowns:{},effects,getActiveEffectsFor:()=>[],
+        getCastSpeedBonus:()=>0,isSkillOnCooldown:d=>ctx.cooldowns[d.id]>now,
+        db:{ref:path=>({set(){casts++},update:patch=>Object.assign(effects,patch),transaction:fn=>{
+            const id=path.split('/').pop();
+            if(fn(effects[id])===null) delete effects[id];
+        }})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const tick=()=>ctx.skillKit.updatePassives(me,[d],[],now);
+    tick();
+    assert.equal(Object.keys(effects).length,2);
+    const regen=Object.values(effects).find(e=>e.regen);
+    assert.equal(regen.unlimited,true);
+    assert.equal(regen.expiresAt,Number.MAX_SAFE_INTEGER);
+    const resistance=Object.values(effects).find(e=>e.physicalResist);
+    effects[resistance.id]={...resistance,passiveId:'other',ownerId:'q'};
+    now=3000;me.health=70;tick();
+    assert.ok(effects[regen.id]);
+    me.health=100;tick();
+    assert.equal(effects[regen.id],undefined);
+    assert.ok(effects[resistance.id]);
+    me.health=15;tick();assert.equal(casts,1);
+    now=11000;tick();assert.equal(casts,2);
+    me.health=0;tick();
+    assert.equal(Object.keys(effects).length,0);
+});
+
+test('Las condiciones de apagado distinguen energía, combate, muerte y pérdida del disparador',()=>{
+    const me={health:70,maxHealth:100,energy:100,maxEnergy:100,combatUntil:500};
+    const off=(passiveStop,now=100)=>rules.passiveStopped({passiveStop,passiveCondition:'wounded'},me,{},now);
+    assert.equal(off('fullEnergy'),true);
+    assert.equal(off('fullHealth'),false);
+    assert.equal(off('lost'),true);
+    assert.equal(off('combat'),true);
+    assert.equal(off('peace'),false);
+    assert.equal(off('peace',501),true);
+    assert.equal(off('death'),false);
+    me.health=0;
+    assert.equal(off('death'),true);
+});
+
+test('Una corrección de vida tras regenerar no reactiva combate ni el aviso rojo',()=>{
+    let now=10000,flashes=0;
+    const me={id:'p',health:40,maxHealth:100};
+    const ctx=vm.createContext({players:{p:me},myId:'p',playerReady:true,Dungeon:rules,serverNow:()=>now,
+        updateHealthBar(){},flashPlayerHit(){flashes++;}});
+    vm.runInContext(read('combat.js')+'\n'+game.slice(game.indexOf('function syncPlayerFromDb('),game.indexOf('function addPlayer(')),ctx);
+    const sync=data=>ctx.syncPlayerFromDb('p',{online:true,maxHealth:100,...data});
+    sync({health:40,lastDamageAt:1000});
+    sync({health:45,lastDamageAt:1000});
+    sync({health:40,lastDamageAt:1000});
+    assert.equal(flashes,0);
+    assert.ok(!me.combatUntil);
+    const hit=ctx.shieldChange({health:40},now,7);
+    sync(hit);
+    assert.equal(me.health,33);
+    assert.equal(flashes,1);
+    assert.equal(me.combatUntil,16000);
+    now=17000;
+    sync({...hit,health:38});
+    sync(hit);
+    assert.equal(flashes,1);
+    assert.ok(me.hitWarningUntil<now);
+    assert.equal(rules.passiveReady({passiveCondition:'peace'},me,{},now),true);
+    const absorbed=ctx.shieldChange({health:33,shield:10},now,5);
+    sync(absorbed);
+    assert.equal(me.health,33);
+    assert.equal(flashes,2);
+    assert.equal(ctx.shieldChange({health:33,protectedUntil:now+1},now,8).lastDamageAt,undefined);
+});
+
+test('Regeneración automática espera confirmación y no reduce salud por un máximo desactualizado',async()=>{
+    const me={id:'p',x:0,z:0,health:50,maxHealth:100},numbers=[];
+    let now=1000,committed=false;
+    const ctx=vm.createContext({myId:'p',players:{p:me},serverNow:()=>now,
+        effects:{r:{id:'r',targetId:'p',targetType:'player',ownerId:'p',startedAt:0,expiresAt:10000,interval:1,param:'regen',regen:4}},
+        publishDamageNumber:(x,y,z,label)=>numbers.push(label),
+        db:{ref:()=>({transaction:async (fn,callback,local)=>{
+            assert.equal(local,false);
+            assert.equal(fn(101),undefined);
+            assert.equal(fn(50),54);
+            assert.equal(fn(99),100);
+            return {committed};
+        }})}});
+    vm.runInContext(read('skills.js'),ctx);
+    ctx.skillKit.tick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(numbers,[]);
+    now=2000;committed=true;
+    ctx.skillKit.tick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(numbers,['+1']);
 });

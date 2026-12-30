@@ -328,13 +328,16 @@ function armorPartById(partId) {
         }
 
         // Sincronizar el golpe elegido para que todos vean la misma secuencia.
-        function startPunchGesture(durSec) {
+        function startPunchGesture(durSec,hook=false) {
             const me = players[myId];
             if (!me) return;
             const dur = Math.max(0.2, Number(durSec) || 0.4);
             if(me.character?.twoHanded){
                 me.punchSide=({alto:'barrido',barrido:'vuelta'})[me.punchSide] || 'alto';
-            } else me.punchSide = me.punchSide === 'R' ? 'L' : 'R';
+            } else {
+                const side=me.punchSide==='R' || me.punchSide==='hookR' ? 'L' : 'R';
+                me.punchSide=hook?'hook'+side:side;
+            }
             me.punchAt = serverNow();
             me.punchDur = dur;
             if (myRef) myRef.update({ punch: me.punchAt, punchDur: dur, punchSide: me.punchSide });
@@ -347,6 +350,7 @@ function armorPartById(partId) {
 
         function applyPunchAnimation(c,u,side) {
             if(c.twoHanded) return applyBladeAttack(c,u,side);
+            if(side==='hookR' || side==='hookL') return applyHook(c,u,side.slice(-1));
             if(c.weapon && !c.cannon && !c.staff) return applyHook(c,u,side);
             // Preparación corta, extensión rápida, retroceso y vuelta a guardia.
             const load=easePose(u/.21)*(1-easePose((u-.21)/.22));
@@ -535,21 +539,10 @@ function armorPartById(partId) {
             const buffDur=Number(local?p.buffCastDur:p.syncedBuffCastDur)||BUFF_CAST_TIME;
             const elapsed=(now-buffAt)/1000;
             const channel=buffAt>0 && elapsed>=0 && elapsed<buffDur;
-            const aimedSkill=local && aimingSlot!==null ? items[p.actionBar?.[aimingSlot]?.itemId] : null;
-            const support=channel || (local && (isSupportSpell(aimedSkill) || (casting && isSupportSpell(items[casting.skillId]))));
-            const aiming=local && aimingSlot!==null && !support;
-            const remoteAiming=!local && !support && p.syncedAim && Number.isFinite(p.syncedAim.yaw);
-            const castAiming=local && !support && casting && casting.targetId!==myId;
-            const aimHold=!support && (aiming || remoteAiming || castAiming || (local && performance.now()<(p.aimHoldUntil||0)));
-            if (aiming) {
-                const dir=getAimDirection();
-                if(dir) p.aimYaw=Math.atan2(-dir.z,dir.x);
-            } else if (remoteAiming) {
-                p.aimYaw=p.syncedAim.yaw;
-            } else if (castAiming) {
-                const target=casting.point || (casting.targetType==='enemy'?enemies[casting.targetId]:players[casting.targetId]);
-                if(target) p.aimYaw=Math.atan2(p.z-target.z,target.x-p.x);
-            }
+            // La mira solo selecciona. La pose se sincroniza al ejecutar el disparo.
+            const remoteAiming=!local && Number.isFinite(p.syncedAim?.yaw);
+            const aimHold=!channel && (remoteAiming || (local && performance.now()<(p.aimHoldUntil||0)));
+            if(remoteAiming) p.aimYaw=p.syncedAim.yaw;
             updateFacing(p,step,p.id===myId ? walkingYaw(p) : movement,movement,aimHold);
             if (p.id === myId && myRef) {
                 const yaw = aimHold ? (p.aimYaw || 0) : null;

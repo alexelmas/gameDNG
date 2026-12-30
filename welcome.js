@@ -10,6 +10,7 @@ function setWelcomeScene(visible) {
         if (!welcomeView) return;
         clearWelcomeRunner(welcomeView);
         cancelAnimationFrame(welcomeView.frame);
+        welcomeView.dissolve?.remove();
         welcomeView.renderer?.dispose();
         welcomeView.grid?.geometry.dispose();
         welcomeView.grid?.material.map.dispose();
@@ -58,7 +59,6 @@ async function selectWelcomeRunner(account) {
     if(!view || view.failed || window._gameStarted) return selectCharacter(account);
     if(view.selection?.id===account.id){
         if(!view.selection.loading){
-            globalThis.document?.querySelector?.('.character-list-row.enter-ready')?.classList.add('entering');
             return selectCharacter(account);
         }
         return;
@@ -290,6 +290,29 @@ async function startWelcome(view) {
     const tips=globalThis.astraTips;
     let width,height,layout,shift=0,last=performance.now();
     const started=last;
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const overlay=view.dissolve=document.createElement('canvas');
+    overlay.setAttribute('aria-hidden','true');
+    overlay.style.pointerEvents='none';
+    overlay.hidden=true;
+    canvas.after(overlay);
+    const blend=overlay.getContext('2d');
+    let lastShot,lastFocus,outgoing,cutAt;
+    // Durante el fundido ambos planos comparten la misma animación y el mismo reloj.
+    function dissolve(now){
+        if(!outgoing) return;
+        const t=(now-cutAt)/550;
+        if(t>=1 || reducedMotion.matches){
+            overlay.hidden=true;
+            outgoing=null;
+            return;
+        }
+        renderer.render(stage,outgoing);
+        blend.drawImage(sky,0,0,overlay.width,overlay.height);
+        blend.drawImage(canvas,0,0);
+        overlay.style.opacity=String(1-t*t*(3-2*t));
+        overlay.hidden=false;
+    }
     function frame(now) {
         if(view!==welcomeView) return;
         view.frame=requestAnimationFrame(frame);
@@ -300,6 +323,9 @@ async function startWelcome(view) {
         if(w!==width || h!==height){
             width=w;height=h;
             renderer.setSize(w,h,false);
+            outgoing=null;
+            lastShot=undefined;
+            overlay.hidden=true;
             layout=welcomeLayout(w,h);
             const halfHeight=Math.max(.14*h/layout.height,.218*h/layout.width);
             camera.fov=2*Math.atan(halfHeight)*180/Math.PI;
@@ -340,6 +366,14 @@ async function startWelcome(view) {
         const focus=runner?.group || lanes[0];
         if(focus){
             const shot=Math.floor((now-started)/4600)%3,f=((now-started)%4600)/4600;
+            if(blend && !reducedMotion.matches && lastShot!==undefined && (lastShot!==shot || lastFocus!==focus)){
+                outgoing=camera.clone();
+                cutAt=now;
+                if(overlay.width!==canvas.width) overlay.width=canvas.width;
+                if(overlay.height!==canvas.height) overlay.height=canvas.height;
+            }
+            lastShot=shot;
+            lastFocus=focus;
             const angle=[-.23+.46*f,.86+.16*f,-.98+.18*f][shot];
             const distance=runner ? (shot?14:19) : (shot?22:29);
             const {x,z}=focus.position;
@@ -353,6 +387,7 @@ async function startWelcome(view) {
             const message=tips[Math.floor((now-started)/8500)%tips.length];
             if(caption.textContent!==message) caption.textContent=message;
         }
+        dissolve(now);
         renderer.render(stage,camera);
         if(!canvas.classList.contains('ready')) canvas.classList.add('ready');
     }

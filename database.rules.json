@@ -205,6 +205,44 @@
                 ".validate": false
               }
             }
+          },
+          "refugeInvites": {
+            "$peer": {
+              ".write": "auth != null && (auth.uid === $uid || auth.uid === $peer) && (!newData.exists() || (auth.uid === $peer && root.child('alpha/social').child($peer).child('links').child($uid).child('accepted').val() === true && root.child('alpha/social').child($uid).child('links').child($peer).child('accepted').val() === true && newData.child('expires').val() > now && newData.child('expires').val() <= now+125000 && newData.child('name').isString()))",
+              "name": {
+                ".validate": "newData.isString()"
+              },
+              "expires": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "visits": {
+        "$host": {
+          "$guest": {
+            ".read": "auth != null && (auth.uid === $host || (auth.uid === $guest && root.child('alpha/social').child($host).child('links').child($guest).child('accepted').val() === true && root.child('alpha/social').child($guest).child('links').child($host).child('accepted').val() === true))",
+            ".write": "auth != null && auth.uid === $host && (!newData.exists() || (root.child('alpha/social').child($host).child('links').child($guest).child('accepted').val() === true && root.child('alpha/social').child($guest).child('links').child($host).child('accepted').val() === true))",
+            "guest": {
+              ".write": "auth != null && auth.uid === $guest && (!newData.exists() || (root.child('alpha/social').child($host).child('links').child($guest).child('accepted').val() === true && root.child('alpha/social').child($guest).child('links').child($host).child('accepted').val() === true && data.parent().child('host').exists() && (data.exists() || data.parent().child('expires').val() > now)))",
+              ".validate": "newData.child('name').isString() && newData.child('x').isNumber() && newData.child('z').isNumber()",
+              "name": {
+                ".validate": "newData.isString()"
+              },
+              "x": {
+                ".validate": "newData.isNumber()"
+              },
+              "z": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           }
         }
       }

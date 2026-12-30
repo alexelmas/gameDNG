@@ -207,6 +207,19 @@ const Dungeon = (() => {
     }
     const passiveConditions={always:'Siempre',combat:'En combate',peace:'Fuera de combate',ally:'Con aliado a 8 m',
         wounded:'Vida inferior al 35 %',exhausted:'Energía inferior al 30 %'};
+    const passiveStops={natural:'Al finalizar los efectos',fullHealth:'Vida al 100 %',fullEnergy:'Energía al 100 %',
+        death:'Al morir',peace:'Fuera de combate',combat:'Al entrar en combate',lost:'Al perder la condición de activación'};
+    function passiveStopped(d,p,nearby,now){
+        if(p.health<=0) return true;
+        switch(d.passiveStop){
+            case 'fullHealth':return p.maxHealth>0 && p.health>=p.maxHealth;
+            case 'fullEnergy':return p.maxEnergy>0 && p.energy>=p.maxEnergy;
+            case 'peace':return !(p.combatUntil>now);
+            case 'combat':return p.combatUntil>now;
+            case 'lost':return !passiveReady(d,p,nearby,now);
+            default:return false;
+        }
+    }
     function passiveReady(d,p,nearby,now){
         switch(d.passiveCondition){
             case 'combat': return p.combatUntil>now;
@@ -222,15 +235,15 @@ const Dungeon = (() => {
         const selected=Object.keys(p.activePassives||{}).filter(id=>p.activePassives[id]).slice(0,3);
         for(const d of definitions){
             const key=d.passiveStat;
-            if(d?.kind==='skill' && d.passive && (!d.id || selected.includes(d.id)) && spellUnlocked(d,p) &&
+            if(d?.kind==='skill' && d.passive && !d.automatic && (!d.id || selected.includes(d.id)) && spellUnlocked(d,p) &&
                 passiveReady(d,p,nearby,now) && Object.hasOwn(spellStats,key)){
-                const value=Math.min(999,Math.max(0,Number(d.passiveValue)||0));
+                const value=Number(d.passiveValue)||0;
                 stats[key]=(Number(stats[key])||0)+value;
-                if(active && value) active.push({name:d.name,key,value});
+                if(active && value) active.push({id:d.id,name:d.name,key,value});
             }
         }
         return stats;
     }
-    return { progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, placementError, canEdit, price, saleMessage, initialWallet, exchange, brush };
+    return { progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveStops, passiveStopped, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, placementError, canEdit, price, saleMessage, initialWallet, exchange, brush };
 })();
 if (typeof module !== 'undefined') module.exports = Dungeon;

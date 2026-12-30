@@ -593,27 +593,27 @@ let roleSpells=[],chosenPassives={};
 const spellStats=Dungeon.spellStats;
 function loadSpellFields(skill={}){
     const field=id=>document.getElementById(id);
-    const role=field('skill-role'),passive=field('spell-passive'),stat=field('spell-stat');
-    if(!stat.options.length) for(const [key,label] of Object.entries(spellStats)) stat.add(new Option(label,key));
+    const role=field('skill-role'),passive=field('spell-passive');
     const roles=Dungeon.spellRoles(skill);
     for(const input of role.querySelectorAll('input')) input.checked=roles.includes(input.value);
     const condition=field('spell-condition');
     if(!condition.options.length) for(const [key,label] of Object.entries(Dungeon.passiveConditions)) condition.add(new Option(label,key));
     condition.value=skill.passiveCondition||'always';
+    const stop=field('spell-stop');
+    if(!stop.options.length) for(const [key,label] of Object.entries(Dungeon.passiveStops)) stop.add(new Option(label,key));
+    stop.value=skill.passiveStop||'natural';
     passive.checked=!!skill.passive;
-    stat.value=skill.passiveStat||'health';
-    field('spell-value').value=skill.passiveValue||1;
+    const previous=field('spell-legacy');
+    previous.hidden=!skill.passiveStat;
+    previous.textContent=skill.passiveStat ? 'Bonificación anterior · '+spellStats[skill.passiveStat]+' '+skill.passiveValue+'. Revisá los efectos y su duración antes de guardar como habilidad automática.' : '';
     field('spell-level').value=skill.unlockLevel||1;
     field('spell-publish').checked=!skill.skillRole || skill.published!==false;
     function sync(){
         const assigned=!!role.querySelector('input:checked');
         field('spell-level').disabled=!assigned;
         field('skill-price-row').hidden=assigned;
-        field('skill-behavior').parentElement.hidden=passive.checked;
         field('spell-publish-label').hidden=!assigned;
         field('spell-bonus').hidden=!passive.checked;
-        field('active-spell-stats').parentElement.hidden=passive.checked;
-        document.querySelector('#skill-panel .skill-toggles').hidden=passive.checked;
     }
     role.onchange=passive.onchange=sync;
     sync();
@@ -625,7 +625,8 @@ function readSpellFields(){
     const passive=field('spell-passive').checked;
     const data={skillRole,passive,unlockLevel:Math.max(1,Math.min(Dungeon.settings.maxLevel,Math.floor(+field('spell-level').value||1))),
         passiveCondition:passive?field('spell-condition').value:'always',
-        passiveStat:passive?field('spell-stat').value:'',passiveValue:passive?Math.min(999,Math.max(.05,+field('spell-value').value||1)):0};
+        passiveStop:passive?field('spell-stop').value:null,
+        automatic:passive,passiveStat:null,passiveValue:null};
     if(skillRole){
         data.published=field('spell-publish').checked;
         data.shopListed=false;
@@ -652,7 +653,10 @@ function togglePassive(d){
     }).catch(()=>showToast('No se guardaron las pasivas.'));
 }
 function spellDescription(d){
-    return d.passive?'Pasiva · +'+d.passiveValue+' '+spellStats[d.passiveStat]+' · '+(Dungeon.passiveConditions[d.passiveCondition]||'Siempre'):'Activa · '+(d.castTime?d.castTime+' s':'Instantánea')+(d.energyCost?' · '+d.energyCost+' energía':'');
+    if(d.passive && d.automatic) return 'Automática · '+(Dungeon.passiveConditions[d.passiveCondition]||'Siempre')+
+        (d.passiveStop && d.passiveStop!=='natural'?' · Desactivar · '+Dungeon.passiveStops[d.passiveStop]:'')+
+        (d.cooldown?' · Recarga '+d.cooldown+' s':'')+(d.energyCost?' · '+d.energyCost+' energía':'');
+    return d.passive?'Pasiva · '+(d.passiveValue>0?'+':'')+d.passiveValue+' '+spellStats[d.passiveStat]+' · '+(Dungeon.passiveConditions[d.passiveCondition]||'Siempre'):'Activa · '+(d.castTime?d.castTime+' s':'Instantánea')+(d.energyCost?' · '+d.energyCost+' energía':'');
 }
 function renderSpells(){
     const p=players[myId],list=document.getElementById('spell-list');

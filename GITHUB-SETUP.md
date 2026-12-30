@@ -1,7 +1,7 @@
 ﻿# Registro de setup: alexelmas/gameDNG
 #
 - Repo: https://github.com/alexelmas/gameDNG (rama main)
-- Estado actual: privado. Para volver a público (para Vercel Hobby): PATCH /repos/alexelmas/gameDNG con {"private": false}
+- Estado actual: público (para Vercel Hobby). Para volver a privado: PATCH /repos/alexelmas/gameDNG con {"private": true}
 - git: MinGit portable en C:\Users\aleja\MinGit\cmd\git.exe
 - Token: se guarda en .github-token (no commitear)
 - Commits:

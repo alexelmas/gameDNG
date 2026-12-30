@@ -348,6 +348,20 @@ function armorPartById(partId) {
             return t*t*(3-2*t);
         }
 
+        // El disparo conserva el brazo extendido durante la subida y 500 ms más.
+        function rangedPose(c,charging,age,step){
+            const active=charging || age<1050;
+            const approach=(value,target,seconds)=>value+Math.max(-step/seconds,Math.min(step/seconds,target-value));
+            c.shotWeight=approach(c.shotWeight||0,active?1:0,active ? .09 : .18);
+            if(!c.shotWeight){
+                c.shotBend=c.shotDrop=0;
+                return;
+            }
+            if(!active) return;
+            c.shotBend=approach(c.shotBend||0,charging || age<100 ? 0 : 1,.1);
+            c.shotDrop=approach(c.shotDrop||0,charging || age<700 ? 0 : 1,.23);
+        }
+
         function applyPunchAnimation(c,u,side) {
             if(c.twoHanded) return applyBladeAttack(c,u,side);
             if(side==='hookR' || side==='hookL') return applyHook(c,u,side.slice(-1));
@@ -382,7 +396,7 @@ function armorPartById(partId) {
             const weight=easePose(u/.25)*(1-easePose((u-.68)/.32));
             const sweep=easePose((u-.24)/.44);
             turnStrike(c,sign*(.56-1.24*sweep)*weight);
-            if(right) c.swingYaw=(.46-1.58*sweep)*weight;
+            if(right){c.swingYaw=(.46-1.58*sweep)*weight;c.weaponPose=weight;}
             arm.rotation.z+=(Math.PI/2-arm.rotation.z)*weight;
             arm.rotation.y+=(sign*(1.18-.9*sweep)-arm.rotation.y)*weight;
             arm.rotation.x*=1-weight;
@@ -404,6 +418,7 @@ function armorPartById(partId) {
             arm.x*=1-weight;
             elbow.z+=((high?1.08:1.14)-elbow.z)*weight;
             turnStrike(c,high?0:.92*arc*weight);
+            c.weaponPose=weight;
             c.swingYaw=high?0:1.53*arc*weight;
             c.swingTilt=(high?-.68+2.24*sweep:1.24)*weight;
             if(back){
@@ -539,9 +554,19 @@ function armorPartById(partId) {
             const buffDur=Number(local?p.buffCastDur:p.syncedBuffCastDur)||BUFF_CAST_TIME;
             const elapsed=(now-buffAt)/1000;
             const channel=buffAt>0 && elapsed>=0 && elapsed<buffDur;
-            // La mira solo selecciona. La pose se sincroniza al ejecutar el disparo.
+            const charge=local ? casting : p.charge;
+            const aimingCast=charge?.ranged && now<(local?charge.endsAt:charge.end);
+            if(local && aimingCast){
+                const plan=charge.plan;
+                const target=plan.point || (globalThis.arenaMode?players:enemies)[plan.id];
+                if(target) p.skillFacing=p.aimYaw=Math.atan2(p.z-target.z,target.x-p.x);
+            }
+            const age=p.rangedAt && !aimingCast ? now-p.rangedAt : Infinity;
+            if(aimingCast) p.rangedAt=0;
+            if(aimingCast || age<1050 || c.shotWeight) rangedPose(c,aimingCast,age,step);
+            const shot=easePose(c.shotWeight||0);
             const remoteAiming=!local && Number.isFinite(p.syncedAim?.yaw);
-            const aimHold=!channel && (remoteAiming || (local && performance.now()<(p.aimHoldUntil||0)));
+            const aimHold=!channel && (aimingCast || age<895 || remoteAiming || (local && performance.now()<(p.aimHoldUntil||0)));
             if(remoteAiming) p.aimYaw=p.syncedAim.yaw;
             updateFacing(p,step,p.id===myId ? walkingYaw(p) : movement,movement,aimHold);
             if (p.id === myId && myRef) {
@@ -672,14 +697,22 @@ function armorPartById(partId) {
                 bend+=(1.53-.12*side-.78*open-bend)*spell;
                 yaw+=(side*(.47-.76*open)-yaw)*spell;
                 spread+=(.06+.29*open-spread)*spell;
-                arm.rotation.set(-side*spread,yaw,pitch);
+                // La derecha entra bajo el cargador y se abre al levantar el arma.
+                const support=left || !shot || !c.weapon ? 0 : shot*(1-easePose(c.shotBend));
+                if(shot){
+                    pitch+=(Math.PI/2*(1-easePose(c.shotDrop))-pitch)*shot;
+                    bend+=(Math.PI/2*easePose(c.shotBend)-bend)*shot;
+                    yaw+=(fullAim-c.torsoG.rotation.y-c.pelvisG.rotation.y-yaw)*shot;
+                    spread*=1-shot;
+                }
+                arm.rotation.set(-side*spread,yaw-.5*support,pitch-.13*support);
                 elbow.position.x=-.015+t.elbowFwd;
-                elbow.rotation.set(0,0,bend);
+                elbow.rotation.set(-Math.PI/4*support,0,bend);
             }
 
             const punchAt = p.id === myId ? (Number(p.punchAt) || 0) : (Number(p.syncedPunch) || 0);
             const punchSide = p.id === myId ? (p.punchSide || 'R') : (p.syncedPunchSide || 'R');
-            c.swingYaw=c.swingTilt=c.releaseGrip=c.bladeRoll=0;
+            c.weaponPose=c.swingYaw=c.swingTilt=c.releaseGrip=c.bladeRoll=0;
             let striking=false;
             if (punchAt) {
                 const punchDurRaw = p.id === myId ? (Number(p.punchDur) || 0) : (Number(p.syncedPunchDur) || 0);
@@ -693,8 +726,8 @@ function armorPartById(partId) {
                 }
             }
             const shotAge=performance.now()-(p.castAt||-10000);
-            const recoil=shotAge>=0 && shotAge<320 ? Math.sin(shotAge*Math.PI/320) : 0;
-            const combat=aimHold || channel || striking || shotAge<1300 || p.combatUntil>now;
+            const recoil=!shot && shotAge>=0 && shotAge<320 ? Math.sin(shotAge*Math.PI/320) : 0;
+            const combat=aimHold || shot || channel || striking || shotAge<1300 || p.combatUntil>now;
             const dodge=combat ? idle*Math.sin(now*.0042)*.052 : 0;
             c.pelvisG.position.z+=dodge;
             c.torsoG.rotation.x+=dodge*.85;
@@ -712,7 +745,7 @@ function armorPartById(partId) {
                 }
                 if(c.holstered<.005) c.holstered=0;
                 c.bladeTilt=striking?c.swingTilt:.41*amp+.64*recoil;
-                if(c.twoHanded && !recycling && !striking && !channel){
+                if(c.twoHanded && !recycling && !striking && !channel && !c.shotWeight){
                     const lift=easePose(c.stow/.55);
                     const run=aimHold?0:easePose(amp/.75);
                     const reach=Math.max(run,lift);
@@ -722,13 +755,16 @@ function armorPartById(partId) {
                     arm.y+=((twist*.12-.36)*(1-reach)+.17*reach-arm.y)*weight;
                     arm.z+=(.62+.2*aimA+.79*reach-arm.z)*weight;
                     elbow.z+=(1.18-.32*aimA+1.24*reach-elbow.z)*weight;
-                    c.bladeTilt+=(-Math.PI/2-.26-c.bladeTilt)*reach;
+                    const bounce=.065*Math.sin(phase*2)*run*weight*(1-lift);
+                    elbow.z+=bounce;
+                    c.bladeTilt+=(-Math.PI/2-.26-c.bladeTilt)*reach-bounce;
+                    c.weaponPose=reach;
                     c.releaseGrip=Math.max(reach,1-weight);
                 }
             }
-            alignWeapon(c,(aimHold?fullAim:fullAim*aimA)+c.swingYaw,spell);
+            alignWeapon(c,(aimHold?fullAim:fullAim*aimA)+c.swingYaw,striking?0:shot);
             if(c.weapon && c.holstered) carryWeapon(c);
-            if(c.weapon && c.twoHanded && c.holstered<.15 && !channel && !recycling) supportGrip(c);
+            if(c.weapon && c.twoHanded && c.holstered<.15 && !channel && !recycling && !shot) supportGrip(c);
         }
 
 // Todas las piezas de un mismo slot se montan juntas cuando termina la carga.

@@ -337,26 +337,30 @@ globalThis.skillKit=(()=>{
         }
         launch(d,plan);
     }
+    function usesMelee(d,me){
+        return d.meleeAnimation ?? (d.projectileFx==='none' && !me.character?.cannon && !me.character?.staff);
+    }
     function launch(d,plan){
         const me=players[myId],now=serverNow();
         const ms=d.castTime*1000*(1-getCastSpeedBonus()/100);
         const charge=d.chargeSound==='auto' ? ((!ms || d.chargeSoundSeconds>0) && chargePreview[d.chargeFx]) : d.chargeSound;
         if(charge && charge!=='none') globalThis.gameAudio?.castSound(charge,me.x,me.z,d.chargeSoundSeconds,d.chargeSoundVolume);
         if(!ms) return fire(d,plan);
-        casting={skillId:d.id,plan,name:d.name,startsAt:now,endsAt:now+ms};
+        casting={skillId:d.id,plan,ranged:!!plan.attack && !['self','party'].includes(d.targetMode) && !usesMelee(d,me),name:d.name,startsAt:now,endsAt:now+ms};
         showCastBar(d.name);
     }
     function attackGesture(me,point,melee){
         if(me.health<=0) return;
         if(distanceXZ(me,point)>.001) me.skillFacing=Math.atan2(me.z-point.z,point.x-me.x);
         if(melee){
+            me.rangedAt=0;
             me.aimHoldUntil=0;
             globalThis.startPunchGesture?.(.4,true);
             return;
         }
         me.aimYaw=me.skillFacing ?? me.aimYaw;
-        me.castAt=performance.now();
-        me.aimHoldUntil=me.castAt+350;
+        me.rangedAt=serverNow();
+        me.aimHoldUntil=0;
     }
     function fire(d,plan){
         const me=players[myId], arena=globalThis.arenaMode;
@@ -373,9 +377,9 @@ globalThis.skillKit=(()=>{
             startDash({x:(point.x-me.x)/distance,z:(point.z-me.z)/distance},Math.min(distance,d.dashDistance),d.dashSpeed,d.projectileSound,d.projectileSoundVolume);
         const travelMs=travelTime(d,distance);
         const projectile=d.projectileFx!=='none';
-        const melee=d.meleeAnimation ?? (!projectile && !me.character?.cannon && !me.character?.staff);
-        if(attack && projectile) attackGesture(me,point,melee);
-        sendSkillVisual({...d,travelMs},point);
+        const melee=usesMelee(d,me);
+        if(attack && (projectile || !melee)) attackGesture(me,point,melee);
+        sendSkillVisual({...d,travelMs,ranged:attack && !melee},point);
         function impact(){
             if(plan.automatic && (plan.cycle?.cancelled || Dungeon.passiveStopped(d,me,alliesFor(d),serverNow()))) return;
             if(players[myId]!==me || arena && arena.stage!=='fight') return;
@@ -402,7 +406,7 @@ globalThis.skillKit=(()=>{
                 }
                 if(me.health>0) apply(personal,me,1,launched);
             }
-            if(attack && !projectile) attackGesture(me,primary[0],melee);
+            if(attack && !projectile && melee) attackGesture(me,primary[0],melee);
             for(const p of primary) apply(outgoing,p,1,launched);
             // Solo el primer impacto origina contagios, con un único cupo por lanzamiento.
             if(d.spreadCount && d.spreadLoss<100){
@@ -535,9 +539,12 @@ globalThis.skillKit=(()=>{
         });
         return new THREE.Mesh(new THREE.SphereGeometry(.725,32,24),material);
     }
+    const activeWards=new Map();
     function wards(){
-        const now=serverNow(), active=new Map();
-        for(const e of Object.values(effects)){
+        const now=serverNow(), active=activeWards;
+        active.clear();
+        for(const id in effects){
+            const e=effects[id];
             if(!(e.physicalResist>0||e.magicResist>0) || !e.opacity || e.expiresAt<=now) continue;
             const p=(e.targetType==='player'?players:enemies)[e.targetId];
             if(!p || p.health<=0 || sight && !sight.visible(p)) continue;

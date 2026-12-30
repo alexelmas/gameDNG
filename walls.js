@@ -104,11 +104,11 @@ function facets(){
         colors.push(rgb.r,rgb.g,rgb.b);
     }
     function quad(a,b,c,d,color){tri(a,b,c,color);tri(a,c,d,color);}
-    function mesh(){
+    function mesh(material=detailMaterial()){
         const geometry=new THREE.BufferGeometry();
         geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
         geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-        return new THREE.Mesh(geometry,detailMaterial());
+        return new THREE.Mesh(geometry,material);
     }
     return {tri,quad,mesh,get count(){return vertices.length/3;}};
 }
@@ -165,12 +165,12 @@ function grassPatch(tile,gx,gz,palette){
     addDetail(tile,blades.mesh());
 }
 
-function installGate(tile,turn,base){
+function installGate(tile,turn,base,height){
     tile.leaves=[];
     for(const sign of [-1,1]){
         const panel=facets();
         function band(a,b,low,high,depth,color){
-            const point=(u,h)=>turn?[depth,-sign*u,base+h]:[-sign*u,depth,base+h];
+            const point=(u,h)=>turn?[depth,-sign*u,base+h*height/1.95]:[-sign*u,depth,base+h*height/1.95];
             panel.quad(point(a,low),point(b,low),point(b,high),point(a,high),color);
         }
         band(0,.72,0,1.95,0,0x344452);
@@ -186,8 +186,9 @@ function installGate(tile,turn,base){
     }
     tile.slideAxis=turn?'y':'x';
     tile.openAmount=0;
-    tile.gateLight=new THREE.Mesh(new THREE.BoxGeometry(.52,.39,.075),new THREE.MeshBasicMaterial({color:0x289aff}));
-    tile.gateLight.position.z=base+2.145;
+    // Botonera sobre la cara del montante que mira a la cámara.
+    tile.gateLight=new THREE.Mesh(new THREE.BoxGeometry(.17,.055,.24),new THREE.MeshBasicMaterial({color:0x289aff}));
+    tile.gateLight.position.set(turn ? .22 : .86,turn ? -.86 : -.22,base+height*.62);
     tile.gateLight.rotation.z=turn?Math.PI/2:0;
     addDetail(tile,tile.gateLight);
     const canvas=document.createElement('canvas');
@@ -270,16 +271,18 @@ function animateGates(dt){
 
 function updateTileWalls(tile,gx,gz,value) {
     const edges=value==='transparent'?[]:exposedEdges(floorTiles,gx,gz);
-    const signature=tile.userData.appliedKey+'|'+edges.map(e=>[e.nx,e.nz,e.left,e.right].join(',')).join(';');
+    const gate=value==='t:puerta';
+    const neighbor=gate && [floorTiles[(gx-1)+'_'+gz],floorTiles[(gx+1)+'_'+gz],floorTiles[gx+'_'+(gz-1)],floorTiles[gx+'_'+(gz+1)]]
+        .find(v=>typeof v==='string' && v.startsWith('t:') && v!=='t:puerta');
+    const signature=tile.userData.appliedKey+'|'+neighbor+'|'+edges.map(e=>[e.nx,e.nz,e.left,e.right].join(',')).join(';');
     if (tile.userData.wallKey===signature) return;
     tile.userData.wallKey=signature;
     clearTileDetails(tile);
-    const gate=value==='t:puerta';
     const style=typeof value==='string' && value.startsWith('t:') ? floorCatalog.get(value.slice(2)) : null;
     if(['Nexo','Muelle','Pulso','Circuito'].includes(style?.name)) installTileEffect(tile,style,gx,gz);
     if(style?.grass) grassPatch(tile,gx,gz,style.grass);
     if (!edges.length && !gate) return;
-    const height=2*(style?.wallHeight ?? .68);
+    const height=2*((neighbor ? floorCatalog.get(neighbor.slice(2)) : style)?.wallHeight ?? .68);
     const half=CELL_SIZE/2, depth=.38;
     const positions=[],colors=[],uv=[],indices=[];
     function face(a,b,c,d,shade) {
@@ -315,11 +318,11 @@ function updateTileWalls(tile,gx,gz,value) {
         face(...cap,1);
     }
     if(gate){
-        // Pórtico orientado según el pasillo. Comparte geometría y material con los muros.
+        // Los montantes comparten altura y acabado con el muro.
         const turn=edges.some(e=>e.nz) && !edges.some(e=>e.nx);
         const base=(cornerHeight(gx,gz)+cornerHeight(gx+1,gz+1))/2;
         tile.gateKey=gx+'_'+gz;
-        installGate(tile,turn,base);
+        installGate(tile,turn,base,height);
         function beam(x,w,z,h,depth,shade){
             const ring=y=>[[-w,-depth],[w,-depth],[w,depth],[-w,depth]].map(([u,v])=>
                 turn?[v,x+u,base+y]:[x+u,v,base+y]);
@@ -331,10 +334,10 @@ function updateTileWalls(tile,gx,gz,value) {
             face(...hi,shade);
         }
         for(const side of [-1,1]){
-            beam(side*.88,.12,0,1.95,.16,1);
-            beam(side*.73,.03,.12,1.68,.07,2.4);
+            beam(side*.88,.12,0,height,.16,1);
+            beam(side*.73,.03,.08,height-.16,.07,2.4);
         }
-        beam(0,1,1.95,.18,.18,1.2);
+        beam(.86,.126,height*.62-.16,.32,.2,.38);
     }
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -563,7 +566,25 @@ function refreshMachineCables(floorChanged=false){
             }
             const offset=power ? .09 : -.09;
             const end=CELL_SIZE/2-offset*(dx+dz);
+            const branches=legs.filter(leg=>leg[2]===power && !leg[3]);
+            const bend=branches.length===2 && branches.find(([x,z])=>dx*x+dz*z===0);
             function strip(width,height,color){
+                if(bend){
+                    // Cada tramo recorre media curva hasta la bisectriz de la esquina.
+                    const [bx,bz]=bend,r=.34;
+                    function vertex(a,b){
+                        const x=offset+dx*a+bx*b,z=offset+dz*a+bz*b;
+                        return [x,-z,terrainHeightAt(tile.position.x+x,tile.position.z+z)+height];
+                    }
+                    const arc=(angle,w)=>vertex(r-(r-w)*Math.sin(angle),r-(r-w)*Math.cos(angle));
+                    let left=vertex(end,-width),right=vertex(end,width);
+                    for(let i=0;i<=4;i++){
+                        const angle=i*Math.PI/16,a=arc(angle,-width),b=arc(angle,width);
+                        wire.quad(left,right,b,a,color);
+                        left=a;right=b;
+                    }
+                    return;
+                }
                 function point(dist,side){
                     const x=offset+dx*dist+dz*side,z=offset+dz*dist+dx*side;
                     return [x,-z,terrainHeightAt(tile.position.x+x,tile.position.z+z)+height];

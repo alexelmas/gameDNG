@@ -199,7 +199,7 @@ function initCategoryOptions() {
 }
 
 let workshop = { level:1, xp:0 };
-let visitorReputation={};
+let visitorReputation={},visitorMissions={};
 let stationId = null;
 function stationReady() {
     const station = items[stationId], me = players[myId];
@@ -229,6 +229,7 @@ function connectWorkshop() {
         }
         workshop = state.workshop || {level:1,xp:0};
         visitorReputation=state.visitorReputation || {};
+        visitorMissions=state.visitorMissions || {};
         capsuleReady=state.capsuleReady || {};
         consumableBar={};
         for(const [slot,entry] of Object.entries(state.consumables||{})){

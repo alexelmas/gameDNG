@@ -238,24 +238,29 @@ function alignWeapon(c,yaw=0,channel=0){
     }
     const weapon=c.weapon;
     if(!weapon) return;
-    const turn=c.weaponTurn ||= new THREE.Quaternion();
-    turn.set(0,Math.sin(yaw/2),0,Math.cos(yaw/2));
-    if (channel>0) {
-        // Durante la canalización el arma sigue el antebrazo, incluso en los cañones.
-        const hand=c.channelTurn ||= new THREE.Quaternion();
-        hand.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
-            .multiply(c.shoulderR.quaternion).multiply(c.elbowR.quaternion);
-        const correction=c.channelAxis ||= new THREE.Quaternion(0,0,-Math.SQRT1_2,Math.SQRT1_2);
-        turn.slerp(hand.multiply(correction),Math.min(1,channel));
+    // El arma es hija del codo derecho. Su eje +X sigue el -Y del antebrazo
+    // incluso al detenerse, sin compensar el balanceo del torso.
+    const grip=weapon.quaternion;
+    grip.set(0,0,-Math.SQRT1_2,Math.SQRT1_2);
+    const aim=c.shotWeight>0?channel:0;
+    const pose=c.weaponPose||0;
+    if(aim || pose){
+        const turn=c.weaponTurn ||= new THREE.Quaternion();
+        if(aim){
+            // La mano izquierda guía el disparo mientras la derecha sostiene el cargador.
+            turn.copy(c.elbowR.quaternion).invert()
+                .multiply((c.shoulderInverse ||= new THREE.Quaternion()).copy(c.shoulderR.quaternion).invert())
+                .multiply(c.shoulderL.quaternion).multiply(c.elbowL.quaternion).multiply(grip);
+            grip.slerp(turn,aim);
+        }else{
+            // Sólo el arco del golpe y el apoyo en el hombro tienen una orientación propia.
+            const attack=c.attackTurn ||= new THREE.Quaternion();
+            attack.set(0,Math.sin(yaw/2),0,Math.cos(yaw/2));
+            turn.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
+                .multiply(c.shoulderR.quaternion).multiply(c.elbowR.quaternion).invert().multiply(attack);
+            grip.slerp(turn,pose);
+        }
     }
-    if(c.cannon && !c.holstered){
-        // El eje -Y del antebrazo debe coincidir con el eje +X del tubo.
-        c.elbowR.quaternion.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
-            .multiply(c.shoulderR.quaternion).invert().multiply(turn);
-        c.elbowR.rotateZ(Math.PI/2);
-    }
-    weapon.quaternion.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
-        .multiply(c.shoulderR.quaternion).multiply(c.elbowR.quaternion).invert().multiply(turn);
     if(c.twoHanded) weapon.rotateZ(-.26-(c.bladeTilt||0));
     if(weapon.userData.hammer) weapon.rotateY(Math.PI/2);
     if(c.twoHanded && c.bladeRoll) weapon.rotateY(Math.PI*c.bladeRoll);

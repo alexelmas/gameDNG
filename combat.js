@@ -757,6 +757,10 @@ function visualFields(root,data={}){
             return select;
         }
         const style=styles && selector(key+'Fx','Efecto',styles);
+        if(skill && key==='projectile'){
+            const path=selector('projectilePath','Trayectoria',{straight:'Recta al objetivo',arc:'Con caída'});
+            if(!data.projectilePath && data.projectileFx) path.value='arc';
+        }
         if(options){
             const field=selector(key+'Sound','Sonido',options);
             const play=document.createElement('button');
@@ -865,8 +869,9 @@ function flyVisual(mesh,c,t){
     const length=['wave','cone'].includes(c.shape)?c.radius*.72:0;
     const x=c.x+Math.sin(c.angle||0)*length,z=c.z+Math.cos(c.angle||0)*length;
     const ox=c.originX??x,oz=c.originZ??z;
-    const y0=terrainHeightAt(ox,oz)+1.1, y1=terrainHeightAt(x,z)+.09;
-    const arc=c.shape==='circle'?2.4:.8;
+    const straight=c.projectilePath==='straight';
+    const y0=terrainHeightAt(ox,oz)+1.1, y1=terrainHeightAt(x,z)+(straight?1.1:.09);
+    const arc=straight?0:c.shape==='circle'?2.4:.8;
     mesh.position.set(ox+(x-ox)*t,y0+(y1-y0)*t+4*arc*t*(1-t),oz+(z-oz)*t);
     mesh.lookAt(mesh.position.x+x-ox,mesh.position.y+y1-y0+4*arc*(1-2*t),mesh.position.z+z-oz);
 }
@@ -1018,8 +1023,8 @@ function sendSkillVisual(skill,target){
     if(!scene || !target || !players[myId]) return;
     const me=players[myId], ref=db.ref('runtime/visuals').push();
     const data={originX:me.x,originZ:me.z,x:target.x,z:target.z,radius:skill.skillRadius||.9,
-        casterId:myId,bodyFx:skill.bodyFx||'none',bodyMs:(skill.bodySeconds||0)*1000,
-        projectileFx:skill.projectileFx||'none',projectileSound:skill.projectileSound||'auto',
+        casterId:myId,ranged:!!skill.ranged,bodyFx:skill.bodyFx||'none',bodyMs:(skill.bodySeconds||0)*1000,
+        projectilePath:skill.projectilePath||'arc',projectileFx:skill.projectileFx||'none',projectileSound:skill.projectileSound||'auto',
         projectileSoundVolume:skill.projectileSoundVolume??100,impactSoundVolume:skill.impactSoundVolume??100,
         projectileSoundSeconds:skill.projectileSoundSeconds||0,impactSoundSeconds:skill.impactSoundSeconds||0,
         impactFx:skill.impactFx||'pulse',impactSound:skill.impactSound||'auto',travelMs:skill.travelMs??(skill.projectileFx && skill.projectileFx!=='none'?240:0),at:serverNow()};
@@ -1027,6 +1032,11 @@ function sendSkillVisual(skill,target){
 }
 function receiveSkillVisual(c){
     if(!scene || serverNow()-c.at>1500) return;
+    if(c.ranged && c.casterId!==myId && players[c.casterId]){
+        const caster=players[c.casterId];
+        caster.rangedAt=c.at;
+        caster.aimYaw=Math.atan2(c.originZ-c.z,c.x-c.originX);
+    }
     if(c.bodyFx && c.bodyFx!=='none') showBodyEffect(c);
     if(c.projectileFx==='none'){
         if(c.projectileSound && c.projectileSound!=='auto' && c.projectileSound!=='none') globalThis.gameAudio?.projectile(c,c.originX,c.originZ);
@@ -1044,7 +1054,7 @@ function receiveSkillVisual(c){
 const charging=new Map();
 function chargeInfo(c){
     const skill=items[c.skillId];
-    return {start:c.startsAt,end:c.endsAt,chargeSoundVolume:skill?.chargeSoundVolume??100,manualSound:skill?.chargeSoundSeconds>0 || (!!skill?.chargeSound && skill.chargeSound!=='auto'),style:skill?.chargeFx||'arcane',impactFx:skill?.impactFx||'pulse'};
+    return {start:c.startsAt,end:c.endsAt,ranged:!!c.ranged,chargeSoundVolume:skill?.chargeSoundVolume??100,manualSound:skill?.chargeSoundSeconds>0 || (!!skill?.chargeSound && skill.chargeSound!=='auto'),style:skill?.chargeFx||'arcane',impactFx:skill?.impactFx||'pulse'};
 }
 function updateCastEffects(){
     const now=serverNow();

@@ -304,6 +304,7 @@ async function renderRefugeVisit({ref,data}){
     const pos=characterEntryPoint();
     addPlayer({...data.host,health:1,maxHealth:1});
     addPlayer({id:myId,name:myName,role:myRole,...pos,health:1,maxHealth:1});
+    refreshDesert(scene,players[myId],floorTiles,floorHeights);
     await guest.onDisconnect().remove();
     try{await guest.set({name:myName,x:pos.x,z:pos.z});}catch{return leave();}
     myRef={update:p=>{if(Number.isFinite(p.x)) guest.update({x:p.x,z:p.z}).catch(leave);}};

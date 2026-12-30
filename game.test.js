@@ -948,17 +948,17 @@ test('La bienvenida ocupa los paneles hasta elegir personaje y cancela cargas pe
 });
 
 
-test('La entrada reduce a la mitad la distancia anterior y la rueda respeta ambos topes',()=>{
+test('La entrada comienza en el alejamiento máximo y la rueda respeta ambos topes',()=>{
     const ctx=vm.createContext({camera:{updateProjectionMatrix(){}},cameraMode:'follow',freeCamera:false,visualSettings:{zoomSpeed:100}});
     const part=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
     vm.runInContext(part('const DEFAULT_CAMERA_ZOOM','const COLOR_FILTER_DEFAULTS')+
         part('function updateEntryZoom(','function updateFreeCamera('),ctx);
     const zoom=()=>vm.runInContext('cameraZoom',ctx);
     ctx.updateEntryZoom(.1);
-    assert.equal(zoom(),1);
+    assert.equal(zoom(),.8);
     vm.runInContext('entryZoomElapsed=0',ctx);
     ctx.updateEntryZoom(.45);
-    assert.equal(zoom(),.6875);
+    assert.equal(zoom(),.5875);
     ctx.updateEntryZoom(.46);
     assert.equal(zoom(),.375);
     vm.runInContext('entryZoomElapsed=0',ctx);
@@ -970,7 +970,7 @@ test('La entrada reduce a la mitad la distancia anterior y la rueda respeta ambo
     ctx.onCanvasWheel({preventDefault(){},deltaY:-50000});
     assert.equal(zoom(),.25);
     ctx.onCanvasWheel({preventDefault(){},deltaY:50000});
-    assert.equal(zoom(),2);
+    assert.equal(zoom(),.8);
 });
 
 test('El botín muestra el requisito antes de elegir y distingue ítems sin nivel',()=>{
@@ -4033,13 +4033,13 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
         THREE:{Vector3:Point,Group,SkeletonUtils:{clone:()=>({})},AnimationMixer:class{update(){}stopAllAction(){}}},
         scene:{add(root){scene.add(root);root.parent={remove:r=>scene.delete(r)};}},
         requestModel:id=>{models[id]={};return false;},worldModelTemplates:models,worldModelAnimations:{},
-        normalizeSkinnedModelScale(){},autoNpcClip(){},isStartScreenOpen:()=>false,serverNow:()=>now,
+        enableShadows(){shadowCount++;},normalizeSkinnedModelScale(){},autoNpcClip(){},isStartScreenOpen:()=>false,serverNow:()=>now,
         myId:'p',players:{p:{x:1,z:1,level:1},q:{x:1,z:2}},activeDungeonId:'home_p',playerReady:true,
         db:{ref:path=>{assert.equal(path,'runtime/chat');return chat;}},Dungeon:rules,defs:Astra.catalog,Astra,
         items:{},getZoneItems:()=>[],isInventoryBagItem:()=>true,floorTiles:{},terrainHeightAt:()=>0,npcPathCache:{},tradingNow:false,
         pointerOnCanvas:true,sight:null,raycaster:{ray:{distanceSqToSegment:()=>.2}},setItemTooltip(){},
         placeTargetRing:(ring,actor)=>({visible:!!actor}),findBagStack:()=>null,freeBagSlots:()=>[1],
-        visitorReputation:{},craftSquare:(id,count)=>({id,count,className:'slot'}),
+        visitorReputation:{},visitorMissions:{},craftSquare:(id,count)=>({id,count,className:'slot'}),
         makeCraftInstance:defId=>({id:'item',data:{defId}}),commitInventory:(updates,done)=>{
             assert.equal(updates['playerInventoryState/p/visitorReputation/Vega'],(ctx.visitorReputation.Vega||0)+1);
             done();
@@ -4050,7 +4050,9 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     vm.runInContext(read('social.js'),ctx);
     ctx.updateSocial(now);
     assert.equal(scene.size,0);
+    let shadowCount=0;
     now+=901000;ctx.updateSocial(now);
+    assert.equal(shadowCount,5);
     assert.equal(scene.size,5);
     for(const guest of scene) assert.equal(guest.size,.55);
     now+=180000;ctx.updateSocial(now);
@@ -4062,6 +4064,8 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     assert.ok(ctx.hoverVisitor());
     assert.ok(ctx.clickVisitor());
     const shop=nodes.find(n=>n.className==='visit-shop');
+    const labels=shop.children.find(n=>n.className==='visit-headings');
+    assert.deepEqual(labels.children.map(n=>n.textContent),['Entregás','Recibís']);
     const offers=()=>shop.children.filter(n=>n.className==='visit-offer');
     assert.equal(offers().length,2);
     const purchased=offers()[0].children[2].children[0].id;
@@ -4076,6 +4080,47 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     offers()[0].onclick();
     assert.equal(offers().length,0);
     assert.equal(scene.size,5);
+    const card=()=>shop.children.find(n=>n.className==='visit-mission');
+    const missionButton=()=>card().children.at(-1);
+    const commits=[];
+    ctx.commitInventory=(updates,ok,msg,cost)=>{commits.push({updates,cost});ok();};
+    vm.runInContext(game.slice(game.indexOf('function progressPatch('),game.indexOf('async function resetCharacterLevel(')),ctx);
+    assert.equal(missionButton().textContent,'Aceptar misión');
+    missionButton().onclick();
+    assert.equal(commits.length,1);
+    assert.ok(commits[0].updates['playerInventoryState/p/visitorMissions/Vega'].active);
+    ctx.visitorMissions=JSON.parse(JSON.stringify(ctx.visitorMissions));
+    ctx.updateSocial(now);
+    assert.ok(nodes.some(n=>n.className==='quest-marker' && n.hidden));
+    assert.ok(nodes.some(n=>n.textContent?.includes('Misiones activas')));
+    const submit=missionButton().onclick;
+    submit();
+    assert.equal(commits.length,1);
+    const task=ctx.visitorMissions.Vega.active;
+    ctx.getZoneItems=()=>task.need.map((req,i)=>({id:'part'+i,defId:req.id,stackCount:req.qty+1}));
+    ctx.isInventoryBagItem=()=>true;
+    now+=1001;ctx.updateSocial(now);
+    const marker=nodes.find(n=>n.className==='quest-marker' && n.textContent==='?');
+    assert.ok(marker && !marker.hidden);
+    ctx.isInventoryBagItem=()=>false;
+    now+=1001;ctx.updateSocial(now);
+    assert.ok(marker.hidden);
+    ctx.isInventoryBagItem=()=>true;
+    now+=1001;ctx.updateSocial(now);
+    assert.equal(marker.hidden,false);
+    submit();submit();
+    ctx.updateSocial(now);
+    assert.ok(marker.hidden);
+    assert.equal(commits.length,2);
+    const payout=commits[1];
+    assert.equal(payout.cost,-task.credits);
+    assert.equal(payout.updates['playerInventoryState/p/progress'].xp,task.xp);
+    assert.equal(payout.updates['players/p/xp'],task.xp);
+    assert.equal(payout.updates['instances/items/part0/stackCount'],1);
+    assert.equal(payout.updates['instances/items/part1/stackCount'],1);
+    assert.equal(ctx.visitorMissions.Vega.done,1);
+    assert.equal(ctx.visitorReputation.Vega,4);
+    assert.equal(card(),undefined);
     ctx.floorTiles={'0_0':1,'1_0':1};
     const departing=[...scene][0];
     nodes.filter(n=>n.textContent==='Finalizar').at(-1).onclick();
@@ -4389,13 +4434,17 @@ test('Arma a dos manos: espera, apoyo horizontal y suelta sin girar el brazo hac
     const c={twoHanded:true,weapon:{},holstered:0,stow:0,gripUntil:2400,swingTilt:0};
     const ctx=vm.createContext({c});
     vm.runInContext(src.slice(src.indexOf('function easePose'),src.indexOf('function applyPunchAnimation'))+
-        'function frame(now,amp){const step=.01,combat=false,recycling=false,work=0,aimHold=false,aimA=0,twist=0,striking=false,channel=false,recoil=0;'+
+        'function frame(now,amp,phase=0){const step=.01,combat=false,recycling=false,work=0,aimHold=false,aimA=0,twist=0,striking=false,channel=false,recoil=0;'+
         'c.shoulderR={rotation:{x:0,y:0,z:0}};c.elbowR={rotation:{z:0}};'+
         src.slice(src.indexOf('if(c.weapon && (c.twoHanded || c.cannon))'),src.indexOf('alignWeapon(c,(aimHold'))+'}',ctx);
     ctx.frame(1000,1);
     assert.equal(c.holstered,0);
     assert.ok(Math.abs(c.bladeTilt+.26+Math.PI/2)<1e-6);
     assert.ok(Math.sin(c.shoulderR.rotation.z)>.95);
+    const tilt=c.bladeTilt, elbow=c.elbowR.rotation.z;
+    ctx.frame(1100,1,Math.PI/4);
+    assert.ok(c.elbowR.rotation.z>elbow);
+    assert.ok(Math.abs(c.bladeTilt-tilt+c.elbowR.rotation.z-elbow)<1e-6);
     ctx.frame(2399,0);
     assert.equal(c.stow,0);
     let highest=0;
@@ -4500,7 +4549,9 @@ test('Cada visitante amplía sus ofertas sin cambiar los precios ni repetir prod
                 continue;
             }
             assert.equal(offers.length,base.length+Math.min(3,Math.floor(points/3)));
-            assert.deepEqual(offers.slice(0,base.length),base);
+            if(index===4 && points>=9){
+                assert.ok(offers[0].qty>base[0].qty && offers[0].cost<base[0].cost);
+            }else assert.deepEqual(offers.slice(0,base.length),base);
             assert.equal(new Set(offers.map(o=>o.give||o.take)).size,offers.length);
             for(const o of offers) assert.ok((!o.take||catalog[o.take]) && (!o.give||catalog[o.give]));
         }
@@ -5037,4 +5088,158 @@ test('Regeneración automática espera confirmación y no reduce salud por un m�
     ctx.skillKit.tick();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(numbers,['+1']);
+});
+
+test('El desierto queda fuera de los muros y respeta patios interiores',()=>{
+    const ctx=vm.createContext({});
+    vm.runInContext(read('desert.js'),ctx);
+    const tiles={};
+    for(let x=-1;x<=1;x++) for(let z=-1;z<=1;z++) if(x||z) tiles[x+'_'+z]=true;
+    const mask=ctx.exteriorCells(tiles,-2,-2,5);
+    assert.equal(mask[0],1);
+    assert.equal(mask[7],2);
+    assert.equal(mask[12],0);
+    delete tiles['0_-1'];
+    assert.equal(ctx.exteriorCells(tiles,-2,-2,5)[12],1);
+});
+
+test('El terreno marciano reutiliza una malla al caminar y libera la anterior al construir',()=>{
+    let builds=0,disposed=0;
+    const scene={add(){builds++},remove(){}};
+    const ctx=vm.createContext({CELL_SIZE:2,cornerHeight:()=>0,THREE:{MeshBasicMaterial:class{}},
+        facets:()=>({tri(){},mesh:material=>({material,userData:{},geometry:{dispose(){disposed++}}})})});
+    const walls=read('walls.js');
+    vm.runInContext(walls.slice(walls.indexOf('function tileRandom'),walls.indexOf('function grassPatch'))+read('desert.js'),ctx);
+    const heights={},tiles={'0_0':true};
+    ctx.refreshDesert(scene,{x:0,z:0},tiles,heights);
+    ctx.refreshDesert(scene,{x:7,z:1},tiles,heights);
+    assert.equal(builds,1);
+    ctx.refreshDesert(scene,{x:7,z:1},{...tiles,'1_0':true},heights);
+    assert.deepEqual([builds,disposed],[2,1]);
+});
+
+test('Disparo: carga, medio segundo arriba, segundo tiro y retorno al reposo',()=>{
+    const src=read('character.js');
+    const ctx=vm.createContext({});
+    vm.runInContext(src.slice(src.indexOf('function rangedPose('),src.indexOf('function applyPunchAnimation(')),ctx);
+    const c={};
+    function frames(start,end,charging=false){
+        for(let ms=start;ms<end;ms+=10) ctx.rangedPose(c,charging,ms,.01);
+    }
+    frames(0,500,true);
+    assert.deepEqual([c.shotWeight,c.shotBend,c.shotDrop],[1,0,0]);
+    frames(0,700);
+    assert.deepEqual([c.shotBend,c.shotDrop],[1,0]);
+    frames(0,100);
+    assert.ok(c.shotBend<.001 && c.shotDrop===0 && c.shotWeight===1);
+    frames(100,1000);
+    assert.deepEqual([c.shotBend,c.shotDrop],[1,1]);
+    frames(1000,1300);
+    assert.equal(c.shotWeight,0);
+    frames(0,300,true);
+    ctx.rangedPose(c,false,Infinity,.05);
+    assert.equal(c.shotBend,0);
+});
+
+test('Trayectoria recta a la altura del torso y caída original al suelo',()=>{
+    const src=read('combat.js');
+    const ctx=vm.createContext({terrainHeightAt:x=>x/10});
+    vm.runInContext(src.slice(src.indexOf('function flyVisual('),src.indexOf('const activeVisuals=',src.indexOf('function flyVisual('))),ctx);
+    const mesh={position:{set(x,y,z){Object.assign(this,{x,y,z});}},lookAt(){}};
+    const c={originX:0,originZ:0,x:10,z:0,projectilePath:'straight'};
+    for(const t of [0,.5,1]){
+        ctx.flyVisual(mesh,c,t);
+        assert.equal(mesh.position.y,1.1+t);
+    }
+    for(const path of ['arc',undefined]){
+        c.projectilePath=path;
+        ctx.flyVisual(mesh,c,.5);
+        assert.ok(mesh.position.y>1.6);
+        ctx.flyVisual(mesh,c,1);
+        assert.equal(mesh.position.y,1.09);
+    }
+});
+
+test('Rotación musical independiente por entorno y persistente entre sesiones',()=>{
+    const src=read('audio.js'),memory=new Map();
+    const localStorage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
+    const ctx=vm.createContext({localStorage});
+    vm.runInContext(read('music-list.js'),ctx);
+    const pick=stage=>{
+        const session=vm.createContext({localStorage,musicLists:ctx.musicLists});
+        vm.runInContext(src.slice(src.indexOf('const tracks='),src.indexOf('const samples='))+
+            src.slice(src.indexOf('function nextTrack('),src.indexOf('function setStage(')),session);
+        return session.nextTrack(stage);
+    };
+    for(const stage of ['normal','combate']){
+        const all=Array.from(ctx.musicLists[stage]);
+        const round=all.map(()=>pick(stage));
+        assert.deepEqual(new Set(round),new Set(all));
+        assert.notEqual(pick(stage),round.at(-1));
+        for(const path of all) assert.ok(fs.existsSync(path));
+    }
+});
+
+test('Equipamiento mantiene abierto el reparto hasta gastar los puntos y conserva el reset',()=>{
+    const me={level:5,statPoints:2},summary={};
+    const node=()=>({dataset:{},children:[],appendChild(el){this.children.push(el);},
+        append(el){this.appendChild(el);},replaceChildren(){this.children=[];}});
+    const rows=node(),panel={dataset:{},open:false,querySelector:key=>key==='summary'?summary:rows};
+    const ctx=vm.createContext({players:{p:me},myId:'p',ROLE_IDS:[],resetCharacterLevel(){},
+        Dungeon:{settings:{maxLevel:10,resetPrice:50}},document:{getElementById:()=>panel,createElement:node}});
+    vm.runInContext(game.slice(game.indexOf('const STAT_ALLOC_FIELDS ='),game.indexOf('function allocateStatPoint(')),ctx);
+    const render=()=>ctx.renderStatPointsPanel('');
+    render();
+    assert.equal(summary.textContent,'Puntos disponibles: 2');
+    assert.equal(panel.open,false);
+    panel.open=true;
+    me.statPoints=1;
+    render();
+    assert.ok(panel.open && rows.children.every(row=>!row.children[1].disabled));
+    me.statPoints=0;
+    render();
+    assert.ok(panel.hidden && !panel.open);
+    me.level=10;
+    render();
+    assert.ok(!panel.hidden && rows.children.at(-1).className==='reset-level');
+});
+
+test('Misiones de cada visitante escalan con el nivel, el historial y la reputación',()=>{
+    const ctx=vm.createContext({Dungeon:rules});
+    vm.runInContext(read('assets/armor/catalog.js')+'\n'+read('gear.js'),ctx);
+    const catalog={...ctx.withStarterGear({}),...Astra.catalog};
+    const V=vm.runInNewContext(read('social.js')+';Visitors');
+    assert.equal(V.rank(9),3);
+    assert.ok(V.rank(100)>4);
+    for(let index=0;index<5;index++){
+        const titles=new Set();
+        for(let i=0;i<30;i++){
+            const task=V.mission(index,i,i+1,i*4,catalog);
+            titles.add(task.title);
+            assert.ok(task.need.every(req=>catalog[req.id] && req.qty>0));
+            if(i%3===2 || index===1) assert.ok(catalog[task.armor]?.levelReq<=i+1,'Armadura de nivel '+(i+1));
+        }
+        assert.equal(titles.size,3);
+    }
+    for(const index of [3,4]){
+        const offer=n=>V.offers(index,4,catalog,Astra,Math.random,n)[0];
+        assert.ok(offer(30).qty>offer(9).qty && offer(30).cost<offer(9).cost);
+    }
+});
+
+test('En reposo el arma conserva el eje del antebrazo aunque cambie la orientación del jugador',()=>{
+    const src=read('gear.js'),ctx=vm.createContext({});
+    vm.runInContext(src.slice(src.indexOf('function alignWeapon('),src.indexOf('function supportGrip(')),ctx);
+    const quaternion={set(x,y,z,w){Object.assign(this,{x,y,z,w});}};
+    const position={set(x,y,z){Object.assign(this,{x,y,z});return this;},applyQuaternion(){return this;}};
+    const c={weapon:{quaternion,position,userData:{}}};
+    for(const cannon of [false,true]){
+        c.cannon=cannon;
+        for(const yaw of [0,1,-2]){
+            ctx.alignWeapon(c,yaw);
+            const {z,w}=quaternion;
+            assert.ok(Math.abs(1-2*z*z)<1e-8);
+            assert.ok(Math.abs(2*z*w+1)<1e-8);
+        }
+    }
 });

@@ -64,7 +64,6 @@ function createDungeonSight(baseRange) {
     texture.minFilter = THREE.LinearFilter;
     const center = {value:new THREE.Vector2()};
     const radius = {value:0};
-    const dark = new THREE.Color(0x06090f);
     let field, dirty = true, last = -Infinity;
 
     function applyLight(shader, floor) {
@@ -130,18 +129,16 @@ function createDungeonSight(baseRange) {
     const seen = root => !!root.userData.worldItemId || !field || field.walls.has(root.userData.worldItemId) || visible(root.position);
     function render(scene, camera, renderer, ghost) {
         if (!field) return renderer.render(scene,camera);
-        const background = scene.background, hidden = [];
-        scene.background = dark;
+        const hidden = [];
         // Ocultar solo para este dibujo. La simulación y la posición de los NPC continúan.
         for (const node of scene.children) {
-            if (!node.visible || node.isLight || node.userData.appliedKey !== undefined ||
+            if (!node.visible || node.isLight || node.userData.desert || node.userData.appliedKey !== undefined ||
                 node === brushPreviewGroup || node === brushCircle || node === ghost || node === placementPreview || node === hoverWorldBox ||
                 node === aimCone || node === rangeIndicator || node === players[myId]?.mesh) continue;
             if (!seen(node)) { hidden.push(node); node.visible = false; }
         }
         try { renderer.render(scene,camera); }
         finally {
-            scene.background = background;
             for (const node of hidden) node.visible = true;
         }
     }

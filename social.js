@@ -7,9 +7,40 @@ const Visitors=(()=>{
         ['Alba','farmer','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
         ['Luz','adventurer','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
-    const rank=points=>Math.min(3,Math.floor(Math.max(0,points||0)/3));
+    // Se conservan los tres primeros ascensos. Después cada nivel cuesta tres puntos más.
+    const threshold=r=>3*r+(r>3?3*(r-3)*(r-2)/2:0);
+    function rank(points){
+        let r=0;
+        while(points>=threshold(r+1)) r++;
+        return r;
+    }
+    const routes=[
+        [['Reserva de oxígeno','agua','filtro'],['Baliza de emergencia','celda','lente'],['Botiquín orbital','brote','valvula']],
+        [['Blindaje de prueba','mena','placa'],['Visor nocturno','lente','chip'],['Arnés reforzado','resina','fibra']],
+        [['Generador averiado','mena','bobina'],['Grúa del taller','servo','placa'],['Red de emergencia','chip','celda']],
+        [['Riego por goteo','agua','resina'],['Semillero','brote','agua'],['Invernadero sellado','resina','brote']],
+        [['Radio de campaña','bobina','chip'],['Mapa de las dunas','fibra','lente'],['Motor de regreso','nucleo','servo']]
+    ];
+    function mission(index,done,level,points,defs){
+        const route=routes[index], [title,a,b]=route[done%route.length];
+        const difficulty=rank(points)+Math.floor(done/3)+Math.floor((level-1)/5);
+        const need=[a,b].map((part,i)=>({
+            id:'astra-'+part,qty:Math.min(40,(i?1:2)+Math.floor(difficulty/(i?3:2))+
+                (['agua','brote','resina','mena'].includes(part)?2:0))
+        }));
+        const task={title,need,xp:level*(35+Math.min(35,difficulty*2)),credits:25+5*difficulty+level*3};
+        if((done+1)%3===0 || index===1){
+            const pool=Object.values(defs).filter(d=>d.creatorId==='system' &&
+                ['cabeza','torso','hombros','brazos','piernas','pies'].includes(d.armorPart) &&
+                d.levelReq<=level && d.levelReq>=Math.max(1,level-4)).sort((a,b)=>a.id.localeCompare(b.id));
+            if(pool.length) task.armor=pool[(done+index*7)%pool.length].id;
+        }
+        return task;
+    }
     function offers(index,level,defs,astra,random=Math.random,points=0){
-        const bonus=rank(points);
+        const r=rank(points),bonus=Math.min(3,r);
+        const extra=Math.max(0,r-2);
+        const amount=Math.min(20,extra);
         const tier=Math.min(5,Math.max(0,Math.floor((level-1)/5)));
         const choose=list=>list[Math.floor(random()*list.length)];
         const [aloe,water,ore,resin]=astra.harvests;
@@ -20,8 +51,8 @@ const Visitors=(()=>{
         ].slice(0,2+bonus);
         if(index===2) return [ore,resin,water,aloe,ore,resin].slice(0,3+bonus)
             .map((take,i)=>({take,qty:2,give:astra.parts[i]}));
-        if(index===3) return [water,aloe,resin].map((take,i)=>({take,qty:2,cost:-([5,6,8][i]+bonus)}));
-        if(index===4) return Array.from({length:3+bonus},(_,i)=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1,cost:-3-i}));
+        if(index===3) return [water,aloe,resin].map((take,i)=>({take,qty:2+amount,cost:-Math.round(([5,6,8][i]+bonus+Math.min(extra,10))*(2+amount)/2)}));
+        if(index===4) return Array.from({length:3+bonus},(_,i)=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1+amount,cost:-(3+i+Math.min(extra,10))*(1+amount)}));
         const pool=Object.values(defs).filter(d=>d.armorPart && !['arma','holo'].includes(d.armorPart) &&
             (d.levelReq||1)<=level && (d.levelReq||1)>=Math.max(1,level-4));
         const cap=[200,500,900,1400,2000,2700][tier];
@@ -59,7 +90,7 @@ const Visitors=(()=>{
         let seed=(plan.at+plan.index*997)|0;
         return offers(plan.index,level,defs,astra,()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296,points);
     }
-    return {people,rank,offers,schedule,schedules,stock,spread,stay,gap};
+    return {people,rank,threshold,mission,routes,offers,schedule,schedules,stock,spread,stay,gap};
 })();
 if(typeof document!=='undefined') (()=>{
     const make=(tag,cls,parent=document.body)=>{
@@ -67,7 +98,10 @@ if(typeof document!=='undefined') (()=>{
     };
     const input=make('input','room-chat'),clock=make('div','visit-clock',document.getElementById('status-stack')),shop=make('section','visit-shop');
     const remaining=make('div','visit-clock visit-remaining',document.getElementById('status-stack'));
-    input.hidden=clock.hidden=remaining.hidden=shop.hidden=true;
+    const journal=make('div','visit-journal',document.getElementById('status-stack'));
+    const activeList=make('div','visit-clock',journal);
+    const history=make('details','',journal),summary=make('summary','',history),finished=make('div','',history);
+    input.hidden=clock.hidden=remaining.hidden=shop.hidden=journal.hidden=true;
     input.maxLength=120;input.placeholder='Mensaje a la sala · Enter para enviar';
     input.autocomplete='off';
     const bubbles=new Map(),point=new THREE.Vector3();
@@ -110,6 +144,7 @@ if(typeof document!=='undefined') (()=>{
         e.preventDefault();e.stopImmediatePropagation();input.hidden=false;input.focus();
     },true);
     function leave(v){
+        v.marker.remove();
         v.mixer.stopAllAction();
         v.root.parent?.remove(v.root);
         v.root.traverse(o=>{if(o.isSkinnedMesh) o.skeleton.boneTexture?.dispose();});
@@ -141,7 +176,7 @@ if(typeof document!=='undefined') (()=>{
     function setRoom(id,now){
         if(chat){chat.off('child_added',receive);chat.off('child_changed',receive);}
         chat=null;room=id;for(const v of guests.values()) leave(v);
-        hideInput();clock.hidden=remaining.hidden=true;
+        hideInput();clock.hidden=remaining.hidden=journal.hidden=true;
         for(const b of bubbles.values()) b.el.remove();
         bubbles.clear();plans=null;
         if(!id) return;
@@ -161,30 +196,37 @@ if(typeof document!=='undefined') (()=>{
         const plan=plans[v.index],sku=offer.give||offer.take;
         if(v.leaving || plan.sold.includes(sku)) return;
         const updates={};
+        if(!exchangeItems(updates,offer.take?[{id:offer.take,qty:offer.qty}]:[],offer.give)) return;
+        completeTrade(v,offer,plan,sku,updates);
+    }
+    function exchangeItems(updates,requirements,give){
         let free;
-        if(offer.take){
-            let need=offer.qty;
+        for(const req of requirements){
+            let need=req.qty;
             for(const entry of getZoneItems('bag')){
-                if(entry.defId!==offer.take || entry.permanent || !isInventoryBagItem(entry,myId)) continue;
+                if(entry.defId!==req.id || entry.permanent || !isInventoryBagItem(entry,myId)) continue;
                 const count=entry.stackCount||1,path='instances/items/'+entry.id;
                 if(count>need) updates[path+'/stackCount']=count-need;
                 else {updates[path]=null;free=slotOf(entry);}
                 need-=count;
                 if(need<=0) break;
             }
-            if(need>0) return showToast('Te falta '+need+' × '+defs[offer.take].name+'.');
+            if(need>0) return showToast('Te falta '+need+' × '+defs[req.id].name+'.');
         }
-        if(offer.give){
-            if(!defs[offer.give]) return;
-            const stack=findBagStack(offer.give);
+        if(give){
+            if(!defs[give]) return;
+            const stack=findBagStack(give);
             if(stack) updates['instances/items/'+stack.id+'/stackCount']=(stack.stackCount||1)+1;
             else{
                 const slot=free??freeBagSlots(1)[0];
                 if(slot==null) return showToast('Necesitás espacio en la mochila.');
-                const made=makeCraftInstance(offer.give,{type:'inventory'},slot,false);
+                const made=makeCraftInstance(give,{type:'inventory'},slot,false);
                 updates['instances/items/'+made.id]=made.data;
             }
         }
+        return true;
+    }
+    function completeTrade(v,offer,plan,sku,updates){
         const person=v.info[0];
         const points=(visitorReputation[person]||0)+1;
         updates['playerInventoryState/'+myId+'/visitorReputation/'+person]=points;
@@ -198,15 +240,89 @@ if(typeof document!=='undefined') (()=>{
         },
             'No se pudo completar el intercambio.',offer.cost||0);
     }
+    function availableCount(id,bag){
+        let count=0;
+        for(const item of bag) if(item.defId===id && !item.permanent && isInventoryBagItem(item,myId))
+            count+=item.stackCount||1;
+        return count;
+    }
+    function objective(task,bag){
+        return task.need.map(req=>defs[req.id]?.name+' '+Math.min(req.qty,availableCount(req.id,bag))+'/'+req.qty).join(' · ');
+    }
+    function missionCard(v,plan,points){
+        const name=v.info[0],state=visitorMissions[name]||{},done=state.done||0;
+        if(state.lastVisit===plan.at) return;
+        const task=state.active || Visitors.mission(v.index,done,players[myId].level||1,points,defs);
+        if(task.need.some(req=>!defs[req.id])) return;
+        const card=make('div','visit-mission',shop);
+        make('strong','',card).textContent=(state.active?'En curso · ':'! Misión · ')+task.title;
+        card.progress=make('span','',card);
+        card.task=task;
+        const capped=players[myId].level===Dungeon.settings.maxLevel;
+        make('span','mission-pay',card).textContent=(capped?'':task.xp+' XP · ')+task.credits+' CR · +2 reputación';
+        if(task.armor){
+            const prize=make('div','mission-armor',card);
+            prize.append(craftSquare(task.armor));
+            make('span','',prize).textContent=defs[task.armor]?.name;
+        }
+        const button=make('button','',card);
+        button.textContent=state.active?'Entregar materiales':'Aceptar misión';
+        button.onclick=()=>{
+            if(tradingNow || !playerReady || shop.hidden || selected!==v || v.leaving || plans?.[v.index]!==plan) return;
+            const current=visitorMissions[name]||{};
+            if((current.done||0)!==done || !!current.active!==!!state.active || current.lastVisit===plan.at) return openShop(v);
+            const owner=myId,path='playerInventoryState/'+owner+'/',updates={};
+            const next=state.active?{done:done+1,lastVisit:plan.at}:{done,active:task};
+            updates[path+'visitorMissions/'+name]=next;
+            let reward;
+            if(state.active){
+                if(!exchangeItems(updates,task.need,task.armor)) return;
+                reward=Dungeon.gainXp(players[owner],task.xp);
+                if(reward) Object.assign(updates,progressPatch(reward.next));
+                updates[path+'visitorReputation/'+name]=(visitorReputation[name]||0)+2;
+            }
+            commitInventory(updates,()=>{
+                if(myId!==owner) return;
+                visitorMissions[name]=next;
+                if(state.active) visitorReputation[name]=updates[path+'visitorReputation/'+name];
+                second=0;
+                if(v===selected && !shop.hidden) openShop(v);
+                const paid=state.active?' · '+task.credits+' CR'+(reward?' · '+reward.gained+' XP':''):'';
+                showToast((state.active?'Misión completada':'Misión aceptada')+paid,'ready');
+            },'No se pudo guardar la misión.',state.active?-task.credits:0);
+        };
+    }
+    const readyMissions=new Set();
+    function updateJournal(){
+        readyMissions.clear();
+        const active=[],past=[],bag=getZoneItems('bag');
+        let total=0;
+        for(const [index,[name]] of Visitors.people.entries()){
+            const {active:task,done=0}=visitorMissions[name]||{};
+            if(task && task.need.every(req=>availableCount(req.id,bag)>=req.qty)) readyMissions.add(name);
+            if(task) active.push(name+' · '+task.title+'\n'+objective(task,bag));
+            const route=Visitors.routes[index];
+            for(let i=0;i<Math.min(done,route.length);i++){
+                const count=Math.ceil((done-i)/route.length);
+                past.push(name+' · '+route[i][0]+(count>1?' ×'+count:''));
+            }
+            total+=done;
+        }
+        journal.hidden=!active.length && !total;
+        activeList.hidden=!active.length;
+        activeList.textContent='Misiones activas\n'+active.join('\n');
+        history.hidden=!total;
+        summary.textContent='Terminadas · '+total;
+        finished.textContent=past.join('\n');
+    }
     function refreshRequirements(){
         if(shop.hidden) return;
         const bag=getZoneItems('bag');
         for(const btn of shop.children){
+            if(btn.task) btn.progress.textContent=objective(btn.task,bag);
             const o=btn.requirement;
             if(!o) continue;
-            let have=0;
-            for(const item of bag) if(item.defId===o.take && !item.permanent && isInventoryBagItem(item,myId))
-                have+=item.stackCount||1;
+            const have=availableCount(o.take,bag);
             // Mantener los slots accesibles al mouse aunque falten materiales.
             btn.setAttribute('aria-disabled',String(have<o.qty));
             btn.notice.hidden=have>=o.qty;
@@ -230,9 +346,15 @@ if(typeof document!=='undefined') (()=>{
             !plan.sold.includes(o.give||o.take) && (!o.take||defs[o.take]) && (!o.give||defs[o.give]));
         const close=make('button','visit-close',shop);close.textContent='×';close.onclick=()=>shop.hidden=true;
         make('strong','',shop).textContent=v.info[0]+' · '+v.info[2];
-        make('span','visit-reputation',shop).textContent='Reputación · Nv '+(rank+1)+
-            (rank===3?' · Máximo':' · '+points%3+(v.index===3?'/3 para mejor precio':'/3 para otra oferta'));
+        make('span','visit-reputation',shop).textContent='Reputación · Nv '+(rank+1)+' · '+
+            (points-Visitors.threshold(rank))+'/'+(Visitors.threshold(rank+1)-Visitors.threshold(rank))+' para subir';
+        missionCard(v,plan,points);
         if(!offers.length) make('p','',shop).textContent='Ofertas agotadas.';
+        if(offers.length){
+            const headings=make('div','visit-headings',shop);
+            make('span','',headings).textContent='Entregás';
+            make('span','',headings).textContent='Recibís';
+        }
         for(const o of offers){
             const btn=make('button','visit-offer',shop);
             const side=(id,qty,credits)=>{
@@ -315,6 +437,7 @@ if(typeof document!=='undefined') (()=>{
         if(!start) return;
         const root=new THREE.Group(),body=THREE.SkeletonUtils.clone(worldModelTemplates[model]);
         normalizeSkinnedModelScale(body);
+        enableShadows(body);
         root.scale.setScalar(.55);
         root.add(body);
         root.position.set(start.x,terrainHeightAt(start.x,start.z),start.z);
@@ -326,7 +449,9 @@ if(typeof document!=='undefined') (()=>{
             Visitors.spread(plans,now+Visitors.gap);
             save();
         }
-        guests.set(id,{id,index:plan.index,root,mixer,info,
+        const marker=make('div','quest-marker');
+        marker.textContent='!';
+        guests.set(id,{id,index:plan.index,root,mixer,info,marker,
             walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle),next:now+30000,talk:now+90000+Math.random()*60000,machine:start.machine?.id});
         say(id,info[0]+' · '+info[2],now);
     }
@@ -404,6 +529,10 @@ if(typeof document!=='undefined') (()=>{
         if(id!==room) setRoom(id,now);
         if(!id) return;
         const dt=Math.min(.1,Math.max(0,now-previous)/1000);previous=now;
+        if(now>=second){
+            updateJournal();
+            if(!plans) second=now+1000;
+        }
         if(plans && now>=second){
             second=now+1000;
             const rows=[],here=[];
@@ -431,13 +560,27 @@ if(typeof document!=='undefined') (()=>{
             clock.textContent='Próximas visitas\n'+rows.join('\n');
             remaining.textContent='Tiempo de visita\n'+here.join('\n');
         }
-        for(const v of guests.values()) walk(v,me,now,dt);
+        for(const v of guests.values()){
+            walk(v,me,now,dt);
+            const state=visitorMissions[v.info[0]],p=v.root.position;
+            const ready=state?.active && readyMissions.has(v.info[0]);
+            const offered=!state?.active && state?.lastVisit!==plans[v.index].at;
+            const marker=v.marker;
+            marker.hidden=v.leaving || (!offered && !ready) || !!(sight && !sight.visible(p));
+            if(marker.hidden) continue;
+            const symbol=ready?'?':'!';
+            if(marker.textContent!==symbol) marker.textContent=symbol;
+            point.set(p.x,p.y+1.48,p.z).project(camera);
+            marker.hidden=Math.abs(point.z)>1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
+            marker.style.left=(point.x+1)*innerWidth/2+'px';
+            marker.style.top=(1-point.y)*innerHeight/2+'px';
+        }
         const focus=!shop.hidden?selected:pointerOnCanvas?hovered:null;
         if(focus || visitorRing) visitorRing=placeTargetRing(visitorRing,focus,focus?.root,0x72e8ff,false);
         for(const [key,b] of bubbles){
             const p=guests.get(key)?.root.position||players[key];
             if(!p || now>=b.until){b.el.remove();bubbles.delete(key);continue;}
-            point.set(p.x,(p.y||0)+(guests.has(key)?1.45:(p.healthBar?.sprite?.position.y??1.6)+.4),p.z).project(camera);
+            point.set(p.x,(p.y||0)+(guests.has(key)?1.94:(p.healthBar?.sprite?.position.y??1.6)+.4),p.z).project(camera);
             b.el.hidden=!!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
             b.el.style.left=(point.x+1)*innerWidth/2+'px';b.el.style.top=(1-point.y)*innerHeight/2+'px';
         }

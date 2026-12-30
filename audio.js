@@ -1,8 +1,8 @@
 // Efectos de acción y motores en Web Audio. La música se reproduce en streaming.
 globalThis.gameAudio = (() => {
-    let ctx, master, noise, motor, volume=.55, listener, rightX=1, rightZ=0;
+    let ctx, master, noise, motor, volume=.55, effectsLevel=1, listener, rightX=1, rightZ=0;
     let music, musicLevel=.35;
-    let battle, battleMix=0, dangerUntil=0, lastMixTime=0;
+    let battle, newEncounter=false, battleMix=0, dangerUntil=0, lastMixTime=0;
 
     function combatMusic(me,enemies,now){
         if(!music) return;
@@ -24,29 +24,32 @@ globalThis.gameAudio = (() => {
         }
         if(!battle){
             if(!tracks.combate.length) return;
-            function pickBattle(){
-                const options=tracks.combate.filter(t=>t!==battleTrack);
-                battleTrack=options[Math.floor(Math.random()*options.length)]||tracks.combate[0];
-                return battleTrack;
-            }
+            const pickBattle=()=>nextTrack('combate');
             battle=new globalThis.Audio(pickBattle());
             battle.loop=tracks.combate.length===1;
             battle.onended=()=>{battle.src=pickBattle();if(battleMix && !document.hidden) battle.play().catch(()=>{});};
             battle.volume=0;
         }
+        if(danger && newEncounter){
+            newEncounter=false;
+            battle.src=nextTrack('combate');
+        }
         if(danger && battle.paused && volume && musicLevel && !battle.error)
             battle.play().catch(()=>{});
         const playing=danger && !battle.paused && !battle.error && battle.currentTime>0;
         battleMix=playing?Math.min(1,battleMix+dt/1.25):Math.max(0,battleMix-dt/2.2);
-        if(!danger && !battleMix) battle.pause();
+        if(!danger && !battleMix){
+            battle.pause();
+            newEncounter=true;
+        }
         syncMusic();
     }
 
     const tracks=globalThis.musicLists || {normal:['refugio','laguna','azoteas','jardines','orbita'].map(t=>'assets/audio/normal/'+t+'.mp3'),combate:['assets/audio/combate/combate.mp3']};
-    let stageName='intro',battleTrack;
+    let stageName='intro';
     const fadeSeconds=7, silenceMs=4000;
     let gapTimer=null, fadeTimer=null, switchAt=null, intro=fadeSeconds;
-    let pendingTracks=[], currentTrack;
+    const rounds=new Map();
     const samples={};
     let nextUpdate=0, stride=0, voices=0;
     const engines=new Map(), last=new Map();
@@ -303,32 +306,45 @@ globalThis.gameAudio = (() => {
 
     // Cada ronda incluye todos los temas. El último tampoco se repite al cambiar de ronda.
     function nextTrack(stage){
-        if(!pendingTracks.length) pendingTracks=(tracks[stageName]?.length?tracks[stageName]:tracks.normal).slice();
-        if(!pendingTracks.length) return '';
-        let choices=pendingTracks.filter(track=>track!==currentTrack);
-        if(!choices.length) choices=pendingTracks.slice();
-        // El menú y la aparición pueden sonar en la misma partida. Recordarlos por separado.
-        if(stage){
+        const group=stage==='combate'?'combate':tracks[stageName]?.length?stageName:'normal';
+        const list=tracks[group];
+        if(!list.length) return '';
+        const key='astra.rotation.'+group;
+        let round=rounds.get(group);
+        if(!round){
+            let saved;
+            try{saved=JSON.parse(localStorage.getItem(key));}catch{}
+            round={last:saved?.last,played:new Set(Array.isArray(saved?.played)?saved.played:[])};
+            rounds.set(group,round);
+        }
+        let choices=list.filter(t=>!round.played.has(t));
+        if(!choices.length){
+            round.played.clear();
+            choices=list.length>1?list.filter(t=>t!==round.last):list;
+        }
+        if(stage && choices.length>1){
             try{
                 const previous=localStorage.getItem('astra.music.'+stage);
-                if(choices.length>1) choices=choices.filter(track=>track!==previous);
+                choices=choices.filter(t=>t!==previous);
             }catch{}
         }
-        currentTrack=choices[Math.floor(Math.random()*choices.length)];
-        pendingTracks.splice(pendingTracks.indexOf(currentTrack),1);
-        if(stage){
-            try{localStorage.setItem('astra.music.'+stage,currentTrack);}catch{}
-        }
-        return currentTrack;
+        const track=choices[Math.floor(Math.random()*choices.length)];
+        round.played.add(track);
+        round.last=track;
+        try{
+            localStorage.setItem(key,JSON.stringify({last:track,played:[...round.played]}));
+            if(stage) localStorage.setItem('astra.music.'+stage,track);
+        }catch{}
+        return track;
     }
     function setStage(name){
         if(stageName===name) return;
         stageName=name;
-        pendingTracks=[];
         if(!music) return;
         clearTimeout(gapTimer);
         gapTimer=null;
         dangerUntil=battleMix=0;
+        if(battle) newEncounter=true;
         battle?.pause();
         advanceTrack(.65,name);
     }
@@ -392,7 +408,7 @@ globalThis.gameAudio = (() => {
     }
     function setVolume(){
         syncMusic();
-        if(master) master.gain.setTargetAtTime(volume,ctx.currentTime,.025);
+        if(master) master.gain.setTargetAtTime(volume*effectsLevel,ctx.currentTime,.025);
     }
     function startMusic(){
         if(!globalThis.Audio) return;
@@ -422,7 +438,7 @@ globalThis.gameAudio = (() => {
         if(!ctx){
             ctx=new Audio();
             master=ctx.createGain();
-            master.gain.value=volume;
+            master.gain.value=volume*effectsLevel;
             master.connect(ctx.destination);
             noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.6),ctx.sampleRate);
             const data=noise.getChannelData(0);
@@ -458,6 +474,21 @@ globalThis.gameAudio = (() => {
             unlock();
             play('tab');
         };
+        const fx=document.getElementById('effects-volume');
+        if(fx){
+            try{fx.value=localStorage.getItem('astra.effects')??fx.value;}catch{}
+            fx.oninput=()=>{
+                effectsLevel=Number(fx.value)/100;
+                document.getElementById('effects-value').textContent=fx.value+'%';
+                setVolume();
+            };
+            fx.oninput();
+            fx.onchange=()=>{
+                try{localStorage.setItem('astra.effects',fx.value);}catch{}
+                unlock();
+                play('tab');
+            };
+        }
         const musicSlider=document.getElementById('music-volume');
         try { musicSlider.value=localStorage.getItem('astra.music') ?? musicSlider.value; } catch {}
         musicSlider.oninput=()=>{

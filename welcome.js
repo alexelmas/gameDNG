@@ -90,6 +90,10 @@ async function selectWelcomeRunner(account) {
             const part=armorPartById(item.armorPart),design=armorDesignById(item.armorDesign);
             if(part && design) applyArmor(runner.character,part,design);
         }
+        if(runner.character.twoHanded){
+            runner.character.gripUntil=Infinity;
+            runner.character.holstered=0;
+        }
         view.runner=runner;
     } catch(error) {
         if(view.selection===choice){
@@ -158,7 +162,9 @@ async function welcomeActors(view) {
 function welcomeLayout(w,h) {
     const mobile=w<=700;
     const sidebar=mobile ? 0 : document.getElementById('character-sidebar').getBoundingClientRect().right;
-    return {center:(w+sidebar)/2, width:w-sidebar, height:mobile ? h*.54 : h};
+    const space=w-sidebar;
+    const right=mobile?0:Math.min(300,space*.36);
+    return {center:sidebar+(space-right)/2, width:space-right, height:mobile ? h*.54 : h};
 }
 
 function welcomeBackdrop(canvas,w,h,layout) {
@@ -288,6 +294,26 @@ async function startWelcome(view) {
     const formation=[-1.86,2.42,-5.15,6.08].map(x=>x*side);
     const panelTip=document.getElementById('welcome-tip'),caption=document.getElementById('welcome-tip-text');
     const tips=globalThis.astraTips;
+    const showcase=document.getElementById('welcome-armor');
+    const pieces=Object.values(starterGear).filter(item=>['cabeza','torso','hombros','brazos','piernas','pies'].includes(item.armorPart));
+    let nextShowcase=0,previous=[];
+    function rotateArmor(now){
+        if(now<nextShowcase) return;
+        nextShowcase=now+8500;
+        if(showcase.matches(':hover') && showcase.childElementCount) return;
+        const pool=pieces.filter(item=>!previous.includes(item));
+        previous=[];
+        showcase.replaceChildren();
+        while(pool.length && previous.length<3){
+            const [item]=pool.splice(Math.floor(Math.random()*pool.length),1);
+            previous.push(item);
+            const slot=document.createElement('div');
+            slot.className='slot';
+            showcase.append(slot);
+            appendSlotIcon(slot,item);
+            setItemTooltip(slot,item);
+        }
+    }
     let width,height,layout,shift=0,last=performance.now();
     const started=last;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -383,6 +409,7 @@ async function startWelcome(view) {
             camera.position.set(x+Math.sin(angle)*distance,aim-distance*rise,z+Math.cos(angle)*distance);
             camera.lookAt(x,aim,z);
         }
+        rotateArmor(now);
         if(tips?.length){
             const message=tips[Math.floor((now-started)/8500)%tips.length];
             if(caption.textContent!==message) caption.textContent=message;

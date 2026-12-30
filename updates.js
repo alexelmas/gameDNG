@@ -1,18 +1,43 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
-    {version:'1.3.0',changes:[
-        'Refugios · Desde Amigos podés invitar a alguien a recorrer tu refugio. La visita no da acceso a la mochila ni a los cofres.',
-        'Habilidades · Combiná daño físico y mágico, curación, resistencias y efectos periódicos. Cada efecto tiene su propia caja con duración e intervalo cuando corresponde.',
-        'Pasivas · Elegí cuándo se activan y cuándo se apagan. Podés regenerar vida al bajar del 35 % y detener la curación al llegar al 100 %.',
-        'Combate · Activá el acercamiento automático para caminar hasta estar en rango. Un ataque dirigido puede dañar al enemigo y darte beneficios a vos.',
-        'Contagio · Ajustá la distancia, la cantidad de objetivos y la pérdida de intensidad. Los enemigos afectados no vuelven a propagar el efecto.',
-        'Animaciones · Elegí ganchos o golpes según el arma y agregá estelas, espirales de energía o destellos al personaje.',
-        'Sonidos · Escuchá y ajustá por separado el volumen y la duración del lanzamiento, el proyectil, el impacto y la resistencia.',
-        'Inicio · Los planos se funden entre sí y el botón se pone verde cuando el personaje está listo para entrar.'
+    {version:'1.5.0',changes:[
+        'Misiones del refugio · Vega, Bruno, Tano, Alba y Luz traen 15 encargos. Buscá el signo de exclamación amarillo para aceptar una misión.',
+        'Entregas · Cuando tengas todos los materiales en la mochila, aparecerá un signo de interrogación amarillo sobre el visitante. Si ya se fue, podés entregárselos cuando vuelva.',
+        'Seguimiento · Debajo de las visitas podés consultar qué materiales te faltan y desplegar la lista de misiones terminadas. Tu progreso se guarda entre partidas.',
+        'Recompensas · Ganá créditos, experiencia y reputación. Algunos encargos también te dan una pieza de armadura acorde a tu nivel.',
+        'Reputación · Ahora podés superar el nivel 4 con cada visitante. A medida que ganes su confianza, Alba y Luz te pedirán más materiales y te pagarán más créditos.'
     ],fixes:[
-        'Regeneración · Las correcciones de vida ya no activan la alerta roja de combate.',
-        'Ataques · Apuntar o cancelar el acercamiento ya no dispara el gesto de golpe.',
-        'Arremetida · El daño y el impacto pueden viajar sin proyectil visible. La opción Sin sonido también silencia el desplazamiento y los números de daño.'
+        'Al detenerte, el arma sigue el movimiento de tu antebrazo y tu muñeca sin volver a quedar horizontal.',
+        'El signo de exclamación sobre los visitantes es más alto y se distingue mejor.'
+    ]},
+    {version:'1.4.0',changes:[
+        'Equipamiento · Abrí Puntos disponibles debajo de tus estadísticas y tu equipo para repartir los puntos sin perder de vista tus atributos.',
+        'Combate · Al cargar un disparo, tu personaje apunta con ambas manos. Si volvés a disparar enseguida, encadena el tiro sin bajar los brazos.',
+        'Proyectiles · Algunas habilidades disparan en línea recta al torso del objetivo y otras trazan un arco hasta el suelo.',
+        'Refugio · Al construir, vas a ver tierra, ramas y plantas al pie de los muros. Más allá aparecen grandes rocas y cráteres.',
+        'Visitantes · Las columnas Entregás y Recibís te muestran qué incluye cada intercambio antes de aceptarlo.',
+        'Energía · Los colores del regulador indican el consumo por segundo respecto del modo normal. Eco ahorra un 60 % y Deporte consume el doble.',
+        'Música · Sumamos dos temas para el refugio y dos para el combate. Cada lista recuerda qué escuchaste entre partidas y se mezcla de nuevo al terminar.',
+        'Inicio · Pasá el cursor sobre las tres armaduras que aparecen encima de los consejos. La rotación se pausa mientras leés sus atributos.'
+    ],fixes:[
+        'Los efectos sin límite de tiempo siguen activos sin ocupar espacio en la tarjeta del personaje.',
+        'El contador de FPS aparece junto a los créditos y la energía para que la lista de visitas no lo tape.',
+        'Los visitantes ahora proyectan sombras cuando las tenés activadas.',
+        'La cámara respeta el límite de alejamiento desde el momento en que entrás a la partida.'
+    ]},
+    {version:'1.3.0',changes:[
+        'Visitas entre amigos · Abrí Amigos desde tu refugio para invitar a alguien a recorrerlo. Tus cofres y tu mochila siguen siendo privados.',
+        'Pasivas · Podés equipar hasta tres desde Spells. Algunas se activan cuando te queda poca vida y te curan hasta recuperarte.',
+        'Combate · Algunas habilidades te acercan al enemigo antes de atacar. Otras te curan o aumentan tu resistencia al acertar un golpe.',
+        'Resistencias · La esfera naranja indica protección física, la azul indica protección mágica y la blanca combina ambas.',
+        'Exploración · Más allá de los muros vas a ver un desierto de tierra roja, rocas y plantas secas. Las puertas tienen una botonera luminosa al costado.',
+        'Inicio · Cuando el personaje esté listo, el botón Entrar se pondrá verde. Las cámaras cambian con una transición suave.',
+        'Configuración · Podés bajar el volumen de los efectos sin cambiar la música y activar el suavizado de bordes.'
+    ],fixes:[
+        'La tarjeta del personaje ya no parpadea en rojo al corregirse la vida durante una curación.',
+        'Al cancelar un acercamiento, el personaje ya no golpea el aire. Las armas acompañan mejor la carrera.',
+        'Las arremetidas sin proyectil respetan el tiempo de impacto y los golpes silenciosos ya no reproducen un sonido extra.',
+        'Los cables doblan en curva y las puertas ya no sobresalen por encima de la pared.'
     ]},
     {version:'1.2.0',changes:[
         'Arenas PvP · Elegí 1 vs 1, 2 vs 2 o 5 vs 5 con hasta dos niveles de diferencia. En modo libre pueden jugar hasta 10 personas de cualquier nivel.',
@@ -59,6 +84,17 @@ const releases=[
 ];
 
 globalThis.astraTips=[
+    'Abrí Amigos desde tu refugio para invitar a alguien. Tiene dos minutos para aceptar.',
+    'Si tu personaje empieza a acercarse para atacar, hacé clic en otro destino para cancelar el golpe.',
+    '¿Ves una esfera blanca? Tenés resistencia física y mágica al mismo tiempo.',
+    'En Spells podés equipar hasta tres pasivas. Pasá el cursor por sus iconos para ver cuándo se activan.',
+    'El símbolo ∞ indica que un efecto no tiene temporizador. Puede terminar al cumplirse una condición.',
+    'En la arena libre pueden enfrentarse hasta diez jugadores de cualquier nivel.',
+    'La impresora reserva los materiales al poner una receta en cola. Podés elegir la siguiente mientras trabaja.',
+    'Con la recicladora abierta, hacé doble clic en un objeto de la mochila para cargarlo.',
+    'La luz roja de la puerta indica que está bloqueada. La verde indica que podés pasar.',
+    'Si te cuesta escuchar la música, bajá solo los efectos en Configuración.',
+    'Para ganar fluidez, bajá la resolución de renderizado y la calidad de las sombras.',
     '¿Sabías que el riego por goteo acelera un 25 % el cultivo de aloe?',
     'Para acelerar dos impresoras necesitás dos controladores de impresión.',
     'Bloqueá una puerta antes de acercarte para evitar que entren enemigos.',

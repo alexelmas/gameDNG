@@ -248,7 +248,9 @@ function checkRoomPower(now,force=false){
     const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
     if(!pool.outages || !Object.keys(pool.outages).length) return;
     savingOutage=true;
+    const owner=myId;
     db.ref().update(outagePatch(pool,instances,myId,room)).then(()=>{
+        if(typeof Arrival!=='undefined' && Object.values(pool.outages).some(o=>o.at!=null)) Arrival.powerLost(owner,room);
         const message=pool.stabilizer && Object.values(pool.outages).some(o=>o.at) && pool.value>0 ?
             'El estabilizador pausó una máquina para conservar energía.' : pool.waiting ? 'Sin energía. Reencendido al '+pool.autoStart.percent+' %.' :
             pool.autoStart ? 'Se reanudó la producción automática.' : 'Se agotó la energía. Las máquinas quedaron en pausa.';

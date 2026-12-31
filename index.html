@@ -53,6 +53,7 @@
     <script src="inventory.js"></script>
     <script src="updates.js"></script>
     <script src="welcome.js"></script>
+    <script src="arrival.js"></script>
     <script>
         if (location.protocol === 'file:') document.write('<script src="assets/survivor.js"><\/script>');
     </script>
@@ -1267,6 +1268,7 @@
                 <div class="window-title">PANTALLA, CÁMARA Y AUDIO</div>
                 <div class="form-fields" id="display-fields">
                     <button id="fullscreen-toggle" type="button">Pantalla completa</button>
+                    <button id="replay-arrival" type="button" hidden>Ver introducción</button>
                     <label>Edificios <select id="building-trigger"><option value="click">Al hacer clic</option><option value="hover">Al pasar el mouse</option></select></label>
                     <label><input type="checkbox" id="show-fps"> Mostrar FPS durante la partida</label>
                     <div><label for="sound-volume">Volumen del juego</label> <input id="sound-volume" type="range" min="0" max="100" value="55"> <span id="sound-value">55%</span></div>
@@ -2957,6 +2959,7 @@
                 await syncUniversalBagToDungeon(account.id, lobbyId);
                 await initFirebaseAndGame();
                 hideGameLoading();
+                Arrival.start(account.id);
                 setCharacterStatus('');
             } catch (error) {
                 hideGameLoading();
@@ -3097,17 +3100,26 @@
                 if (!reservation.committed) throw new Error('El límite es de 5 personajes.');
                 const newId = currentUser.uid + '_' + db.ref('players').push().key;
                 const account = { id: newId, name: rawName, ownerUserId: currentUser.id, role: pendingRole };
+                const shelter=Dungeon.newShelter(Astra.starterMachines(newId));
+                let catalog=defs;
+                if(!catalogReady){
+                    const saved=(await db.ref('defs/items').once('value')).val() || {};
+                    catalog={...Astra.catalog,...saved};
+                    for(const id of Object.keys(Astra.catalog)) if(saved[id]) catalog[id]={...Astra.catalog[id],...saved[id]};
+                }
                 await db.ref().update({
                     ['accounts/' + key]: account,
-                    ['dungeonData/'+Dungeon.lobby(newId)]:Dungeon.initialLobby(newId),
+                    ['dungeonData/'+Dungeon.lobby(newId)]:shelter,
                     ['playerEquipment/' + newId]: recruitEquipment(newId),
-                    ['playerInventories/' + newId]: Astra.starterMachines(newId),
-                    ['playerInventoryState/' + newId + '/floorDesigns/losa']: true,
+                    ['playerInventoryState/'+newId+'/actionBar']: starterActionBar(newId,account.role,catalog),
+                    ['playerInventoryState/' + newId + '/floorDesigns']: Object.fromEntries(
+                        Object.values(shelter.world.tiles).map(tile=>[tile.slice(2),true])),
                     ['playerInventoryState/' + newId + '/initialized']: true
                 });
                 currentUser.characterCount = Number(reservation.snapshot.val().characterCount) || 0;
                 const savedAccount = Object.assign({ key: key }, account);
                 reservation = null;
+                Arrival.register(newId);
                 characterAccounts = characterAccounts.filter((entry) => entry.key !== key).concat(savedAccount)
                     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
                 document.getElementById('character-form').hidden = true;
@@ -3209,8 +3221,11 @@
             const account=document.getElementById('account-menu-toggle');
             const settings=document.getElementById('settings-toggle');
             const hud=document.getElementById('color-filter-toggle');
+            const replay=document.getElementById('replay-arrival');
+            replay.onclick=()=>{display(null);Arrival.replay();};
             document.body.append(panel);
             function display(button) {
+                replay.hidden=button!==hud || !Arrival.canReplay();
                 menu.hidden=button!==account;
                 panel.hidden=button!==settings && button!==hud;
                 panel.classList.toggle('from-header',button===settings);
@@ -5336,6 +5351,12 @@ function connectFirebaseMultiplayer() {
             applyCameraZoom();
         }
 
+        function followCamera(lens,me,zoom){
+            const offset=CAMERA_DIAGONAL*zoom,y=Number(me.y)||0;
+            lens.position.set(me.x+offset,y+35*zoom,me.z+offset);
+            lens.lookAt(me.x,y,me.z);
+        }
+
         function applyCameraZoom() {
             if (!camera) return;
             const distance = 45 * cameraZoom;
@@ -5439,6 +5460,7 @@ function connectFirebaseMultiplayer() {
             updateFps(lastAnimateTime);
             updateEnergy();
             frameDelta = Math.min(clock ? clock.getDelta() : (1 / 60), 0.1);
+            if(Arrival.render(frameDelta)) return;
 
             moveAndRecycle();
             updateRemotePlayers();
@@ -5459,7 +5481,7 @@ function connectFirebaseMultiplayer() {
                     return;
                 }
                 p.soulSpawned = false;
-                setHealthBarVisibility(p.healthBar, true);
+                setHealthBarVisibility(p.healthBar, p.id!==myId || !document.body.classList.contains('iria-speaking'));
                 if (p.deathStart) {
                     p.deathStart=0;
                     p.runAmp=0;
@@ -5575,9 +5597,7 @@ function connectFirebaseMultiplayer() {
                 const me = players[myId];
                 desertZoomBlend+=((Expedition.exterior?1:0)-desertZoomBlend)*(1-Math.exp(-4*frameDelta));
                 const zoom=cameraZoom+(Math.min(cameraZoom,.48,.96/camera.aspect)-cameraZoom)*desertZoomBlend;
-                const offset=CAMERA_DIAGONAL*zoom;
-                camera.position.set(me.x+offset, (Number(me.y) || 0) + 35 * zoom, me.z+offset);
-                camera.lookAt(me.x, Number(me.y) || 0, me.z);
+                followCamera(camera,me,zoom);
             }
 
             // Controles flotantes del item: seguimiento suave (cada frame).
@@ -5586,6 +5606,7 @@ function connectFirebaseMultiplayer() {
             updateTargetRing();
             updatePlayerFlashes();
             Expedition.tick();
+            Arrival.updateGuide(frameDelta);
             sight.render(scene, camera, renderer, worldPlacement?.ghost);
             if(!document.getElementById('equip-panel').hidden) drawCharacterPortrait(players[myId]);
         }
@@ -5631,14 +5652,18 @@ function connectFirebaseMultiplayer() {
             if(visualSettings.buildingHover && hoverWorldItemId && hoverWorldItemId===hoverControlId && !worldControlsDismissed)
                 worldControlsHoverUntil=performance.now()+WORLD_CONTROLS_HIDE_MS;
             hoverWorldItemId = id;
-            if (hoverWorldBox) {
-                scene.remove(hoverWorldBox);
-                hoverWorldBox.traverse((o) => {
-                    if (o.geometry) o.geometry.dispose();
-                    if (o.material) o.material.dispose();
-                });
-                hoverWorldBox = null;
-            }
+            removeWorldBox(hoverWorldBox);
+            hoverWorldBox=makeWorldBox(id,0xffffff);
+        }
+        function removeWorldBox(box){
+            if(!box) return;
+            scene.remove(box);
+            box.traverse(o=>{
+                o.geometry?.dispose();
+                o.material?.dispose();
+            });
+        }
+        function makeWorldBox(id,color){
             if (!id || !scene || !worldItemMeshes[id]) return;
             if(looseItem(items[id])) return;
             // El cubo de hover es la caja blanca configurada (no la hitbox violeta del editor).
@@ -5656,16 +5681,17 @@ function connectFirebaseMultiplayer() {
             box.getSize(size);
             const center = new THREE.Vector3();
             box.getCenter(center);
-            hoverWorldBox = new THREE.Group();
+            const outline = new THREE.Group();
             const layer = new THREE.Mesh(
                 new THREE.BoxGeometry(Math.max(0.01, size.x), Math.max(0.01, size.y), Math.max(0.01, size.z)),
-                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false })
+                new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false })
             );
             layer.position.copy(center);
             layer.renderOrder = 5;
-            hoverWorldBox.add(layer);
-            hoverWorldBox.add(new THREE.Box3Helper(box, 0xffffff));
-            scene.add(hoverWorldBox);
+            outline.add(layer);
+            outline.add(new THREE.Box3Helper(box, color));
+            scene.add(outline);
+            return outline;
         }
 
         let _hoverCheckAt = 0;

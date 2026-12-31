@@ -258,7 +258,9 @@ function refreshDesert(scene,me,tiles,heights){
         }
         sand.tri(a,d,c,shades[k],shades[k+stride+1]);
         sand.tri(a,c,b,shades[k+stride],shades[k+1]);
+        // Reservar la casilla de salida, dos losetas más allá del muro de la escotilla.
         if(random()<.018 && i && j && i<size-1 && j<size-1 &&
+            !wall(gx-2,gz) && !wall(gx+2,gz) && !wall(gx,gz-2) && !wall(gx,gz+2) &&
             [n-stride,n-stride+2,n+stride-2,n+stride].every(idx=>outside[idx]===1)){
             const x=a[0]+CELL_SIZE/2,z=a[2]+CELL_SIZE/2,y=Math.min(a[1],b[1],c[1],d[1])-.12;
             const r=1.15+random()*1.13;

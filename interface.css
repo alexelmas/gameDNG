@@ -935,3 +935,63 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #salvage-panel .window-title {display:flex;align-items:center;justify-content:space-between}
 #salvage-slots {display:grid;grid-template-columns:repeat(3,44px);gap:5px;margin:8px 0}
 #salvage-all,#salvage-space {display:block;width:100%;margin-top:5px;text-align:center}
+
+/* Llegada al refugio */
+body.arriving #ui, body.arriving #world-item-controls,body.arriving .quest-marker {visibility:hidden}
+body.arriving :is(#player-info-panel,#selected-info,#status-stack,#party-frames),
+body.iria-speaking #player-info-panel {display:none !important}
+#arrival {
+    position:fixed; inset:0; z-index:1000000; color:#fafafa; display:flex; align-items:flex-end;
+    justify-content:center; padding:0 14px clamp(12px,4vh,54px); box-sizing:border-box;
+    background:linear-gradient(#000b 0%,transparent 14%, transparent 55%,#050809ea 100%);
+    font:16px/1.45 system-ui,sans-serif;
+}
+#arrival.arrival-loading {background:#080a0c}
+#arrival.arrival-film {background:none;padding-bottom:14px}
+#arrival.arrival-film:after {content:"";position:fixed;inset:0;background:black;opacity:var(--fade,0);pointer-events:none;z-index:3}
+#arrival.arrival-loading .room-bubble {top:50%;left:50%}
+#arrival.arrival-film article {width:auto;padding:0;border:0;background:none;box-shadow:none}
+#arrival.arrival-film article:before,#arrival.arrival-film .arrival-progress {display:none}
+#arrival.arrival-film .room-bubble {max-width:min(380px,87vw);padding:9px 16px;font:clamp(14px,1.8vw,17px)/1.32 system-ui}
+#arrival.arrival-film .room-bubble:after {left:calc(50% - 6px + var(--tip-offset,0px))}
+#arrival.arrival-film small {color:#67513a;font-size:10px;margin-bottom:2px}
+#arrival.arrival-film strong {font-size:.94em}
+#arrival.arrival-film p {margin:2px 0;min-height:0}
+#arrival.arrival-film footer {background:#0c1115d9;padding:5px;flex-wrap:wrap;justify-content:center}
+#arrival[hidden],#arrival [hidden]{display:none}
+#arrival article {
+    position:relative; width:min(625px,94vw); box-sizing:border-box; background:#090d10ed;
+    border:1px solid #ffffff52; padding:16px 21px 13px; box-shadow:0 8px 40px #0007;
+}
+#arrival article:before{
+    content:"";position:absolute;left:50%;top:-9px;background:#0a0e10;
+    border:solid #ffffff52;border-width:1px 0 0 1px;transform:rotate(45deg);width:15px;height:15px
+}
+#arrival small {display:block;font:11px/1.3 monospace;letter-spacing:1.7px;text-transform:uppercase;color:#bdc3c6;margin-bottom:5px}
+#arrival strong {font-size:1.12em}
+#arrival p {margin:3px 0 13px;min-height:2.9em;text-wrap:pretty}
+#arrival footer {display:flex;gap:6px;align-items:center;clear:both}
+#arrival button {font:600 12px system-ui;color:white;margin:0;width:auto;height:auto;min-height:30px;padding:6px 10px;border:1px solid #ffffff59;background:#15191c;cursor:pointer}
+#arrival button:first-child {border-color:transparent;background:transparent;margin-right:auto;color:#c9cdd0}
+#arrival button:last-child,#arrival button:hover {background:#eee;color:#111}
+#arrival button:disabled {opacity:.35;pointer-events:none}
+.arrival-progress{height:2px;background:white;position:absolute;bottom:-1px;left:0;right:0;transform-origin:left;transition:transform .3s}
+#arrival.arrival-guide {background:none;pointer-events:none}
+#arrival.arrival-guide article {display:contents}
+#arrival.arrival-guide article:before,#arrival.arrival-guide footer {display:none}
+#arrival.arrival-guide .room-bubble {max-width:min(300px,80vw);padding:8px 20px}
+#arrival.arrival-guide p {margin:2px 0;min-height:0}
+#arrival.arrival-guide button {pointer-events:auto;position:absolute;right:2px;top:0;background:transparent;color:#382745;border:0;padding:0 6px;font-size:18px}
+#arrival .room-bubble p::after {content:attr(data-line);visibility:hidden}
+#arrival.arrival-guide button.guide-next {position:static;background:#382745;color:white;font-size:13px;padding:4px 12px;margin:5px 0}
+#arrival.arrival-guide .quiet {pointer-events:auto;cursor:pointer;padding:3px 9px}
+#arrival.arrival-guide .quiet > * {display:none}
+#arrival.arrival-guide .quiet:before {content:"?";font-weight:bold}
+@media(max-height:560px),(max-width:530px){
+    #arrival{font-size:13px;padding:6px}
+    #arrival article,#arrival.arrival-guide article{padding:8px}
+    #arrival button {padding:5px;font-size:11px}
+    #arrival p{margin:2px 0 6px;min-height:0}
+}
+
+button.arrival-target {outline:2px solid #46ff86;outline-offset:2px}

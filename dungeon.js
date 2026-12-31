@@ -13,6 +13,24 @@ const Dungeon = (() => {
         return ['dungeonData',lobby(uid),'world','refuges',room.slice(5),...tail].join('/');
     }
 
+    function newShelter(items){
+        const tiles={};
+        // Taller al norte, cultivos al oeste y un pasillo despejado hasta la esclusa.
+        const plan=[
+            'BBNNNBB',
+            'BLLLLLB',
+            'CCLLLMM',
+            'CCLNLMM',
+            'CCLLLMM',
+            'BLLNLLB',
+            'BBBNBBB'
+        ];
+        const styles={B:'blindaje',N:'nexo',C:'circuito',M:'muelle',L:'losa'};
+        plan.forEach((row,z)=>[...row].forEach((type,x)=>{
+            tiles[(x-3)+'_'+(z-3)]='t:'+styles[type];
+        }));
+        return {initialized:true,world:{tiles},instances:{items}};
+    }
     function initialLobby(id,player,items={},world={},enemies={}){
         const own={};
         for(const [key,item] of Object.entries(items)){
@@ -244,6 +262,6 @@ const Dungeon = (() => {
         }
         return stats;
     }
-    return { progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveStops, passiveStopped, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, placementError, canEdit, price, saleMessage, initialWallet, exchange, brush };
+    return { newShelter, progress, levelLabel, levelXp, playerDamage, splitKillXp, gainXp, resetPlan, passiveConditions, passiveStops, passiveStopped, passiveReady, spellStats, spellRoles, spellUnlocked, passives, secondaryTargets, highestThreat, inCast, rollLoot, packSize, capacity, craftReward, nearby, recipeLevel, nextCraft, advanceCraft, host, supportsAllies, settings, lobby, isLobby, roomPath, initialLobby, placementError, canEdit, price, saleMessage, initialWallet, exchange, brush };
 })();
 if (typeof module !== 'undefined') module.exports = Dungeon;

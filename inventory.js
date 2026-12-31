@@ -14,6 +14,15 @@ function packActionBar(characterId,slots,records,updates={}) {
     return saved;
 }
 
+function starterActionBar(characterId,role,catalog) {
+    const player={role,level:1};
+    const spells=Object.entries(catalog)
+        .filter(([,d])=>d?.kind==='skill' && d.skillRole && canUseSpell(d,player))
+        .sort(([,a],[,b])=>a.unlockLevel-b.unlockLevel || a.name.localeCompare(b.name));
+    const slots=spells.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
+    return packActionBar(characterId,slots,{});
+}
+
 function actionBarPatch(slots,updates={}) {
     updates['players/'+myId+'/actionBar']=slots;
     updates['playerInventoryState/'+myId+'/actionBar']=packActionBar(myId,slots,instances,updates);

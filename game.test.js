@@ -2954,17 +2954,217 @@ test('Pasivas de personaje con máximo de tres y umbrales de combate, recursos y
         assert.equal(rules.passiveReady({passiveCondition},p,{q:{id:'q',x:7,z:0,health:1}},9),expected);
 });
 
-test('La mochila inicial trae la impresora y un recolector permanente por recurso',()=>{
+test('El cubículo nuevo tiene un pasillo libre, cuatro recolectores, impresora y salida al desierto',()=>{
     const seed=Astra.starterMachines('p');
+    const room=rules.newShelter(seed),tiles=room.world.tiles;
+    assert.equal(Object.keys(tiles).length,49);
+    assert.equal(new Set(Object.values(tiles)).size,5);
+    assert.equal(room.instances.items,seed);
     const machines=Object.values(seed);
-    assert.deepEqual(machines.map(m=>m.slot),[0,1,2,3,4]);
+    assert.equal(machines.length,10);
+    assert.equal(machines.filter(m=>Astra.catalog[m.defId].decorative).length,4);
+    const occupied=new Set();
     assert.ok(Astra.catalog[machines[0].defId].craftStation);
-    assert.deepEqual(new Set(machines.slice(1).map(m=>Astra.catalog[m.defId].collectInto)),new Set(Astra.harvests));
+    assert.deepEqual(new Set(machines.filter(m=>m.location.idle).map(m=>Astra.catalog[m.defId].collectInto)),new Set(Astra.harvests));
     for(const m of machines){
-        assert.ok(m.permanent && m.ownerId==='p' && m.location.type==='inventory' && !m.equipped);
+        const {x,z}=m.location,key=Math.floor(x/2)+'_'+Math.floor(z/2);
+        assert.ok(!occupied.has(key));
+        occupied.add(key);
+        if(Astra.catalog[m.defId].utility==='airlock'){
+            assert.equal(key,'0_4');
+            assert.ok(!tiles[key] && !tiles['0_5']);
+        }else assert.ok(tiles[key]);
+        assert.ok(m.permanent && m.ownerId==='p' && m.location.type==='world' && !m.equipped);
         assert.equal(seed[m.id],m);
         assert.ok(!Astra.starterMachines('q')[m.id]);
     }
+    for(let z=-2;z<=3;z++) assert.ok(tiles['0_'+z] && !occupied.has('0_'+z));
+});
+
+test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repetir su explicación',()=>{
+    const saved=new Map(),buttons=Array.from({length:9},()=>({style:{},dataset:{}}));
+    const help={},speech={dataset:{}},guideNext={},bubble=buttons[1];
+    bubble.querySelector=selector=>selector==='button'?help:selector==='.guide-next'?guideNext:speech;
+    bubble.classList={toggle(){}};
+    const panel={querySelectorAll:()=>buttons.slice(1),style:{removeProperty(){}}};
+    let opened=0;
+    const ctx=vm.createContext({
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
+        Dungeon:rules,myId:'p',myName:'Paz',activeDungeonId:'home_p',players:{p:{}},items:{},
+        matchMedia:()=>({matches:false}),window:{addEventListener(){},removeEventListener(){}},
+        document:{createElement:()=>panel,body:{append(){opened++},classList:{add(){},remove(){}}}},
+        armorDesignById:id=>({id,parts:{torso:true}}),loadModelTemplate:()=>new Promise(()=>{}),
+        loadArmorPiece:()=>new Promise(()=>{}),setTimeout(){}
+    });
+    const shots=[];
+    ctx.shots=shots;
+    ctx.Expedition={crossing:1400};
+    const arrival=vm.runInContext(read('arrival.js').replace('return {register,start,render','return {showEnergyLesson,farewell:()=>explain(guide.length-1),register,start,render').replace('film={loading:true};','film={draw:(...args)=>shots.push(args)};')+';Arrival',ctx);
+    arrival.start('p');
+    arrival.register('q');
+    arrival.start('q');
+    assert.equal(opened,0);
+    arrival.register('p');
+    arrival.start('p');
+    assert.equal(opened,1);
+    assert.match(buttons[2].textContent,/5530/);
+    const next=buttons[8];
+    arrival.render(.2);
+    assert.equal(buttons[4].textContent,'Antes');
+    arrival.render(60);
+    arrival.render(1);
+    assert.ok(shots.at(-1)[1]>60);
+    assert.equal(shots.at(-1)[0],0);
+    next.onclick();
+    arrival.render(60);
+    assert.equal(shots.at(-1)[0],1);
+    next.onclick();
+    assert.equal(next.hidden,true);
+    for(const [seconds,shot] of [[.5,1],[1,2],[3,3]]){
+        arrival.render(seconds);
+        assert.equal(shots.at(-1)[0],shot);
+        assert.equal(shots.at(-1)[3],true);
+    }
+    arrival.render(3);
+    arrival.render(60);
+    assert.match(buttons[4].textContent,/Aire limpio/);
+    assert.equal(shots.at(-1)[3],false);
+    for(let i=3;i<9;i++) next.onclick();
+    assert.equal(buttons[3].textContent,'Iria');
+    arrival.render(60);
+    assert.match(buttons[4].textContent,/Paz/);
+    buttons[5].onclick();
+    assert.match(speech.dataset.line,/condensador/);
+    assert.equal(guideNext.hidden,true);
+    arrival.powerLost('p','other');
+    assert.equal(saved.has('arrival:p:energy'),false);
+    arrival.powerLost('p',rules.lobby('p'));
+    assert.equal(saved.get('arrival:p:energy'),'pending');
+    arrival.showEnergyLesson();
+    assert.match(speech.dataset.line,/energía/);
+    assert.equal(guideNext.textContent,'Entendido');
+    guideNext.onclick();
+    assert.match(speech.dataset.line,/condensador/);
+    assert.equal(guideNext.hidden,true);
+    arrival.powerLost('p',rules.lobby('p'));
+    assert.equal(saved.get('arrival:p:energy'),'seen');
+    arrival.farewell();
+    assert.match(speech.dataset.line,/Nos vemos pronto/);
+    assert.equal(guideNext.textContent,'Terminar');
+    assert.equal(guideNext.hidden,false);
+    guideNext.onclick();
+    assert.equal(saved.get('arrival:p'),'companion');
+    help.onclick();
+    assert.equal(saved.get('arrival:p'),'companion');
+    bubble.onclick({target:bubble});
+    assert.equal(saved.get('arrival:p'),'guide:0');
+    arrival.start('p');
+    assert.equal(opened,1);
+    assert.equal(saved.get('arrival:q'),'story');
+});
+
+test('El prólogo encuentra la escotilla instalada aunque la definición aparezca primero',()=>{
+    const items={...Astra.catalog};
+    const worldItemMeshes={};
+    for(const m of Object.values(Astra.starterMachines('p'))){
+        items[m.id]={...Astra.catalog[m.defId],...m};
+        worldItemMeshes[m.id]={};
+    }
+    const ctx={items,worldItemMeshes,Dungeon:rules,gameReady:true,myId:'p',activeDungeonId:'home_p',
+        Expedition:{active:false},isStartScreenOpen:()=>false};
+    const arrival=vm.runInNewContext(read('arrival.js')+';Arrival',ctx);
+    assert.equal(arrival.canReplay(),true);
+    const gate=Object.values(items).find(m=>m.utility==='airlock' && m.location);
+    gate.ownerId='q';
+    assert.equal(arrival.canReplay(),false);
+    gate.ownerId='p';
+    delete worldItemMeshes[gate.id];
+    assert.equal(arrival.canReplay(),false);
+});
+
+test('La patrulla entra una sola vez en grupo por las dos puertas y termina adentro',()=>{
+    const ctx=vm.createContext({worldItemMeshes:{},MOVE_TUNE:{moveBase:.12},desertHeight:()=>0,updatePlayerAnimation(actor){actor.frames++;}});
+    vm.runInContext(game.slice(game.indexOf('function movementSpeedFromBonus('),game.indexOf('function getMoveSpeedFor(')),ctx);
+    vm.runInContext(read('expedition.js'),ctx);
+    const src=read('arrival.js');
+    const move=vm.runInContext(src.replace('return {register,start,render,canReplay,replay,updateGuide,powerLost};','return positionParty;')+';Arrival',ctx);
+    const hatch={id:'door',returning:true,entered:0,until:ctx.Expedition.crossing+400,
+        from:{x:1,z:11},out:{x:1,z:9},home:{x:1,z:7}};
+    const party=Array.from({length:3},()=>({mesh:{rotation:{},position:{set(){}}},frames:0,z:50}));
+    const entries=[],exits=[];
+    for(let i=0;i<10;i++) for(let frame=0;frame<=240;frame++){
+        const before=party.map(p=>p.z);
+        move(party,hatch,i,frame/240,1/60);
+        if(i===0 && frame>0){
+            assert.equal(new Set(party.map(actor=>actor.x)).size,3);
+            assert.equal(new Set(party.map(actor=>actor.runPhase)).size,3);
+            const speeds=party.map((actor,j)=>(actor.z-before[j])*240);
+            assert.ok(speeds.every(speed=>Math.abs(speed-3.6)<.3));
+            assert.ok(Math.max(...speeds)-Math.min(...speeds)>.01);
+        }
+        party.forEach(({z},j)=>{
+            if(before[j]>=10 && z<10) entries.push(j);
+            if(before[j]>=8 && z<8) exits.push(j);
+            if(i>=1 && i<=3) assert.ok(z<=before[j]+1e-6);
+            if(i>=4) assert.ok(z<7);
+        });
+        if(i===2) assert.equal(new Set(party.map(p=>p.z)).size,1);
+    }
+    assert.deepEqual(entries,[0,1,2]);
+    assert.deepEqual(exits,[0,1,2]);
+    assert.ok(party.every(p=>p.frames===2410));
+    assert.equal(ctx.Expedition.active,false);
+});
+
+test('Iria reconoce la fabricación terminada o retirada, pero no una impresión en curso',()=>{
+    const ctx={workshop:{level:1,xp:0},myId:'p',instances:{},serverNow:()=>100};
+    const src=read('arrival.js');
+    const done=vm.runInNewContext('const craftStart={level:1,xp:0};'+src.slice(src.indexOf('function craftFinished('),src.indexOf('function typeLine('))+';craftFinished',ctx);
+    const work={end:101};
+    ctx.instances.a={ownerId:'p',location:{containerId:'printer',craftDest:'bag',work}};
+    assert.equal(done('printer'),false);
+    work.end=99;
+    assert.equal(done('printer'),true);
+    delete ctx.instances.a;
+    ctx.workshop.xp=10;
+    assert.equal(done('printer'),true);
+});
+
+test('Iria espera en el centro y solo sigue a distancia y a paso lento',()=>{
+    const steps=[];
+    const ctx={blockedByHitbox:()=>false,npcNextStep:(actor,x,z,d)=>steps.push({x,z,d})};
+    const src=read('arrival.js');
+    const move=vm.runInNewContext(src.slice(src.indexOf('function guidePosition('),src.indexOf('function point(dt)'))+';guidePosition',ctx);
+    const guide={x:.75,z:3.6,home:{x:.75,z:3.6}};
+    for(const x of [-5.9,2.2,7.9]) for(const z of [-5.9,.25,7.9]) move(guide,{x,z},.1);
+    assert.equal(steps.length,0);
+    move(guide,{x:17,z:1},.1);
+    assert.deepEqual(steps.pop(),{x:17,z:1,d:.085});
+    guide.x=11;
+    move(guide,{x:17,z:1},.1);
+    assert.equal(steps.length,0);
+    move(guide,{x:1,z:1},.1);
+    assert.deepEqual(steps.pop(),{x:.75,z:3.6,d:.085});
+});
+
+test('Los perseguidores alcanzan a la patrulla, golpean y se detienen ante la escotilla',()=>{
+    const hits=[],src=read('arrival.js');
+    const pursue=vm.runInNewContext(src.slice(src.indexOf('function pursue('),src.indexOf('function pursuer('))+';pursue',
+        {flashPlayerHit:actor=>hits.push(actor.id)});
+    const enemy={side:1,x:1.7,z:26,speed:3.1,cooldown:0};
+    const actor={id:'recluta',x:0,z:24,health:100};
+    const states=new Set();
+    for(let i=0;i<300;i++){
+        actor.z-=2.52/60;
+        states.add(pursue(enemy,[actor],1/60));
+    }
+    assert.ok(states.has('Run') && states.has('Punch'));
+    assert.ok(hits.length>=1 && hits.every(id=>id===actor.id));
+    const count=hits.length;
+    actor.z=9;
+    for(let i=0;i<120;i++) assert.equal(pursue(enemy,[actor],1/60),'Idle');
+    assert.equal(hits.length,count);
+    assert.equal(actor.health,100);
 });
 
 test('El lote no supera recursos ni cupos',()=>{
@@ -3032,8 +3232,9 @@ test('Atajos fijos de menú reservados en ambas barras incluso con ventanas ocul
     }
 });
 
-test('El recolector inicial se instala en casa y permite cosechar sin recoger la máquina',()=>{
+test('El recolector de una mochila anterior se instala en casa y permite cosechar sin recoger la máquina',()=>{
     const seed=Astra.starterMachines('p'), record=Object.values(seed)[1], id=record.id;
+    Object.assign(record,{slot:1,location:{type:'inventory'}});
     const item={...Astra.catalog[record.defId],...record,instId:id};
     let patch,started=0,harvested=0;
     const ctx=vm.createContext({Astra,Dungeon:rules,myId:'p',activeDungeonId:'other',canBuild:true,
@@ -5996,4 +6197,17 @@ test('Caja exterior: doble clic, cerrar, reabrir y recoger todo sin duplicar',()
     nodes['salvage-all'].onclick();
     assert.deepEqual(cargo.map(o=>o.id),['a','b']);
     assert.ok(nodes['salvage-panel'].hidden && trip.opened.has('k'));
+});
+
+test('Personaje nuevo recibe en Q W E los primeros hechizos activos de su lista',()=>{
+    const src=read('inventory.js');
+    const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',
+        {barKey:k=>k,canUseSpell:(d,p)=>!d.passive && rules.spellUnlocked(d,p)});
+    const base={kind:'skill',skillRole:'caster',unlockLevel:1,published:true};
+    const catalog={z:{...base,name:'Zeta'},a:{...base,name:'Aura'},b:{...base,name:'Bola'},c:{...base,name:'Carga'},
+        passive:{...base,name:'A',passive:true},locked:{...base,name:'A',unlockLevel:2},
+        hidden:{...base,name:'A',published:false},other:{...base,name:'A',skillRole:'tanque'}};
+    const slots=starter('p','caster',catalog).slots;
+    assert.deepEqual(Object.values(slots).map(s=>[s.key,s.itemId]),[['q','spell_p_a'],['w','spell_p_b'],['e','spell_p_c']]);
+    assert.equal(Object.keys(starter('p','tanque',catalog).slots).length,1);
 });

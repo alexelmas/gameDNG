@@ -615,7 +615,7 @@ globalThis.Expedition=(()=>{
         const level=Math.max(1,(me.level||1)-2);
         const health=Math.round(45+level*18+level*level*1.6);
         return {id,defId:'dune-golem',model:'monster-goleling',role:'melee',name:'Gólem de arena',level,expedition:true,
-            animations:{Run:'CharacterArmature|Fast_Flying',Idle:'CharacterArmature|Flying_Idle'},impactFx:'fracture',
+            animations:{Run:'CharacterArmature|Fast_Flying',Idle:'CharacterArmature|Flying_Idle',Punch:'CharacterArmature|Punch'},impactFx:'fracture',
             x,z,y:terrainHeightAt(x,z),health,maxHealth:health,createdAt:now,
             targetId:me.id,damage:3+Math.floor(level*1.25),speed:3.1,scale:.64};
     }
@@ -775,6 +775,6 @@ globalThis.Expedition=(()=>{
             if(node.textContent!==label) node.textContent=label;
         }
     }
-    return {sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,
+    return {sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
         loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};
 })();

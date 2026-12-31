@@ -389,7 +389,9 @@ function astraModel(id) {
             box(0x36582f,0,.25,0,1.65,.1,1.65);
             for(const s of [-1,1]) for(const t of [-1,1]){
                 box(iron,s*.81,1.29,t*.81,.09,2.16,.09);
-                box(mint,s*.805,1.24,t*.805,.1,1.63,.1,.33);
+                // Dos tiras sobre las caras exteriores, sin caras coplanares con el poste.
+                box(mint,s*.862,1.24,t*.81,.014,1.63,.046,.33);
+                box(mint,s*.81,1.24,t*.862,.046,1.63,.014,.33);
             }
             box(blue,0,1.29,0,1.62,2,1.62,.08,.21);
             for (const y of [.38,2.09]) {

@@ -2,17 +2,51 @@
 
 ## Pendiente de publicación
 
+- Iria espera más cerca de la escotilla para dejar libre la vista de la impresora durante el tutorial.
+
+- Iria se despide después de la primera fabricación y espera a que pulses Terminar.
+
+- Iria explica la energía en la primera pausa por falta de suministro y retoma el paso pendiente. El tutorial usa el contorno verde del modelo y ancla la burbuja a la posición de Iria con la cámara actualizada.
+
+- Iria cierra la impresora y la mochila al comenzar el paso de Losetas del tutorial.
+
+- Los personajes nuevos empiezan con los tres primeros hechizos activos disponibles para su clase en Q, W y E. Se conservan los atajos de los personajes existentes.
+
+### Llegada al refugio
+
+- En la primera toma, cada integrante corre en una posición distinta y varía el ritmo de su zancada sin perder al grupo.
+
+- La patrulla corre en línea recta hacia el desierto. La cámara sigue la pelea con menos niebla y el grupo se retira sin espera extra al llegar a la puerta. El corte al interior conserva la configuración de luces para evitar recompilar materiales.
+
+- Carrera continua, combate de Iria y Gael mientras el recluta alcanza la escotilla y un solo cruce en grupo visto desde más arriba.
+- Las frases aparecen letra a letra. Iria espera cada acción, reconoce el resultado y deja avanzar manualmente. Salir no requiere fabricar suministros.
+
+- Cada diálogo espera a que pulses Siguiente. La persecución termina en la puerta, el cruce se ve desde dentro en silencio y «Aire limpio» tiene su propio primer plano.
+
+- Cada frase conserva el mismo plano. La cámara encuadra a Gael y el invernadero con espacio para la burbuja.
+- Dos gólems persiguen al grupo hasta la escotilla. Usan las animaciones de vuelo, golpe y espera del modelo original. Los impactos de la introducción no afectan la salud de la partida.
+- Iria espera cerca del centro del refugio y solo se acerca despacio cuando el jugador se aleja mucho. Su modelo deja pasar los clics.
+- El traslado usa la cámara isométrica y la animación de movimiento de los jugadores. Cada integrante atraviesa una vez la escotilla con el mecanismo habitual y una espera de presurización abreviada. Se conserva la altura original de las paredes.
+- La patrulla corre al 70 % de la velocidad base en el exterior. Un fundido a negro marca el paso al interior. Predominan los planos isométricos, con dos acercamientos breves y diálogos escritos en español neutro. La placa de estado se oculta durante la conversación.
+- Las cuatro columnas del invernadero tienen tiras luminosas separadas del metal para evitar parpadeos.
+- El prólogo «Tres golpes» sigue al personaje, Iria y Gael durante la evacuación de la Tierra en el año 5530. Los tres llevan trajes Recluta, Fénix y Boreal, atraviesan la tormenta y entran en fila por la escotilla antes de conversar en el búnker. Se puede pausar, retroceder o saltar la historia.
+- Cada personaje nuevo recibe un cubículo de 7 × 7 losetas con cinco acabados desbloqueados, cuatro faros, impresora, cuatro recolectores y escotilla. La salida queda libre de rocas grandes. Los refugios anteriores conservan su distribución.
+- Iria permanece como guía en el búnker, acompaña al jugador y explica las máquinas, los recursos y la ampliación con burbujas. El signo de interrogación permite repetir las indicaciones. El avance se guarda por personaje en el navegador.
+- Corregido el salto al tutorial al confundir la ficha de catálogo con la escotilla instalada. La introducción se puede repetir desde Configuración en el refugio inicial. Si falla la carga, se ofrece reintentar.
+
 ### Neón de esquina
 
 - Las esquinas interiores de las paredes reciben una luz celeste al colocar o quitar losetas. Cada luz se atenúa brevemente cada 90 a 240 segundos.
+- El halo tiene el doble de alcance, bordes más suaves y un grano sutil. Se extiende por las losetas vecinas de cualquier tipo.
 - En Calidad visual se pueden ajustar el color y el alcance del halo entre 0 y 250 %. El 0 % apaga las luces. Los ajustes se guardan en el dispositivo.
 
 ### Supervivencia y botín exterior
 
 - La curación automática se suspende en el exterior. Se mantiene el uso manual de cápsulas médicas.
 - Oxígeno y filtros de aire de 30, 60 y 100 segundos, imprimibles en niveles 1, 3 y 5. Se usan desde la mochila, la barra rápida o la bolsa de expedición. Los límites son 150 segundos de oxígeno y 100 de filtro.
-- Un gólem pequeño emerge de la arena, avisa con un círculo y golpea una vez si el jugador sigue dentro. La defensa física y los escudos reducen el daño.
-- Cajas de seis casillas con tres lotes comunes distintos y un objeto raro. Cada caja tiene un 25 % de probabilidad de equipo raro o épico adicional y un 1 % de legendario del nivel del personaje. Se puede recoger por doble clic o en conjunto. Lo que no entra permanece en la caja durante la salida.
+- El gólem emerge como NPC dos niveles por debajo del personaje, con un mínimo de nivel 1. Persigue, ataca y se puede combatir. Sus materiales van al botín de expedición.
+- En el exterior se silencian los avisos del refugio y se conservan las alertas vitales.
+- Las cajas de seis casillas contienen un lote base, con un 25 % de probabilidad de equipo raro o épico adicional y un 1 % de legendario del nivel del personaje. Se puede recoger por doble clic o en conjunto. Lo que no entra permanece en la caja durante la salida.
 - El viento gira gradualmente hacia un nuevo rumbo cada 6 a 15 segundos.
 
 ### Decoraciones y cables

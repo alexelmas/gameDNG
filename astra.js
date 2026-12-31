@@ -263,12 +263,19 @@ const Astra = (() => {
         skillVersion:2,skillRole:['tanque','caster','healer'],creatorId:'system',published:true,shopListed:false,
         targetMode:'self',unlockLevel:1,cleanse:true,cooldown:180,castTime:0,energyCost:0,range:1,
         projectileFx:'none',chargeFx:'none',impactFx:'nova',impactSound:'auto',speed:0};
-    // Una sola entrega al crear el personaje. La mochila viaja entre salas.
+    // Una sola entrega en el refugio. El pasillo central conduce a la escotilla.
     function starterMachines(ownerId){
-        const machines=['astra-mod-forja',...Object.keys(catalog).filter(id=>catalog[id].renewable)];
-        return Object.fromEntries(machines.map((defId,slot)=>{
-            const id='starter_'+ownerId+'_'+defId;
-            return [id,{id,defId,ownerId,slot,equipped:false,permanent:true,location:{type:'inventory'}}];
+        const machines=[['mod-forja',1,-5],['mod-brote',-5,-1,1],['mod-agua',-5,1,1],
+            ['mod-mena',7,-1,-1],['mod-resina',7,1,-1],['red-airlock',1,9],
+            ['faro',-3,-5,0,1],['faro',5,-5,0,1],['faro',-3,7,0,2],['faro',5,7,0,2]];
+        return Object.fromEntries(machines.map(([code,x,z,turn=0,neon])=>{
+            const defId='astra-'+code;
+            const id='starter_'+ownerId+'_'+defId+(neon==null?'':'_'+x+'_'+z);
+            const location={type:'world',x,z};
+            if(turn) location.rot=turn*Math.PI/2;
+            if(neon!=null) location.neon=neon;
+            if(catalog[defId].renewable) Object.assign(location,{idle:true,tier:0,startAt:0,readyAt:0});
+            return [id,{id,defId,ownerId,slot:-1,equipped:false,permanent:true,location}];
         }));
     }
     function machine(def){

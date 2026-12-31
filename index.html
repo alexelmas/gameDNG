@@ -1275,10 +1275,10 @@
                     <button id="fullscreen-toggle" type="button">Pantalla completa</button>
                     <button id="replay-arrival" type="button" hidden>Ver introducción</button>
                     <label>Edificios <select id="building-trigger"><option value="click">Al hacer clic</option><option value="hover">Al pasar el mouse</option></select></label>
-                    <label><input type="checkbox" id="show-fps"> Mostrar FPS durante la partida</label>
+                    <label><input type="checkbox" id="show-fps" checked> Mostrar FPS durante la partida</label>
                     <div><label for="sound-volume">Volumen del juego</label> <input id="sound-volume" type="range" min="0" max="100" value="55"> <span id="sound-value">55%</span></div>
                     <div><label for="effects-volume">Efectos de sonido</label> <input id="effects-volume" type="range" min="0" max="100" value="100"> <span id="effects-value">100%</span></div>
-                    <label><input type="checkbox" id="antialias"> Suavizado de bordes (al volver a cargar el juego)</label>
+                    <label><input type="checkbox" id="antialias" checked> Suavizado de bordes (al volver a cargar el juego)</label>
                     <div><label for="music-volume">Música</label> <input id="music-volume" type="range" min="0" max="100" value="35"> <span id="music-value">35%</span></div>
                     <div><label for="zoom-speed">Sensibilidad del zoom</label> <input id="zoom-speed" type="range" min="25" max="200" step="5" value="100"> <span id="zoom-speed-v"></span></div>
                 </div>
@@ -1293,8 +1293,8 @@
                 </div>
                 <div class="window-title">CALIDAD VISUAL</div>
                 <div class="form-fields" id="visual-quality-fields">
-                    <div><label for="visual-shadow-quality">Sombras:</label> <select id="visual-shadow-quality"><option value="low">Baja</option><option value="medium" selected>Media</option><option value="high">Alta</option></select></div>
-                    <div><label for="render-scale">Resoluci&oacute;n:</label> <input type="range" id="render-scale" min="50" max="150" step="5" value="100" /> <span id="render-scale-v">100%</span></div>
+                    <div><label for="visual-shadow-quality">Sombras:</label> <select id="visual-shadow-quality"><option value="low">Baja</option><option value="medium">Media</option><option value="high" selected>Alta</option></select></div>
+                    <div><label for="render-scale">Resoluci&oacute;n:</label> <input type="range" id="render-scale" min="50" max="150" step="5" value="120" /> <span id="render-scale-v">120%</span></div>
                     <div><label for="visual-ambient">Luz ambiente:</label> <input type="range" id="visual-ambient" min="50" max="150" step="5" value="100" /> <span id="visual-ambient-v">100%</span></div>
                     <div><label for="neon-color">Neón de esquina</label> <input type="color" id="neon-color" value="#31edff" /></div>
                     <div><label for="neon-range">Alcance neón</label> <input type="range" id="neon-range" min="0" max="250" step="5" value="100" /> <span id="neon-range-v">100%</span></div>
@@ -2104,13 +2104,13 @@
         let cameraZoom = MAX_CAMERA_DISTANCE_RATIO;
         let desertZoomBlend=0;
         let entryZoomElapsed = null;
-        const COLOR_FILTER_DEFAULTS = { enabled: true, sepia: 35, saturate: 82, brightness: 104, contrast: 96, hue: -5 };
+        const COLOR_FILTER_DEFAULTS = { enabled: false, sepia: 35, saturate: 82, brightness: 104, contrast: 96, hue: -5 };
         let colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS);
         try {
             const savedFilter = JSON.parse(localStorage.getItem('reset_color_filter') || 'null');
             if (savedFilter && typeof savedFilter === 'object') colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS, savedFilter);
         } catch (error) {}
-        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'medium', renderScale: 100, ambient: 100, neonColor:'#31edff', neonRange:100, zoomSpeed:100, buildingHover:false, fps:false, antialias:false };
+        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'high', renderScale: 120, ambient: 100, neonColor:'#31edff', neonRange:100, zoomSpeed:100, buildingHover:false, fps:true, antialias:true };
         const SHADOW_MAP_SIZES = { low: 512, medium: 1024, high: 2048 };
         let visualSettings = Object.assign({}, VISUAL_SETTINGS_DEFAULTS);
         try {
@@ -2120,8 +2120,8 @@
                     visualSettings.shadowQuality = savedVisualSettings.shadowQuality;
                 }
                 visualSettings.buildingHover = savedVisualSettings.buildingHover === true;
-                visualSettings.fps = savedVisualSettings.fps === true;
-                visualSettings.antialias = savedVisualSettings.antialias === true;
+                visualSettings.fps = savedVisualSettings.fps !== false;
+                visualSettings.antialias = savedVisualSettings.antialias !== false;
                 visualSettings.zoomSpeed = Math.max(25,Math.min(200,Number(savedVisualSettings.zoomSpeed)||100));
                 if(/^#[0-9a-f]{6}$/i.test(savedVisualSettings.neonColor)) visualSettings.neonColor=savedVisualSettings.neonColor;
                 if(Number.isFinite(savedVisualSettings.neonRange)) visualSettings.neonRange=Math.max(0,Math.min(250,savedVisualSettings.neonRange));
@@ -5658,7 +5658,7 @@ function connectFirebaseMultiplayer() {
                 worldControlsHoverUntil=performance.now()+WORLD_CONTROLS_HIDE_MS;
             hoverWorldItemId = id;
             removeWorldBox(hoverWorldBox);
-            hoverWorldBox=makeWorldBox(id,0xffffff);
+            hoverWorldBox=makeWorldBox(id,0xffffff,.5);
         }
         function removeWorldBox(box){
             if(!box) return;
@@ -5668,7 +5668,7 @@ function connectFirebaseMultiplayer() {
                 o.material?.dispose();
             });
         }
-        function makeWorldBox(id,color){
+        function makeWorldBox(id,color,opacity=1){
             if (!id || !scene || !worldItemMeshes[id]) return;
             if(looseItem(items[id])) return;
             // El cubo de hover es la caja blanca configurada (no la hitbox violeta del editor).
@@ -5694,7 +5694,11 @@ function connectFirebaseMultiplayer() {
             layer.position.copy(center);
             layer.renderOrder = 5;
             outline.add(layer);
-            outline.add(new THREE.Box3Helper(box, color));
+            const edges = new THREE.Box3Helper(box, color);
+            Object.assign(edges.material,{transparent:true,opacity,depthWrite:false});
+            outline.add(edges);
+            outline.fill=layer.material;
+            outline.edges=edges.material;
             scene.add(outline);
             return outline;
         }

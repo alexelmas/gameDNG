@@ -554,6 +554,7 @@ function saveMachineJob(work,updates){
         'No se pudo iniciar el trabajo.');
 }
 function printSeconds(recipe,factor=Astra.productionFactor(items[stationId],items)){
+    if(typeof Arrival!=='undefined' && Arrival.guided()) return 10;
     return Math.round(recipe.craftTime*factor*Energy.timeFactor(currentRoomPower())*1000)/1000;
 }
 function waitForCraft(recipe,zone,slot,destination=null,copies=1){

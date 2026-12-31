@@ -165,14 +165,7 @@ function regulateMachines(id,mode){
             const pivot=loc.pausedAt||now;
             if(loc.readyAt<=pivot) continue;
             if(loc.claimUntil>now) return showToast('Esperá a que termine la recolección.');
-            const scale=t=>pivot+(t-pivot)*ratio;
-            updates[path+'unitMs']=loc.unitMs*ratio;
-            updates[path+'stockAt']=scale(loc.stockAt);
-            updates[path+'startAt']=scale(loc.startAt);
-            updates[path+'readyAt']=scale(loc.readyAt);
-            const key='grow_'+record.id;
-            if(!loc.pausedAt) pool.jobs[key]=scale(loc.readyAt);
-            else if(pool.waiting?.[key]) pool.waiting[key]={at:pivot,end:scale(loc.readyAt)};
+            if(!loc.guidedGrowth) scaleGrowth(updates,pool,record.id,loc,pivot,ratio);
         }else if(loc.pending && work && !work.manual && record.ownerId===myId &&
             (work.kind==='craft' || work.kind==='recycle')){
             const pivot=work.pausedAt||now;
@@ -190,7 +183,41 @@ function regulateMachines(id,mode){
         showToast('Consumo '+Energy.percent(pool)+'% · Velocidad '+Math.round(200/Energy.timeFactor(pool))+'%','info');
     },'No se pudo ajustar el consumo.');
 }
+function scaleGrowth(updates,pool,id,loc,pivot,ratio){
+    const path='instances/items/'+id+'/location/';
+    const scale=t=>pivot+(t-pivot)*ratio;
+    updates[path+'unitMs']=loc.unitMs*ratio;
+    updates[path+'stockAt']=scale(loc.stockAt);
+    updates[path+'startAt']=scale(loc.startAt);
+    updates[path+'readyAt']=scale(loc.readyAt);
+    const key='grow_'+id;
+    if(!loc.pausedAt) pool.jobs[key]=scale(loc.readyAt);
+    else if(pool.waiting?.[key]) pool.waiting[key]={at:pivot,end:scale(loc.readyAt)};
+}
+
+// Al despedirse Iria, conservar tanto las unidades listas como la fracción en curso.
+function finishGuidedGrowth(now){
+    const room=activeDungeonId;
+    if(tradingNow || savingOutage || powerOwner!==myId || !powerState || checkRoomPower(now,true)) return;
+    const machines=Object.values(items).filter(m=>m.location?.guidedGrowth && m.location.operator===myId);
+    if(!machines.length) return true;
+    const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
+    const updates={['playerInventoryState/'+myId+'/energy/rooms/'+room]:pool};
+    for(const m of machines){
+        const loc=m.location;
+        if(loc.claimUntil>now) return;
+        updates['instances/items/'+m.id+'/location/guidedGrowth']=null;
+        if(loc.idle || !loc.unitMs) continue;
+        const pivot=loc.pausedAt || now;
+        if(loc.readyAt>pivot) scaleGrowth(updates,pool,m.id,loc,pivot,growthInterval(m)/loc.unitMs);
+    }
+    commitInventory(updates,scheduleRenderUI,'No se pudo restaurar la velocidad de producción.');
+}
+function guidedGrowth(){
+    return typeof Arrival!=='undefined' && Arrival.guided();
+}
 function growthInterval(item,tier){
+    if(guidedGrowth()) return 10000;
     return Astra.unitTime(item,tier,items)*Energy.timeFactor(currentRoomPower());
 }
 function setAutoStart(id,percent){
@@ -247,7 +274,7 @@ function switchMachines(id){
             if(!pool){skipped++;continue;}
             state.rooms[room]=pool;
             updates['instances/items/'+m.id+'/location']={...m.location,idle:false,startAt:now,stockAt:now,
-                unitMs,boosted:Astra.productionFactor(m,items)<1,operator:myId,readyAt:pool.jobs[key],claimUntil:null};
+                unitMs,guidedGrowth:guidedGrowth()||null,boosted:Astra.productionFactor(m,items)<1,operator:myId,readyAt:pool.jobs[key],claimUntil:null};
             changed++;
         }
     }
@@ -401,7 +428,7 @@ async function startGenerator(item,relayId=null) {
         }
     }
     const path='instances/items/'+item.id+'/location';
-    const updates={},cycle={idle:false,startAt:now,stockAt:now,unitMs:growthInterval(item),boosted:Astra.productionFactor(item,items)<1,operator:owner};
+    const updates={},cycle={idle:false,startAt:now,stockAt:now,unitMs:growthInterval(item),guidedGrowth:guidedGrowth()||null,boosted:Astra.productionFactor(item,items)<1,operator:owner};
     if(!scheduleGrowth(item,cycle,now,updates,false)) return showToast('No queda energía en la sala.');
     try {
         const result=await db.ref(path).transaction(loc=>{
@@ -410,6 +437,11 @@ async function startGenerator(item,relayId=null) {
             return {...loc,claimUntil:now+10000};
         },undefined,false);
         if(!result.committed || room!==activeDungeonId || owner!==myId || serverNow()>=now+10000) return;
+        if(cycle.guidedGrowth && !guidedGrowth()){
+            cycle.guidedGrowth=null;
+            cycle.unitMs=growthInterval(item);
+            if(!scheduleGrowth(item,cycle,now,updates,false)) return;
+        }
         updates[path]={...result.snapshot.val(),...cycle,claimUntil:null};
         if(relayId) updates['instances/items/'+relayId+'/location/last']=item.id;
         commitInventory(updates,()=>globalThis.gameAudio?.play('start'),'No se pudo iniciar la recolección.');

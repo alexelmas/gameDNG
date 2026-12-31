@@ -567,7 +567,7 @@ function armorPartById(partId) {
             p.backWeight=(p.backWeight||0)+(reverse-(p.backWeight||0))*(1-Math.exp(-step*18));
         }
 
-        function updatePlayerAnimation(p, dt) {
+        function updatePlayerAnimation(p, dt, now=serverNow()) {
             if (!p || !p.character) return;
             const c = p.character;
             const t = RUN_TUNE;
@@ -580,7 +580,7 @@ function armorPartById(partId) {
             p.lastPosZ = p.z;
 
             const movement = dist > .0005 ? Math.atan2(-dz,dx) : null;
-            const local=p.id===myId, now=serverNow();
+            const local=p.id===myId;
             const targetAmp=speed>.12?Math.min(1,speed/2.85):0;
             p.runAmp += (targetAmp-p.runAmp)*(1-Math.exp(-step*(targetAmp?11:15)));
             const amp=p.runAmp;

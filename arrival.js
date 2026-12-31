@@ -31,7 +31,7 @@ const Arrival=(()=>{
         [null,'Gracias por dejarme acompañarte. Si necesitas ayuda, pulsa el signo de interrogación. ¡Nos vemos pronto!']
     ];
     let confirmed,continueGuide,typed,letters;
-    let fullLine,craftStart;
+    let fullLine,craftStart,minimized,firstGuide,reducedMotion;
     function craftFinished(stationId){
         // La experiencia también acredita entregas directas o ya retiradas.
         if(workshop.level>craftStart.level || workshop.xp>craftStart.xp) return true;
@@ -84,6 +84,9 @@ const Arrival=(()=>{
         const previous=items['starter_'+id+'_astra-red-airlock']?.ownerId===id;
         const step=replaying?'story':localStorage.getItem(key(id)) || (previous?'companion':null);
         if(!step) return;
+        minimized=false;
+        restoreAt=0;
+        firstGuide=!replaying && step!=='companion' && !localStorage.getItem(key(id)+':completed');
         ui=document.createElement('section');
         ui.id='arrival';
         ui.innerHTML=`<article>
@@ -91,7 +94,7 @@ const Arrival=(()=>{
             <footer><button>Omitir</button><button>Pausar</button><button>Atrás</button><button>Siguiente</button></footer></article>`;
         document.body.append(ui);
         [bubble,title,name,caption,skip,mode,back,next]=ui.querySelectorAll('.room-bubble,small,strong,p,button');
-        manual=matchMedia('(prefers-reduced-motion: reduce)').matches;
+        manual=reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
         skip.onclick=()=>teach();
         mode.onclick=()=>{
             manual=!manual;
@@ -181,11 +184,24 @@ const Arrival=(()=>{
         ui.className='arrival-guide';
         ui.hidden=true;
         bubble.style.visibility='visible';
-        bubble.innerHTML='<strong>Iria</strong><p></p><button type="button" aria-label="Terminar explicación">×</button><button class="guide-next">Siguiente</button>';
-        bubble.querySelector('button').onclick=()=>energyLesson?resumeGuide():explain(guide.length);
+        bubble.innerHTML='<strong>Iria</strong><p></p><button type="button" aria-label="Minimizar explicación">×</button><button class="guide-next">Siguiente</button>';
+        bubble.querySelector('button').onclick=()=>{
+            minimized=true;
+            highlightTarget();
+            bubble.classList.toggle('quiet',true);
+            bubble.title='Reanudar explicación';
+        };
         continueGuide=bubble.querySelector('.guide-next');
         continueGuide.onclick=()=>{if(energyLesson) resumeGuide();else if(confirmed) explain(index+1);};
-        bubble.onclick=event=>{if(!energyLesson && index===guide.length && event.target===bubble) explain(0);};
+        bubble.onclick=event=>{
+            if(event.target!==bubble) return;
+            minimized=false;
+            if(!energyLesson && index===guide.length) explain(0);
+            else {
+                bubble.classList.toggle('quiet',false);
+                bubble.title='';
+            }
+        };
         energyPending=localStorage.getItem(energyKey(myId))==='pending';
         explain(i);
         const current=ui,design=armorDesignById('Fenix');
@@ -209,7 +225,12 @@ const Arrival=(()=>{
             highlightMesh=mesh;
             highlight=mesh && makeWorldBox(id,0x46ff86);
         }
-        if(highlight) highlight.visible=mesh.visible && sight.seen(mesh);
+        if(highlight){
+            highlight.visible=mesh.visible && sight.seen(mesh);
+            const pulse=reducedMotion ? 1 : .58+.42*Math.cos(performance.now()*Math.PI*2/1100);
+            highlight.edges.opacity=pulse;
+            highlight.fill.opacity=.18*pulse;
+        }
         if(typeof hoverWorldBox!=='undefined' && hoverWorldBox) hoverWorldBox.visible=!highlight || hoverWorldItemId!==id;
         if(highlightButton!==button){
             highlightButton?.classList.remove('arrival-target');
@@ -245,6 +266,10 @@ const Arrival=(()=>{
         index=Math.min(guide.length,Math.max(0,i));
         elapsed=0;
         const quiet=index===guide.length;
+        if(quiet){
+            firstGuide=false;
+            localStorage.setItem(key(myId)+':completed','1');
+        }
         if(guide[index]?.[0]==='floor-toggle'){
             setWindowVisible('craft-panel',false);
             setWindowVisible('bag-panel',false);
@@ -289,7 +314,7 @@ const Arrival=(()=>{
     function point(dt){
         const me=players[myId];
         ui.hidden=!iria || !me || isStartScreenOpen() || Expedition.active || byId('leave-dungeon').open || me.health<=0;
-        document.body.classList.toggle('iria-speaking',!ui.hidden && index<guide.length);
+        document.body.classList.toggle('iria-speaking',!ui.hidden && !minimized && index<guide.length);
         if(!iria) return;
         iria.mesh.visible=!ui.hidden;
         if(ui.hidden){highlightTarget();return;}
@@ -302,10 +327,11 @@ const Arrival=(()=>{
         p.project(camera);
         bubble.hidden=!!worldPlacement || !sight.visible(iria) || Math.abs(p.x)>1 || Math.abs(p.y)>1 || p.z>1;
         if(bubble.hidden){highlightTarget();return;}
-        if(energyPending) showEnergyLesson();
+        if(!minimized && energyPending) showEnergyLesson();
         const half=bubble.offsetWidth/2+6;
         bubble.style.left=Math.max(half,Math.min(innerWidth-half,(1+p.x)*innerWidth/2))+'px';
         bubble.style.top=Math.max(bubble.offsetHeight+8,(1-p.y)*innerHeight/2-14)+'px';
+        if(minimized) return;
         if(energyLesson){typeTick(dt);return;}
         if(index===guide.length) return;
         typeTick(dt);
@@ -340,8 +366,13 @@ const Arrival=(()=>{
             return;
         }
     }
+    let restoreAt=0;
     function updateGuide(dt){
         if(!ui || film) return;
+        if(!firstGuide && restoreAt!==Infinity && activeDungeonId===Dungeon.lobby(myId)){
+            const now=serverNow();
+            if(now>=restoreAt) restoreAt=finishGuidedGrowth(now)?Infinity:now+1000;
+        }
         try{point(dt);}catch(error){fallback(error);}
     }
     function render(dt){
@@ -629,5 +660,9 @@ const Arrival=(()=>{
             beasts.forEach(b=>b.dispose());
         }};
     }
-    return {register,start,render,canReplay,replay,updateGuide,powerLost};
+    function guided(){
+        return !!(firstGuide && ui && !film && index<guide.length &&
+            activeDungeonId===Dungeon.lobby(myId) && !Expedition.active);
+    }
+    return {register,start,render,canReplay,replay,updateGuide,powerLost,guided};
 })();

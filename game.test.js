@@ -3192,11 +3192,18 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     assert.equal(guideNext.hidden,true);
     arrival.powerLost('p',rules.lobby('p'));
     assert.equal(saved.get('arrival:p:energy'),'seen');
+    assert.equal(arrival.guided(),true);
     arrival.farewell();
+    const farewell=speech.dataset.line;
+    help.onclick();
+    bubble.onclick({target:bubble});
+    assert.equal(speech.dataset.line,farewell);
+    assert.equal(saved.get('arrival:p'),'guide:11');
     assert.match(speech.dataset.line,/Nos vemos pronto/);
     assert.equal(guideNext.textContent,'Terminar');
     assert.equal(guideNext.hidden,false);
     guideNext.onclick();
+    assert.equal(arrival.guided(),false);
     assert.equal(saved.get('arrival:p'),'companion');
     help.onclick();
     assert.equal(saved.get('arrival:p'),'companion');
@@ -3205,6 +3212,40 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     arrival.start('p');
     assert.equal(opened,1);
     assert.equal(saved.get('arrival:q'),'story');
+});
+
+test('Pantalla: los valores iniciales respetan las preferencias guardadas',()=>{
+    const html=read('index.html');
+    const src=html.slice(html.indexOf('const COLOR_FILTER_DEFAULTS'),html.indexOf('function applyColorFilter()'));
+    const settings=values=>vm.runInNewContext(src+
+        '[colorFilter.enabled,visualSettings.fps,visualSettings.antialias,visualSettings.shadowQuality,visualSettings.renderScale,visualSettings.ambient]',
+        {localStorage:{getItem:key=>JSON.stringify(values[key])}});
+    assert.deepEqual(Array.from(settings({})),[false,true,true,'high',120,100]);
+    assert.deepEqual(Array.from(settings({reset_color_filter:{enabled:true},reset_visual_quality:{
+        fps:false,antialias:false,shadowQuality:'low',renderScale:80,ambient:75
+    }})),[true,false,false,'low',80,75]);
+});
+
+test('Al terminar la guía se conservan dos unidades y la mitad de la tercera',()=>{
+    const now=100000,loc={type:'world',operator:'p',guidedGrowth:true,unitMs:10000,startAt:75000,stockAt:75000,readyAt:125000};
+    const pool={jobs:{grow_water:loc.readyAt}};
+    const src=read('production.js');
+    const ctx=vm.createContext({myId:'p',activeDungeonId:'home',items:{water:{id:'water',location:loc}},legacyPowerRoom:'home',
+        tradingNow:false,savingOutage:false,powerOwner:'p',powerState:{rooms:{home:pool}},
+        checkRoomPower:()=>false,Energy:{advance:state=>state},growthInterval:()=>60000,
+        scheduleRenderUI(){},commitInventory(updates){
+            for(const [path,value] of Object.entries(updates)){
+                if(path.startsWith('instances/')) loc[path.split('/').at(-1)]=value;
+            }
+        }});
+    vm.runInContext(src.slice(src.indexOf('function scaleGrowth('),src.indexOf('function guidedGrowth(')),ctx);
+    ctx.finishGuidedGrowth(now);
+    const Astra=require('./astra.js');
+    assert.equal(loc.guidedGrowth,null);
+    assert.equal(Astra.stock(loc,now),2);
+    assert.equal(Astra.stock(loc,now+29999),2);
+    assert.equal(Astra.stock(loc,now+30000),3);
+    assert.equal(pool.jobs.grow_water,now+150000);
 });
 
 test('El prólogo encuentra la escotilla instalada aunque la definición aparezca primero',()=>{
@@ -3231,7 +3272,7 @@ test('La patrulla entra una sola vez en grupo por las dos puertas y termina aden
     vm.runInContext(game.slice(game.indexOf('function movementSpeedFromBonus('),game.indexOf('function getMoveSpeedFor(')),ctx);
     vm.runInContext(read('expedition.js'),ctx);
     const src=read('arrival.js');
-    const move=vm.runInContext(src.replace('return {register,start,render,canReplay,replay,updateGuide,powerLost};','return positionParty;')+';Arrival',ctx);
+    const move=vm.runInContext(src.replace('return {register,start,render,canReplay,replay,updateGuide,powerLost,guided};','return positionParty;')+';Arrival',ctx);
     const hatch={id:'door',returning:true,entered:0,until:ctx.Expedition.crossing+400,
         from:{x:1,z:11},out:{x:1,z:9},home:{x:1,z:7}};
     const party=Array.from({length:3},()=>({mesh:{rotation:{},position:{set(){}}},frames:0,z:50}));
@@ -4042,6 +4083,10 @@ test('Regulador de consumo conserva avances, pausas y entregas al cambiar de vel
     assert.equal(records.other.location.work.end,106000);
     assert.equal(records.done.location.work.end,101000);
     assert.equal(records.hand.location.work.end,129000);
+    ctx.Arrival={guided:()=>true};
+    assert.equal(ctx.growthInterval(g),10000);
+    assert.equal(ctx.printSeconds({craftTime:60},.75),10);
+    ctx.Arrival.guided=()=>false;
     assert.equal(ctx.growthInterval(g),240000);
     assert.equal(ctx.printSeconds({craftTime:60},.75),180);
     assert.equal(ctx.recycleSeconds([{amount:2}]),60);

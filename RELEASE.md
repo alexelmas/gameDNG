@@ -2,6 +2,15 @@
 
 ## Pendiente de publicación
 
+- Durante la primera guía de Iria, recolectar y fabricar tarda 10 segundos por unidad. Al terminar, los recolectores recuperan su ritmo normal sin perder el avance.
+- La X minimiza el diálogo de Iria y el signo de interrogación permite continuar en el mismo paso. El signo es más grande y el círculo queda dos píxeles más abajo.
+- El recuadro verde del tutorial parpadea suavemente y las líneas blancas al señalar construcciones quedan al 50 % de opacidad.
+- Los ajustes iniciales desactivan el filtro de color y activan los FPS y el suavizado de bordes, con calidad alta, resolución al 120 % y luz ambiente al 100 %. Se conservan las preferencias guardadas.
+
+- En la portada, las armas y los escudos cambian al instante con las manos en la misma posición. La cámara sigue en movimiento y se conservan los ataques.
+
+- La presentación de inicio dura un tercio menos y conserva todas las tomas y animaciones. La música y el giro del personaje seleccionado mantienen su velocidad.
+
 - La portada reproduce «Umbral» en bucle durante la presentación y la selección de personaje. La cámara completa una vuelta cada 24 segundos alrededor del personaje elegido.
 - El recorrido de equipo sube desde las botas hasta la cabeza y termina en las hombreras. Cambia una pieza por vez y conserva las anteriores.
 - La portada muestra tres nuevos diseños de refugio, losetas con sus paredes en una esquina y el cierre completo de la escotilla al salir. Los guías usan los globos de diálogo del juego.

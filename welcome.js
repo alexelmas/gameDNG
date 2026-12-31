@@ -116,6 +116,17 @@ function dressWelcomeHero(player,gear){
     c.gripUntil=c.twoHanded?Infinity:0;
 }
 
+// La cámara sigue su recorrido, pero las dos manos conservan el mismo agarre
+// aunque el modelo entrante normalmente requiera la mano de apoyo.
+function welcomeDisplayPose(c){
+    c.shoulderR.rotation.set(.13,-.15,.46);
+    c.elbowR.rotation.set(0,0,1.06);
+    c.shoulderL.rotation.set(-.13,.15,.46);
+    c.elbowL.rotation.set(0,0,1.06);
+    c.holstered=c.stow=c.bladeTilt=c.weaponPose=c.bladeRoll=0;
+    alignWeapon(c,0,0,0);
+}
+
 async function startWelcome(view){
     const saved=currentUser?db.ref('npcs').once('value').catch(()=>null):null;
     const canvas=document.getElementById('welcome-party');
@@ -243,7 +254,7 @@ async function startWelcome(view){
     function frame(now){
         if(view!==welcomeView) return;
         view.frame=requestAnimationFrame(frame);
-        const dt=Math.max(0,Math.min(.1,(now-last)/1000));
+        const realDt=Math.max(0,Math.min(.1,(now-last)/1000));
         last=now;
         const w=canvas.clientWidth,h=canvas.clientHeight;
         if(!w || !h || document.hidden) return;
@@ -260,14 +271,17 @@ async function startWelcome(view){
             stage.add(runner.group);
             finishWelcomeSelection(view,true);
         }
-        clock+=dt;
-        if(!runner && !reduced.matches) elapsed+=dt;
+        // A 1,5x la secuencia completa dura dos tercios. La selección conserva su ritmo.
+        const playing=!runner && !reduced.matches;
+        const dt=playing ? realDt*1.5 : realDt;
+        clock+=dt*1000;
+        if(playing) elapsed+=dt;
         while(elapsed>=shots[phase][1]*(shots[phase][2]?.length??1) ||
               (!hero && ['exit','scout','oxygen','fight'].includes(shots[phase][0])) ||
               (shots[phase][0]==='tutorial' && guides.length<2) ||
               (shots[phase][0]==='mix' && !sets.length)){
+            elapsed=Math.max(0,elapsed-shots[phase][1]*(shots[phase][2]?.length??1));
             phase=(phase+1)%shots.length;
-            elapsed=0;
         }
         const [name,duration,list]=shots[phase];
         const shot=runner?'selected':reduced.matches?'base':name;
@@ -325,7 +339,7 @@ async function startWelcome(view){
                 x=stop.x;z=stop.z;
                 if(p && stop.work){
                     p.standYaw=z===-3?Math.PI/2:x<1?Math.PI:0;
-                    p.syncedHandsWork=serverNow()-stop.age*1000;
+                    p.syncedHandsWork=clock-stop.age*1000;
                     p.syncedHandsWorkDur=.65;
                 }else if(p) p.standYaw=null;
             }
@@ -341,7 +355,7 @@ async function startWelcome(view){
             enemyZ=spawn?2.65:1;
             look(1,.84,spawn?1.8:1,-.46+elapsed*.05,.39,6.1);
             if(spawn){
-                if(changed) spawnSpawnEffect(1,0,enemyZ,stage,fx.beams,clock*1000);
+                if(changed) spawnSpawnEffect(1,0,enemyZ,stage,fx.beams,clock);
                 action=t<.85?'Spawn':'Idle';
                 scale=easePose(t/.47);
             }
@@ -375,7 +389,7 @@ async function startWelcome(view){
             }else{
                 p.standYaw=-Math.PI/2;
                 if(opening<1.65){
-                    p.syncedHandsWork=serverNow()-opening*1000;
+                    p.syncedHandsWork=clock-opening*1000;
                     p.syncedHandsWorkDur=1.65;
                 }
                 const mid=(box.position.z+z)/2;
@@ -389,7 +403,7 @@ async function startWelcome(view){
             x=4-3*f;z=22-4*f;
             y=room.heightAt(x,z);
             if(t>5.88 && t<7.45){
-                p.syncedHandsWork=serverNow()-(t-5.88)*1000;
+                p.syncedHandsWork=clock-(t-5.88)*1000;
                 p.syncedHandsWorkDur=1.57;
             }
             if(t>6.7 && t<9.35) reward=Astra.catalog['astra-oxygen-3'];
@@ -455,17 +469,22 @@ async function startWelcome(view){
                 p.lastPosX=x;p.lastPosZ=z;
                 p.mesh.rotation.y=shot==='fight'?0:-Math.PI/2;
             }
-            p.character.displayGrip=['weapon','arma','brasalete','set','mix','ascent'].includes(shot);
+            const display=['arma','brasalete','set','mix','ascent'].includes(shot);
+            p.character.displayGrip=display || shot==='weapon';
             if(changed && p.character.displayGrip) p.character.holstered=p.character.stow=0;
             if(!p.character.displayGrip && shot!=='fight') p.character.gripUntil=0;
             p.character.shoulderCarry=shot==='weapon' && index<2 && t<1.33;
-            if(shot==='weapon') fx.attack(p,t,dt,clock*1000);
-            if(duel) fx.fire(p,duel,t,clock*1000);
-            updatePlayerAnimation(p,stepTime);
+            if(shot==='weapon') fx.attack(p,t,dt,clock);
+            if(duel) fx.fire(p,duel,t,clock);
+            if(!display || changed){
+                if(display) p.idlePhase=p.runAmp=p.aimAmount=0;
+                updatePlayerAnimation(p,display ? 1/60 : stepTime,clock);
+                if(display) welcomeDisplayPose(p.character);
+            }
         }
-        updateSpawnEffects(stage,fx.beams,clock*1000);
-        updateVisuals(fx.effects,clock*1000);
-        if(!outside) room.operate(now,stepTime,x,Math.min(z,7.85));
+        updateSpawnEffects(stage,fx.beams,clock);
+        updateVisuals(fx.effects,clock);
+        if(!outside) room.operate(clock,stepTime,x,Math.min(z,7.85));
         hud.update(camera,p,layout,oxygen,reward,shot==='oxygen');
         hud.mark(camera,shot==='npc'?actor:null,w,h);
         hud.chat(camera,shot==='tutorial'?guides:null,t,w,h);
@@ -988,7 +1007,7 @@ function welcomeCombat(scene,heightAt){
         }
         if(t>=.83 && player.charge){
             player.charge=null;
-            player.rangedAt=serverNow();
+            player.rangedAt=now;
             origin={originX:player.x,originZ:player.z};
             missile=makeMissile(kind);
             scene.add(missile);
@@ -1010,16 +1029,16 @@ function welcomeCombat(scene,heightAt){
         player.aimYaw=player.mesh.rotation.y;
         if(!c.cannon && !c.staff){
             if(t>=strike && t-dt<strike){
-                player.syncedPunch=serverNow();
+                player.syncedPunch=now;
                 player.syncedPunchDur=.88;
                 player.syncedPunchSide='R';
             }
             return;
         }
-        if(t>=.64 && t<strike) player.charge={ranged:true,end:serverNow()+120};
+        if(t>=.64 && t<strike) player.charge={ranged:true,end:now+120};
         if(t>=strike && t-dt<strike){
             player.charge=null;
-            player.rangedAt=serverNow();
+            player.rangedAt=now;
             missile=makeMissile(c.cannon?'disc':'orb');
             scene.add(missile);
         }

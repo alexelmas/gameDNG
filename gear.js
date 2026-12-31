@@ -227,14 +227,14 @@ function attachHandItem(c,node,copy,design){
     }
     if(node==='holo' && design.startsWith('Astral-')) c.orb=copy;
 }
-function alignWeapon(c,yaw=0,channel=0){
+function alignWeapon(c,yaw=0,channel=0,orbTime){
     if(c.orb){
-        const orb=c.orb;
+        const orb=c.orb,time=orbTime??performance.now();
         orb.quaternion.copy(c.pelvisG.quaternion).multiply(c.torsoG.quaternion)
             .multiply(c.shoulderL.quaternion).multiply(c.elbowL.quaternion).invert();
-        orb.position.set(.055,.21+.034*Math.sin(performance.now()*.003),.08).applyQuaternion(orb.quaternion);
+        orb.position.set(.055,.21+.034*Math.sin(time*.003),.08).applyQuaternion(orb.quaternion);
         orb.position.y-=.32;
-        orb.rotateY(performance.now()*.001);
+        orb.rotateY(time*.001);
     }
     const weapon=c.weapon;
     if(!weapon) return;

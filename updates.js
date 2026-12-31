@@ -1,5 +1,20 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.6.2',changes:[
+        'Neón de esquina - Las esquinas interiores de las paredes reciben una luz celeste que se atenúa de a ratos. En Calidad visual podés ajustar su color y alcance (0 % la apaga).',
+        'Supervivencia en el exterior - La curación automática se pausa afuera; seguís pudiendo usar cápsulas. Hay oxígeno y filtros de aire (30/60/100 s) imprimibles y usables desde mochila, barra rápida o bolsa. Límite: 150 s de oxígeno y 100 de filtro.',
+        'Amenaza y botín - Un gólem emerge de la arena, avisa con un círculo y golpea si seguís dentro (la defensa y los escudos reducen el daño). Las cajas traen botín por niveles de rareza y lo que no entra queda en la caja hasta que salís. El viento cambia de rumbo gradualmente.',
+        'Tormenta y refugio - La arena pasa por delante del personaje y las rocas; las rocas grandes bloquean el paso. Las cajas se desvanecen a distancia. Desde afuera el refugio se ve como silueta oscura y la luz se desvanece cerca de las paredes.',
+        'Controladores - El de recolección vincula recolectores del mismo recurso (con turnos si hay más máquinas que puestos), muestra tubos de estado por enlace y conserva su nivel al moverlo. El de impresión asigna velocidad a las impresoras; sus mejoras se pagan por controlador.',
+        'Impresoras y recetas - La cola muestra hasta cuatro trabajos en dos columnas. Podés enviar trabajos a otra impresora con resultados listos, recorrer resultados con flechas y retirar el elegido. La estrella guarda recetas favoritas por personaje y el buscador las filtra.',
+        'Combate y equipamiento - Tu placa resume los últimos 8 golpes recibidos (atacante, tipo y daño tras defensas). «Inspeccionar» abre el equipamiento y estadísticas de otro jugador junto a los tuyos, en solo lectura.',
+        'Visitas e interfaz - Los NPC usan solo escotillas terminadas (una persona por cámara, mismo ciclo de 10 s). Los controles de edificios se abren por clic (configurable a hover). El inicio suma tablones públicos de Bugs e Ideas en tiempo real.'
+    ],fixes:[
+        'Decoraciones y cables: la selección se ajusta al cuerpo visible; los cables son más finos y semitransparentes, con sus colores y pulsos.',
+        'Los contadores de materiales incluyen piezas en producción/cola/pendientes y muestran el detalle al pasar el mouse. La flecha del título cambia de impresora sin perder la receta.',
+        'Los NPC evitan controladores al caminar y la impresora distingue falta de alcance de construcción en curso. Avisos más claros entre falta de energía y falta de impresoras libres.',
+        'La arena permanece quieta dentro del refugio; el borde del círculo de visión queda opaco y la cámara mantiene su comportamiento al alejar.'
+    ]},
     {version:'1.6.1',changes:[
         'Vista desde el refugio · La arena permanece quieta mientras estás adentro. La luz se desvanece a pocos metros de las paredes, incluso al alejar la cámara.',
         'Expediciones · Al cruzar la escotilla, la luz cambia poco a poco y el viento vuelve a levantar arena. Desde afuera, el refugio se ve como una silueta oscura.'

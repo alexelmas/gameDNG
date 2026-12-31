@@ -1,5 +1,5 @@
 function isCapsule(item){
-    return item?.restoreHp>0 || item?.restoreEnergy>0;
+    return item?.restoreHp>0 || item?.restoreEnergy>0 || !!item?.supply;
 }
 let capsuleReady={};
 function useCapsule(id) {
@@ -8,6 +8,12 @@ function useCapsule(id) {
     const level=me.level || 1;
     if (level<(item.levelReq||1) || level>(item.maxLevel||30))
         return showToast('Nivel de uso · '+(item.levelReq||1)+'–'+(item.maxLevel || 30));
+    if(item.supply){
+        const apply=Expedition.prepareSupply(item);
+        if(!apply) return;
+        const path='instances/items/'+id;
+        return commitInventory(item.stackCount>1?{[path+'/stackCount']:item.stackCount-1}:{[path]:null},apply);
+    }
     const kind=item.restoreEnergy?'energy':'health';
     const now=serverNow(), left=Math.ceil(((capsuleReady[kind]||0)-now)/1000);
     if(left>0) return showToast((item.restoreEnergy?'Energía':'Vida')+' disponible en '+left+' s.');
@@ -34,15 +40,30 @@ function useCapsule(id) {
 function atMachine(item) {
     const me=players[myId], loc=item?.location;
     return me?.health>0 && loc?.type==='world' && !loc.picking &&
-        Math.hypot(me.x-loc.x,me.z-loc.z)<=PICKUP_RANGE;
+        (typeof CELL_SIZE!=='undefined' && Astra.machine(item) ?
+            Math.max(Math.abs(Math.floor(me.x/CELL_SIZE)-Math.floor(loc.x/CELL_SIZE)),Math.abs(Math.floor(me.z/CELL_SIZE)-Math.floor(loc.z/CELL_SIZE)))<=1 :
+            Math.hypot(me.x-loc.x,me.z-loc.z)<=PICKUP_RANGE);
+}
+function controllerUpgradeLabel(item){
+    const {cost,next}=Astra.upgrade(item);
+    const config=Astra.controller(item,next.tier);
+    return 'MEJORAR · '+cost+' CR · '+config.slots+(config.speed?' impresoras +'+config.speed+' %':' enlaces / '+config.active+' activos');
 }
 function improveMachine() {
     const item=items[selectedWorldItemId];
-    if (!(item?.renewable || item?.battery) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acercate a tu módulo.');
+    if (!item || !(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item?.utility==='regulator' && (item.location.tier||0)<4)) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acercate a tu módulo.');
     const {cost,next}=Astra.upgrade(item,serverNow());
     if (item.location.claimUntil>serverNow()) return;
     const updates={};
     for (const [key,value] of Object.entries(next)) updates['instances/items/'+item.id+'/location/'+key]=value;
+    if(Astra.controller(item)) return commitInventory(updates,()=>{
+        syncEnergy();
+        showToast(item.name+' · Nivel '+(next.tier+1),'ready');
+    },'No se pudo mejorar.',cost);
+    if(item.utility==='regulator'){
+        const limits=Energy.limits(next.tier);
+        return commitInventory(updates,()=>showToast('Regulador · ±'+limits.max+'% · Pasos de '+limits.step+'%', 'ready'),'No se pudo mejorar.',cost);
+    }
     if(item.battery) return commitInventory(updates,()=>showToast('Batería · +'+(next.tier+1)+' energía/s', 'info'),'No se pudo mejorar.',cost);
     commitInventory(updates,()=>showToast('Nivel '+(next.tier+1)+' · 1 cada '+
         fmtNum(growthInterval(item,next.tier)/1000)+' s · Máximo '+Astra.capacity, 'info'),'No se pudo mejorar.',cost);
@@ -120,7 +141,14 @@ function regulateMachines(id,mode){
     const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
     if(pool.regulator && pool.regulator!==id) return showToast('Ya hay otro regulador activo en esta sala.');
     const previous=Energy.timeFactor(pool);
-    if(!['Eco','Normal','Deporte'].includes(mode) || Energy.mode(pool)===mode) return;
+    if(typeof mode==='number'){
+        if(!Number.isInteger(mode) || Math.abs(mode)>Energy.limits(panel.location.tier).max || mode===Energy.percent(pool)) return;
+        pool.adjustment=mode;
+        mode=mode===0?'Normal':mode<0?'Eco':'Deporte';
+    }else{
+        if(!['Eco','Normal','Deporte'].includes(mode) || Energy.mode(pool)===mode) return;
+        delete pool.adjustment;
+    }
     if(mode==='Normal') delete pool.regulator;
     else pool.regulator=id;
     if(mode==='Deporte') pool.sport=true;
@@ -159,7 +187,7 @@ function regulateMachines(id,mode){
     }
     return commitInventory(updates,()=>{
         scheduleRenderUI();
-        showToast('Modo '+Energy.mode(pool)+' · Velocidad '+100/Energy.timeFactor(pool)+' %','info');
+        showToast('Consumo '+Energy.percent(pool)+'% · Velocidad '+Math.round(200/Energy.timeFactor(pool))+'%','info');
     },'No se pudo ajustar el consumo.');
 }
 function growthInterval(item,tier){
@@ -208,9 +236,12 @@ function switchMachines(id){
         else skipped++;
     }
     if(on){
+        // El relé administra sus propios turnos al encender el grupo.
+        const automated=new Set(Object.values(items).filter(o=>o.utility==='relay' && o.location?.type==='world')
+            .flatMap(o=>Astra.linkedCollectors(o,items)).map(o=>o.id));
         for(const m of machines){
             const l=m.location;
-            if(!m.renewable || !l.idle || l.readyAt>now || l.claimUntil>now || !defs[m.collectInto] || harvestPendingAt(m.id).length) continue;
+            if(automated.has(m.id) || !m.renewable || !l.idle || l.readyAt>now || l.claimUntil>now || !defs[m.collectInto] || harvestPendingAt(m.id).length) continue;
             const key='grow_'+m.id,unitMs=growthInterval(m);
             const pool=Energy.planGrowth(state,room,key,now,unitMs,Astra.capacity,false);
             if(!pool){skipped++;continue;}
@@ -242,7 +273,8 @@ function networkReading(item,now){
     if(item.boostTarget){
         const printer=item.boostTarget==='print';
         if(!Astra.boostPartner(item,items)) return printer?'Sin impresora disponible':'Sin recolector compatible';
-        return '+25 % velocidad de '+(printer?'impresión':'recolección');
+        const config=Astra.controller(item);
+        return printer?'+'+(config?.speed||25)+' % · Hasta '+(config?.slots||1)+' impresora'+(config?.slots>1?'s':''):'+25 % velocidad de recolección';
     }
     if(item.utility==='siphon') return siphonLinks.has(item.id)?'+0,18 ⚡/s':'Sin objetivo';
     if(item.utility==='stabilizer') return 'PRIORIDADES';
@@ -331,6 +363,7 @@ function tickStationJobs(now){
             const output=items[job.outputId];
             if(!output || output.ownerId!==myId) continue;
             if(job.kind==='craft' && deliverCraftDestination(output,job)) continue;
+            if(globalThis.Expedition?.active) continue;
             showToast(({craft:'Item listo en la mesa para recolectar.',recycle:'Materiales listos para recolectar.',
                 harvest:'Cosecha lista para recolectar.'})[job.kind],'ready');
         }
@@ -353,9 +386,20 @@ function scheduleGrowth(item,loc,now,updates,continuing){
     return true;
 }
 
-async function startGenerator(item) {
+async function startGenerator(item,relayId=null) {
     if(tradingNow || !item.location.idle || !defs[item.collectInto]) return;
     const now=serverNow(),room=activeDungeonId,owner=myId;
+    if(!relayId){
+        for(const m of Object.values(items)){
+            if(m.utility!=='relay' || m.location?.type!=='world') continue;
+            const links=Astra.linkedCollectors(m,items);
+            if(!links.includes(item)) continue;
+            if(links.filter(o=>o.location.pausedAt || o.location.readyAt>now).length>=Astra.controller(m).active)
+                return showToast('El controlador está usando todos sus turnos.');
+            relayId=m.id;
+            break;
+        }
+    }
     const path='instances/items/'+item.id+'/location';
     const updates={},cycle={idle:false,startAt:now,stockAt:now,unitMs:growthInterval(item),boosted:Astra.productionFactor(item,items)<1,operator:owner};
     if(!scheduleGrowth(item,cycle,now,updates,false)) return showToast('No queda energía en la sala.');
@@ -367,6 +411,7 @@ async function startGenerator(item) {
         },undefined,false);
         if(!result.committed || room!==activeDungeonId || owner!==myId || serverNow()>=now+10000) return;
         updates[path]={...result.snapshot.val(),...cycle,claimUntil:null};
+        if(relayId) updates['instances/items/'+relayId+'/location/last']=item.id;
         commitInventory(updates,()=>globalThis.gameAudio?.play('start'),'No se pudo iniciar la recolección.');
     } catch(error) { showToast('No se pudo iniciar la recolección.'); }
 }
@@ -463,7 +508,7 @@ async function harvestMachine(item) {
         }
         commitInventory(updates,()=>{
             if(work) globalThis.gameAudio?.play('start');
-            else showToast('Cosecha lista para recolectar.', 'ready');
+            else if(!globalThis.Expedition?.active) showToast('Cosecha lista para recolectar.', 'ready');
         });
     } catch(error) { showToast('No se pudo recolectar. '+error.message); }
 }
@@ -631,7 +676,7 @@ function updateRecycleTimer() {
         button.textContent=(job.pausedAt?'EN PAUSA · ':'RECICLANDO · ')+left+' s';
     } else {
         const seconds=recycleSeconds(inputs,recycleMachine===manualRecycler().id);
-        button.textContent=seconds ? 'RECICLAR · '+seconds+' s' : 'RECICLAR';
+        button.textContent=seconds ? 'RECICLAR · '+Math.ceil(seconds)+' s' : 'RECICLAR';
         button.onclick=recycleBatch;
     }
 }
@@ -840,4 +885,53 @@ function finishRecycling(machineId,inputs,work) {
         if(work.manual) return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo iniciar el reciclaje manual.');
         return saveMachineJob(work,updates);
     } catch(error) { showToast(error.message); }
+}
+
+
+function editPrintQueue(source,start,move){
+    if(tradingNow || stationId!==source || !stationReady() || powerOwner!==myId || !powerState) return;
+    const now=serverNow(),room=activeDungeonId,job=stationJobs.get(source);
+    if(!job || start<=(job.pausedAt||now) || start<=job.start) return showToast('El trabajo ya empezó.');
+    const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
+    const key='craft_'+source;
+    if(!pool || (!job.pausedAt && pool.jobs?.[key]!==job.queueEnd) || (job.pausedAt && pool.jobs?.[key])) return showToast('Esperando sincronización de la impresora.');
+    const pending=Object.values(instances).filter(o=>o.location?.pending && o.location.work?.kind==='craft');
+    const rows=pending.filter(o=>o.location.containerId===source && o.location.work.start>=start);
+    const work=rows.find(o=>o.location.work.start===start)?.location.work;
+    if(!work || rows.some(o=>o.ownerId!==myId || o.location.work.pausedAt!==job.pausedAt)) return;
+    const recipe=craftRecipes[work.recipeId],duration=work.end-start;
+    const updates={['playerInventoryState/'+myId+'/energy/rooms/'+room]:pool};
+    let target,next;
+    if(move){
+        if(!recipe) return showToast('La receta ya no está disponible.');
+        if(pool.value<=0) return showToast('No hay energía para iniciar la impresión.');
+        target=Object.values(items).find(o=>o.ownerId===myId && o.craftStation && o.location?.type==='world' &&
+            !o.location.picking && !worldItemStatus(o).busy && !stationJobs.has(o.id) && !pool.jobs?.['craft_'+o.id]);
+        if(!target) return showToast('No hay otra impresora libre.');
+        const factor=Astra.productionFactor(target,items);
+        next={...work,start:now,end:now+printSeconds(recipe,factor)*1000*(work.copies||1),boosted:factor<1};
+        delete next.pausedAt;
+        delete next.powerKey;
+        pool.jobs??={};
+        pool.jobs['craft_'+target.id]=next.end;
+    }
+    if(!job.pausedAt) pool.jobs[key]-=duration;
+    else if(pool.waiting?.[key]) pool.waiting={...pool.waiting,[key]:{...pool.waiting[key],end:job.queueEnd-duration}};
+    for(const row of rows){
+        const path='instances/items/'+row.id,loc=row.location,w=loc.work;
+        if(w.start>start) updates[path+'/location/work']={...w,start:w.start-duration,end:w.end-duration};
+        else if(move) updates[path+'/location']={...loc,containerId:target.id,work:next};
+        else updates[path]=null;
+    }
+    if(move) return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo transferir.');
+    const refund=[];
+    for(const {defId,count} of work.inputs||recipe?.ingredients||[]){
+        if(!defs[defId]) return showToast('Falta la definición de un material.');
+        const stackable=!!defs[defId].stackable,n=count*(work.copies||1);
+        for(let i=0;i<(stackable?1:n);i++){
+            const {data}=makeCraftInstance(defId,{type:'inventory'},0,false);
+            refund.push({...data,stackable,stackCount:stackable?n:1});
+        }
+    }
+    return collectMachineOutputs(refund,updates);
 }

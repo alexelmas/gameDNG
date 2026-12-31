@@ -70,12 +70,40 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 #xp-bar { border: 1px solid #514435; background:#151716; height:14px; }
 #xp-fill { background: #927041; }
 #craft-panel { width:min(630px,94vw); }
-#craft-job:not([hidden]) {display:flex;align-items:center;gap:10px;margin-top:8px;background:#0a1114;padding:8px;border-left:3px solid var(--signal)}
+#print-layout:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#craft-job:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#0a1114;padding:8px;border-left:3px solid var(--signal)}
+#print-outputs {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;min-width:0}
+#print-layout:has(#craft-queue[hidden]) #print-outputs {display:contents}
+#print-layout {align-items:start}
+#print-picker:not([hidden]) {display:grid;grid-template-columns:26px 26px;gap:2px;align-content:center}
+#print-position {grid-column:1/-1;grid-row:1;text-align:center;font:12px/18px Consolas,monospace;color:#bce8d4}
+#craft-panel #print-picker button {padding:0;height:28px;font:20px/1 sans-serif;background:#162824;border:1px solid #405d55;color:#d4eee3;cursor:pointer}
+#craft-panel #print-picker button:hover {background:#28493f;border-color:#83dbb4}
+#print-ready:has(#print-picker:not([hidden])) {grid-template-columns:52px minmax(0,1fr) auto;gap:5px}
+#print-ready:has(#print-picker:not([hidden])) #craft-collect {grid-template-columns:minmax(0,1fr)}
+#print-ready:has(#print-picker:not([hidden])) svg {display:none}
+#print-ready:not([hidden]) {display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;min-width:0;padding:8px;background:#0a1114;border-left:3px solid #62d59c}
+#print-output-icon {align-self:center}
+#tooltip .tip-material {margin-top:7px;padding-top:6px;border-top:1px solid var(--edge);color:#dcf4ed;font:12px/1.4 'Segoe UI',sans-serif}
+#craft-panel #craft-resume {flex-basis:100%}
+#craft-panel #craft-timer {width:100%}
 .craft-job-info {display:grid;flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
 #craft-job-state {font:12px Consolas,monospace;color:var(--signal)}
 #craft-job #craft-timer {margin:0;height:8px}
 #recipe-list {min-width:0}
-#craft-search {width:100%;box-sizing:border-box;margin-bottom:6px;padding:7px}
+.recipe-search {display:flex;gap:4px;margin-bottom:6px}
+#craft-search {min-width:0;flex:1;box-sizing:border-box;padding:7px}
+#craft-panel :is(#favorite-filter,#printer-next) {font-size:18px;padding:3px 7px;flex:none}
+#craft-panel #favorite-filter[aria-pressed=true] {background:#eee;color:#111}
+#craft-panel #recipe-star {
+    position:absolute;top:4px;right:4px;width:34px;height:34px;padding:0;
+    background:none;border:0;box-shadow:none;color:#ffda38;fill:none;cursor:pointer;
+}
+#recipe-star svg {display:block;margin:auto;pointer-events:none}
+#recipe-star[aria-pressed=true] svg {fill:currentColor}
+#recipe-star:not([hidden]) + .recipe-heading {padding-right:28px}
+#craft-panel #craft-selected-name {flex:1;overflow-wrap:anywhere}
+#craft-panel .window-title {flex-wrap:wrap}
 #craft-ingredients [role=button] {cursor:pointer}
 #craft-ingredients [role=button]:hover {outline:1px solid var(--signal)}
 #craft-batch,.recipe-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0}
@@ -91,7 +119,7 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 .craft-recipe-row { padding:10px; border:1px solid var(--edge); margin-bottom:5px; cursor:pointer; background:#151f23; }
 .craft-recipe-row.selected { color:white; background:#213435; border-left:3px solid var(--signal); }
 .craft-recipe-row .craft-recipe-state { margin-top:6px; font:11px Consolas,monospace; color:var(--warning); }
-#craft-detail { background:#0a1114; padding:12px; border:1px solid #899395; }
+#craft-detail { position:relative; background:#0a1114; padding:12px; border:1px solid #899395; }
 #craft-selected-name { font:600 18px/1.4 'Segoe UI',sans-serif; }
 .craft-caption { margin:16px 0 6px; color:#a2b6b8; font:11px Consolas,monospace; letter-spacing:.07em; }
 #craft-panel #craft-result-row, #craft-panel #craft-result-slot { display:block; margin:0; }
@@ -100,6 +128,11 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 #craft-panel .slot-stack,#craft-builder-panel .slot-stack {position:absolute;inset:auto 1px 1px auto;transform:none;padding:1px 3px;font:bold 11px monospace;background:#060b0fe8;color:var(--signal);z-index:3}
 #craft-panel .craft-ingredient-missing {border-style:dashed;opacity:.65}
 #craft-panel .craft-ingredient-missing .slot-stack {color:var(--warning)}
+#craft-panel .print-pending {opacity:1;background-color:#303336}
+#craft-panel .print-pending::before {content:'';position:absolute;inset:0;backdrop-filter:grayscale(1);background:#7772;z-index:2}
+#craft-panel .print-pending > :not(.slot-stack) {filter:grayscale(1);opacity:.6}
+#craft-panel .print-pending .slot-stack {color:#65f498}
+#craft-panel .print-pending::after {content:'✓';position:absolute;top:1px;right:1px;background:#101915;color:#65f498;font:bold 15px/18px sans-serif;width:18px;text-align:center;z-index:4}
 #craft-panel .craft-recipe-row {display:block;width:100%;text-align:left;font-size:13px;min-height:65px;overflow:auto}
 #craft-panel .craft-recipe-row .slot {float:left;margin-right:8px;width:42px;height:42px}
 #craft-panel .craft-recipe-row .craft-recipe-state {display:block}
@@ -184,14 +217,14 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
 #inventory-panels:has(#recycler-panel:not([hidden])) #bag-panel {order:-2}
 #inventory-panels:has(#recycler-panel:not([hidden])) #storage-panels {order:-1}
 #power-modes:not([hidden]) {display:flex;width:100%;gap:3px}
-#power-modes [data-mode=Eco] {--mode-color:#76e5ad}
-#power-modes [data-mode=Normal] {--mode-color:#8ad1ff}
-#power-modes [data-mode=Deporte] {--mode-color:#ffb16d}
+#power-modes [data-mode=down] {--mode-color:#76e5ad}
+#power-modes [data-mode=current] {--mode-color:#8ad1ff}
+#power-modes [data-mode=up] {--mode-color:#ffb16d}
 #power-modes button[data-mode] {flex:1;min-width:0;padding:4px 2px;font:bold 11px monospace;white-space:nowrap;color:var(--mode-color)}
 #power-modes button[aria-pressed=true] {background:var(--mode-color);color:#10161a;opacity:1}
-#inventory-panels:has(#craft-panel:not([hidden])) #equip-panel {order:1}
+#inventory-panels:has(#craft-panel:not([hidden])) :is(#equip-panel,#inspect-panel) {order:1}
 #inventory-panels:has(#craft-panel:not([hidden]),#container-panel:not([hidden])) {order:-1;overflow-x:auto;pointer-events:auto}
-#bag-panel,#equip-panel,#container-panel {width:max-content;height:auto;max-height:calc(100dvh - 110px);overflow:auto;align-self:flex-start}
+#bag-panel,:is(#equip-panel,#inspect-panel),#container-panel {width:max-content;height:auto;max-height:calc(100dvh - 110px);overflow:auto;align-self:flex-start}
 #selected-container-slots {grid-template-rows:none;grid-auto-rows:44px}
 /* Sin mochila, dejar los paneles abiertos en la primera columna y el cofre a su derecha. */
 #windows:has(#bag-panel[hidden]):has(#container-panel:not([hidden])):has(> .window:not([hidden]), #craft-panel:not([hidden])) {
@@ -201,7 +234,7 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
     max-width:94vw;
     overflow:auto;
     align-items:start;
-    & > .window, & #equip-panel, & #craft-panel {grid-column:1}
+    & > .window, & :is(#equip-panel,#inspect-panel), & #craft-panel {grid-column:1}
     & #inventory-panels {display:contents}
     & #storage-panels {grid-area:1 / 2}
 }
@@ -209,9 +242,9 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
     #inventory-panels {overflow-x:auto;pointer-events:auto}
 }
 #bag-window {width:max-content;grid-template-columns:repeat(4,44px)}
-#equip-layout {gap:22px}
-#equip-stats {font-size:13px;flex:0 0 auto;line-height:1.6}
-#equip-body,#start-shop-equipped {grid-template-columns:repeat(3,44px);grid-auto-rows:44px}
+:is(#equip-layout,#inspect-equip-layout) {gap:22px}
+:is(#equip-stats,#inspect-equip-stats) {font-size:13px;flex:0 0 auto;line-height:1.6}
+:is(#equip-body,#inspect-equip-body),#start-shop-equipped {grid-template-columns:repeat(3,44px);grid-auto-rows:44px}
 .slot[data-side] svg {width:72%;height:72%;color:#94a8ac;opacity:.65;pointer-events:none}
 .slot[data-side=R] svg {transform:scaleX(-1)}
 .slot.has-icon img {width:100%;height:100%;object-fit:contain;pointer-events:none}
@@ -375,13 +408,13 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
     #start-equip-stats {min-width:145px}
 }
 
-#character-portrait {
+:is(#character-portrait,#inspect-character-portrait) {
     display:block;width:100%;height:clamp(150px,calc(100dvh - 570px),260px);margin:6px auto 0;
     background:radial-gradient(ellipse at 50% 52%,#23343f 0%,transparent 70%);
 }
 #character-list:empty, #character-status:empty {display:none}
 #character-list .character-list-row {flex-shrink:0}
-@media(max-width:700px){#character-portrait{height:clamp(120px,20vh,180px)}}
+@media(max-width:700px){:is(#character-portrait,#inspect-character-portrait){height:clamp(120px,20vh,180px)}}
 #stat-points-panel .reset-level,#login-modal #start-stat-points-panel .reset-level {width:100%;margin-top:9px;padding:6px 3px;color:#ffda72}
 
 .tip-lore {margin-top:9px;padding-top:8px;border-top:1px solid #354247;color:#c3c9cd;font:italic 12px/1.42 'Segoe UI',sans-serif}
@@ -449,6 +482,7 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #display-fields input[type=range] {width:100%;min-width:0;max-width:none}
 #color-filter-panel input[type=checkbox] {width:auto;vertical-align:middle}
 #visual-shadow-quality {grid-column:2/-1}
+#color-filter-panel #neon-color {grid-column:2/-1;width:100%;height:24px;max-width:none;padding:2px;margin:0;cursor:pointer}
 #color-filter-actions button {padding:6px 3px;font-size:10px}
 #fps-counter {color:var(--signal);background:#080d17cb;font:12px monospace;min-width:72px;text-align:center}
 .npc-loot-card {margin:5px 0}
@@ -535,7 +569,8 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
     border-radius:5px;box-shadow:0 24px 80px #020510bd,0 0 0 4px #090f20,inset 0 0 0 3px #ffffff06;
 }
 #leave-dungeon::backdrop {background:#030717ac;backdrop-filter:blur(4px)}
-#leave-dungeon .leave-landscape {aspect-ratio:196/56;background:center/contain no-repeat url("assets/refugio.svg")}
+#leave-dungeon{overflow:visible}
+#leave-portrait{display:block;width:min(210px,34vh);height:auto;margin:-9vh auto 0;pointer-events:none}
 .leave-destination {display:none}
 .leave-home .leave-destination {
     display:flex;align-items:center;justify-content:center;gap:10px;margin:10px auto;
@@ -601,22 +636,27 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #windows :is(#character-shop,#dungeon-dashboard) {flex:none;height:auto;width:min(595px,94vw);padding:12px!important;background:var(--panel-bg)!important;border:1px solid var(--edge)!important;pointer-events:auto}
 #windows #dungeon-list {display:grid;grid-template-columns:minmax(0,1fr);max-height:60vh;overflow:auto;gap:8px}
 #windows #start-shop-window {max-height:58vh;display:grid}
-#equip-view {position:relative;flex:none}
-#equip-view #equip-body {grid-template-columns:44px 44px 94px 44px 44px;grid-template-rows:repeat(6,44px);gap:5px}
-#equip-view #equip-body > :not([data-zone]) {display:none}
-#equip-view #equip-body > [data-zone] {grid-column:1}
-#equip-view #equip-body > :is([data-slot="5"],[data-slot="8"],[data-slot="11"],[data-slot="14"],[data-slot="17"]) {grid-column:5}
-#equip-view #equip-body > [data-slot="1"] {grid-area:1/3;justify-self:center}
-#equip-view #equip-body > [data-slot="4"] {grid-area:1/2}
-#equip-view #equip-body > [data-slot="7"] {grid-area:1/4}
-#equip-view #equip-body > :is([data-slot="3"],[data-slot="5"]) {grid-row:2}
-#equip-view #character-portrait {position:absolute;top:49px;left:49px;width:192px;height:240px;margin:0;pointer-events:none}
-@media(max-width:690px){#equip-layout{flex-direction:column-reverse}#ui #top-buttons{max-width:95vw;margin-top:38px}}
+:is(#equip-view,#inspect-equip-view) {position:relative;flex:none}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) {grid-template-columns:44px 44px 94px 44px 44px;grid-template-rows:repeat(6,44px);gap:5px}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > :not([data-zone]) {display:none}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > [data-zone] {grid-column:1}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > :is([data-slot="5"],[data-slot="8"],[data-slot="11"],[data-slot="14"],[data-slot="17"]) {grid-column:5}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > [data-slot="1"] {grid-area:1/3;justify-self:center}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > [data-slot="4"] {grid-area:1/2}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > [data-slot="7"] {grid-area:1/4}
+:is(#equip-view,#inspect-equip-view) :is(#equip-body,#inspect-equip-body) > :is([data-slot="3"],[data-slot="5"]) {grid-row:2}
+:is(#equip-view,#inspect-equip-view) :is(#character-portrait,#inspect-character-portrait) {position:absolute;top:49px;left:49px;width:192px;height:240px;margin:0;pointer-events:none}
+@media(max-width:690px){:is(#equip-layout,#inspect-equip-layout){flex-direction:column-reverse}#ui #top-buttons{max-width:95vw;margin-top:38px}}
 
 #network-control.boost-benefit:disabled {color:#78f7ac;opacity:1}
-#craft-job[data-state=ready]{background:#163944;border-color:#72e6ff}
-#craft-job[data-state=ready] #craft-job-state{color:#80e7ff}
-#craft-collect{background:#26794a;color:white;padding:9px}
+#craft-panel #craft-collect {
+    display:grid;grid-template-columns:minmax(0,1fr) 18px;align-content:center;gap:2px 6px;
+    padding:3px 8px;background:#176346;border:1px solid #398666;color:white;
+    text-align:left;white-space:normal;overflow-wrap:anywhere;font:12px/14px 'Segoe UI',sans-serif;
+}
+#print-output-name {font-size:13px;color:white;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#craft-collect svg {grid-column:2;grid-row:1/3;align-self:center}
+#craft-panel #craft-collect:hover:not(:disabled) {background:#1a7652;border-color:#83dbb4}
 #craft-job[data-state=paused]{background:#492026;border-color:#ff7070}
 #craft-job[data-state=paused] #craft-job-state{color:#ff9696}
 #craft-resume{background:#8d3338;color:white;padding:8px}
@@ -695,7 +735,7 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #manual-recycle-status{margin-top:5px;text-align:center;font-size:12px;color:var(--signal)}
 
 #welcome-tip b{color:#8aeeff;font:bold 11px monospace;letter-spacing:1.5px;margin-right:10px}
-#welcome-releases{position:absolute;top:68px;right:28px;z-index:5;pointer-events:auto;max-height:calc(50dvh - 85px);overflow:auto;text-align:left;font:12px/1.45 'Segoe UI',sans-serif;color:#d8e6ff}
+#welcome-releases{border-radius:6px;clip-path:inset(0 round 6px);position:absolute;top:68px;right:28px;z-index:5;pointer-events:auto;max-height:calc(50dvh - 85px);overflow:auto;text-align:left;font:12px/1.45 'Segoe UI',sans-serif;color:#d8e6ff}
 #welcome-releases details{margin:0 0 5px auto;width:max-content;background:#081329ed;border:1px solid #94bdff58;border-radius:6px;max-width:min(272px,88vw)}
 #welcome-releases details[open]{width:min(272px,88vw)}
 #welcome-releases summary{cursor:pointer;padding:10px 14px;color:#c4e6ff;font:bold 11px monospace;text-transform:uppercase;letter-spacing:1px}
@@ -727,8 +767,24 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #inventory-panels #character-shop {order:-2}
 #drop-name {position:fixed;transform:translate(-50%,-100%);pointer-events:none;z-index:12;
     padding:5px 9px;background:var(--panel-bg);border:1px solid var(--edge);color:white;font:12px monospace}
-#craft-queue:not([hidden]) {display:flex;gap:6px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;font:12px/1.6 monospace}
-#craft-queue span {flex:none;white-space:nowrap;padding:2px 8px;border-radius:5px;background:#103348;color:#8de4ff}
+#craft-queue:not([hidden]) {
+    --row:68px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:var(--row);gap:4px;align-content:start;
+    max-height:calc(2 * var(--row) + 4px);overflow:hidden auto;overscroll-behavior:contain;
+    scrollbar-width:thin;font:600 12px/15px 'Segoe UI',sans-serif;
+}
+#craft-queue > div {
+    display:grid;grid-template-columns:minmax(0,1fr) 24px 24px;grid-template-rows:30px 24px;
+    gap:2px 4px;padding:5px 7px;background:#142024;border:1px solid #35464a;color:#edf5f4;align-items:center;
+}
+#craft-queue span {grid-column:1/-1;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#craft-queue strong {color:#aac8c3;font:12px monospace}
+#craft-panel #craft-queue button {margin:0;padding:0;width:24px;height:24px;background:#1e3034;color:#def1ef;border:1px solid #476064;font:16px/1 sans-serif;cursor:pointer}
+#craft-panel #craft-queue button:hover {border-color:currentColor;color:white}
+#craft-panel #craft-queue button:last-child:hover {color:#ffaaa5}
+@media (max-width:520px) {
+    #print-layout:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+}
 
 #windows #dungeon-dashboard {width:min(900px,95vw);max-height:85vh}
 .room-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
@@ -825,3 +881,57 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 .visit-journal summary{cursor:pointer;font-weight:bold}
 .visit-journal .visit-clock{white-space:pre-line}
 @media(max-width:690px){.visit-journal{font-size:10px;max-height:24dvh}}
+
+#power-modes button[data-mode=current]{flex:2;opacity:1}
+#inventory-panels:has(#craft-panel:not([hidden])),#inventory-panels #storage-panels{pointer-events:none}
+#inventory-panels .window{pointer-events:auto}
+
+#expedition{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;z-index:125;font:600 12px system-ui;color:#fff;text-shadow:0 2px 4px black;pointer-events:none;white-space:nowrap}
+#expedition button{pointer-events:auto}
+#expedition>div{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;max-width:96vw;width:max-content;margin:auto}
+#expedition label{display:flex;align-items:center;gap:6px}
+#expedition small{color:#ffe3ae;font-size:12px}
+#expedition b{display:block;width:28px;height:28px;filter:drop-shadow(0 2px 3px #000)}
+#expedition strong{display:block}
+@media(max-width:1710px){#expedition{top:42px}}
+@media(max-width:640px){#expedition>div{gap:4px 8px}#expedition small{width:100%}}
+#expedition-bag{width:max-content;height:auto;align-self:flex-start}
+#bag-panel[hidden]+#expedition-bag{display:none}
+#expedition-slots{display:grid;grid-template-columns:repeat(2,44px);gap:4px}
+#expedition-slots .slot{position:relative;width:44px;height:44px;box-sizing:border-box;display:grid;place-items:center}
+#expedition-bag small{display:block;max-width:98px;margin-top:6px;color:#edd9af}
+#expedition button,#priorities button{background:#1b3a45;border:1px solid #69c9d2;color:#dbfcff;padding:5px;margin:3px;cursor:pointer}
+#expedition progress{width:clamp(62px,8vw,110px);accent-color:#69e6ff}
+#expedition label+label progress{accent-color:#ffc05c}
+#sandstorm{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity 1.35s ease;
+    background:radial-gradient(circle var(--radius,64vmin),#ffe4a312,transparent 12%,#18142015 31%,#100d1655 53%,#100d16ac 76%,#0c0b11 100%)}
+#sandstorm.wind{opacity:1}
+#sandstorm::after{content:'';position:absolute;inset:0;background:#040407;opacity:var(--dark,0)}
+.interrupted{position:fixed;transform:translate(-50%,-100%);color:#ffbf62;font:bold 21px system-ui;text-shadow:0 2px 3px black,0 0 6px #ab2400;pointer-events:none;white-space:nowrap;z-index:3}
+#feedback-board {width:min(420px,85vw);background:#111;color:white;border:1px solid #888;padding:16px}
+#feedback-board::backdrop {background:#000a}
+#feedback-close {float:right}
+#feedback-board h2 {margin:0 0 12px;font-size:18px}
+#feedback-list {max-height:40vh;overflow:auto;user-select:text}
+#feedback-list article {white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0;border-top:1px solid #444}
+#feedback-list small {display:block;color:#aaa;margin-bottom:4px}
+#feedback-board textarea {display:block;width:100%;box-sizing:border-box;margin:12px 0;resize:vertical;background:#222;color:white;padding:8px}
+#feedback-board [role=status] {font-size:12px}
+
+#inventory-panels:has(#inspect-panel:not([hidden])) {overflow-x:auto;pointer-events:auto}
+#inventory-panels:has(#inspect-panel:not([hidden])) > :is(#equip-panel,#inspect-panel) {order:-5}
+#inspect-panel .window-title {display:flex;align-items:center;justify-content:space-between}
+#inspect-name {max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#inspect-panel .slot {cursor:default}
+#inspect-button,#combat-history summary {font-size:11px;cursor:pointer}
+#combat-history {font-size:12px;line-height:1.5}
+#combat-log {max-height:32vh;overflow:auto;font-weight:400}
+#combat-log .peak {font-weight:700;text-decoration:underline}
+
+#priorities .collector-row {display:flex;gap:4px;width:100%;flex-wrap:nowrap}
+.collector-row button:first-child {flex:1}
+
+#salvage-panel {width:max-content;height:auto;order:-6}
+#salvage-panel .window-title {display:flex;align-items:center;justify-content:space-between}
+#salvage-slots {display:grid;grid-template-columns:repeat(3,44px);gap:5px;margin:8px 0}
+#salvage-all,#salvage-space {display:block;width:100%;margin-top:5px;text-align:center}

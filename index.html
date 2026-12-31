@@ -42,6 +42,7 @@
     <script src="services.js"></script>
     <script src="walls.js"></script>
     <script src="desert.js"></script>
+    <script src="expedition.js"></script>
     <script src="technology.js"></script>
     <script defer src="mobile.js"></script>
     <script defer src="social.js"></script>
@@ -280,14 +281,14 @@
         /* Avisos dentro del juego (reemplazan a los alert del navegador). */
         #toast, #error-toast {
             position: fixed;
-            bottom: 110px;
+            top: max(56px, env(safe-area-inset-top));
             left: 50%;
             transform: translateX(-50%);
             background: #000000;
             border: 1px solid #ffffff;
             color: #ffffff;
             font-family: monospace;
-            font-size: 12px;
+            font-size: 15.6px;
             padding: 6px 12px;
             z-index: 200;
             pointer-events: none;
@@ -525,10 +526,10 @@
         }
         /* Ventana de equipo: slots con forma de cuerpo (cabeza arriba, pecho al
            medio, hombros/brazos/piernas/pies a los lados). */
-        #equip-layout { display: flex; align-items: flex-start; gap: 6px; }
+        #equip-layout, #inspect-equip-layout { display: flex; align-items: flex-start; gap: 6px; }
         #equip-stats { flex: 0 0 142px; font-size: 10px; line-height: 1.45; }
         #equip-stats div { white-space: nowrap; }
-        #equip-body {
+        #equip-body, #inspect-equip-body {
             display: grid;
             grid-template-columns: repeat(3, 44px);
             grid-auto-rows: 44px;
@@ -1087,9 +1088,22 @@
 <body>
     <div id="toast" role="status" hidden></div>
     <div id="error-toast" role="alert" hidden></div>
+    <dialog id="feedback-board" aria-labelledby="feedback-title">
+        <button type="button" aria-label="Cerrar" id="feedback-close">×</button>
+        <h2 id="feedback-title"></h2>
+        <div id="feedback-list"></div>
+        <form>
+            <textarea required maxlength="600" rows="3" aria-label="Mensaje público" placeholder="Mensaje público · Evitá incluir datos personales"></textarea>
+            <button>Publicar</button>
+            <span role="status"></span>
+        </form>
+    </dialog>
+    <script defer src="feedback.js"></script>
     <div id="login-modal">
         <div class="modal-content welcome-content">
             <div id="welcome-tools">
+                <button type="button" data-feedback="bugs">Bugs</button>
+                <button type="button" data-feedback="ideas">Ideas</button>
                 <button id="settings-toggle" type="button" aria-controls="color-filter-panel" aria-expanded="false" aria-label="Configuración">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>
                     <span>Configuración</span>
@@ -1253,6 +1267,7 @@
                 <div class="window-title">PANTALLA, CÁMARA Y AUDIO</div>
                 <div class="form-fields" id="display-fields">
                     <button id="fullscreen-toggle" type="button">Pantalla completa</button>
+                    <label>Edificios <select id="building-trigger"><option value="click">Al hacer clic</option><option value="hover">Al pasar el mouse</option></select></label>
                     <label><input type="checkbox" id="show-fps"> Mostrar FPS durante la partida</label>
                     <div><label for="sound-volume">Volumen del juego</label> <input id="sound-volume" type="range" min="0" max="100" value="55"> <span id="sound-value">55%</span></div>
                     <div><label for="effects-volume">Efectos de sonido</label> <input id="effects-volume" type="range" min="0" max="100" value="100"> <span id="effects-value">100%</span></div>
@@ -1274,6 +1289,8 @@
                     <div><label for="visual-shadow-quality">Sombras:</label> <select id="visual-shadow-quality"><option value="low">Baja</option><option value="medium" selected>Media</option><option value="high">Alta</option></select></div>
                     <div><label for="render-scale">Resoluci&oacute;n:</label> <input type="range" id="render-scale" min="50" max="150" step="5" value="100" /> <span id="render-scale-v">100%</span></div>
                     <div><label for="visual-ambient">Luz ambiente:</label> <input type="range" id="visual-ambient" min="50" max="150" step="5" value="100" /> <span id="visual-ambient-v">100%</span></div>
+                    <div><label for="neon-color">Neón de esquina</label> <input type="color" id="neon-color" value="#31edff" /></div>
+                    <div><label for="neon-range">Alcance neón</label> <input type="range" id="neon-range" min="0" max="250" step="5" value="100" /> <span id="neon-range-v">100%</span></div>
                 </div>
                 <div id="color-filter-actions">
                     <button id="filter-preset" type="button">DESIERTO</button>
@@ -1324,19 +1341,40 @@
                         <div class="point-rows"></div>
                     </details>
                 </div>
+                <div class="window" id="inspect-panel" hidden>
+                    <div class="window-title"><span id="inspect-name"></span><button id="inspect-close" aria-label="Cerrar inspección">×</button></div>
+                </div>
                 <div class="window" id="craft-panel" hidden>
-                    <div class="window-title">IMPRESORA 3D <span id="craft-progress"></span><button onclick="setWindowVisible('craft-panel',false)">×</button></div>
-                    <div id="craft-job" hidden>
-                        <div id="craft-job-icon"></div>
-                        <div class="craft-job-info">
-                            <strong id="craft-job-name"></strong>
-                            <span id="craft-job-state"></span>
-                            <progress id="craft-timer" aria-label="Progreso de impresión" hidden></progress>
+                    <div class="window-title"><span id="printer-name">IMPRESORA 3D</span><button id="printer-next" title="Siguiente impresora cercana" aria-label="Siguiente impresora cercana">→</button><span id="craft-progress"></span><button onclick="setWindowVisible('craft-panel',false)">×</button></div>
+                    <div id="print-layout">
+                    <div id="print-outputs">
+                        <div id="craft-job" hidden>
+                            <div id="craft-job-icon"></div>
+                            <div class="craft-job-info">
+                                <strong id="craft-job-name"></strong>
+                                <span id="craft-job-state"></span>
+                                <progress id="craft-timer" aria-label="Progreso de impresión" hidden></progress>
+                            </div>
+                            <button id="craft-resume" hidden>REANUDAR</button>
                         </div>
-                        <button id="craft-resume" hidden>REANUDAR</button>
-                        <button id="craft-collect" hidden>RECOLECTAR</button>
+                        <div id="print-ready" hidden>
+                            <div id="print-output-icon"></div>
+                            <button id="craft-collect">
+                                <strong id="print-output-name"></strong>
+                                <span>Recolectar</span>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+                                </svg>
+                            </button>
+                            <div id="print-picker" hidden>
+                                <button id="print-prev" aria-label="Resultado anterior">‹</button>
+                                <span id="print-position" aria-live="polite"></span>
+                                <button id="print-next" aria-label="Resultado siguiente">›</button>
+                            </div>
+                        </div>
                     </div>
-                    <div id="craft-queue" hidden></div>
+                    <div id="craft-queue" aria-label="Trabajos en cola" hidden></div>
+                    </div>
                     <div id="craft-tabs" role="group" aria-label="Categorías de fabricación">
                         <button data-group="basic">Esenciales</button>
                         <button data-group="tech">Tecnología</button>
@@ -1347,12 +1385,18 @@
                     </div>
                     <div id="craft-layout">
                         <div id="recipe-list">
-                            <input type="search" id="craft-search" placeholder="Buscar receta" aria-label="Buscar receta" autocomplete="off">
+                            <div class="recipe-search"><button id="favorite-filter" aria-label="Solo favoritas" title="Solo favoritas">★</button>
+                            <input type="search" id="craft-search" placeholder="Buscar receta" aria-label="Buscar receta" autocomplete="off"></div>
                             <div id="craft-recipes"></div>
                         </div>
                         <div id="craft-detail">
+                            <button id="recipe-star" type="button" aria-label="Receta favorita" aria-pressed="false" hidden>
+                                <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 2 15 8.5 22 9.3 16.8 14.2 18.2 21.4 12 17.8 5.8 21.4 7.2 14.2 2 9.3 9 8.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
                             <div class="recipe-heading"><div id="craft-selected-name">Elegí una receta</div><button id="craft-back" hidden>Volver</button></div>
-                            <div class="craft-caption" id="craft-material-label">MATERIALES · EN MOCHILA / NECESARIOS</div>
+                            <div class="craft-caption" id="craft-material-label">MATERIALES · MOCHILA + IMPRESORAS / NECESARIOS</div>
                             <div id="craft-ingredients"></div>
                             <div id="craft-result-row">
                                 <div class="craft-caption">RESULTADO</div>
@@ -1373,6 +1417,17 @@
                     <div class="slots" id="bag-window"></div>
                     <button id="manual-recycle" type="button" style="width:100%;margin-top:8px">RECICLAR A MANO</button>
                     <div id="manual-recycle-status" role="status" hidden></div>
+                </div>
+                <div class="window" id="salvage-panel" hidden>
+                    <div class="window-title">CAJA <button id="salvage-close" aria-label="Cerrar caja">×</button></div>
+                    <div class="slots" id="salvage-slots"></div>
+                    <button id="salvage-all">Recoger todo</button>
+                    <small id="salvage-space"></small>
+                </div>
+                <div class="window" id="expedition-bag" hidden>
+                    <div class="window-title">EXPEDICIÓN</div>
+                    <div class="slots" id="expedition-slots"></div>
+                    <small></small>
                 </div>
                 <div id="storage-panels">
                     <div id="recycler-panel" class="window" hidden>
@@ -1587,6 +1642,7 @@
 <div class="skill-toggles">
 <label>Objetivo <select id="skill-mode"><option value="target">Al objetivo</option><option value="self">A mí mismo</option><option value="free">Objetivo libre</option><option value="party">Grupo</option></select></label>
 <label><input type="checkbox" id="skill-stay"> Quedar quieto</label>
+<label><input type="checkbox" id="skill-cleanse"> Quitar aturdimiento y silencio</label>
 <label><input type="checkbox" id="skill-interrupt"> Interrumpir lanzamiento del objetivo</label>
 <label><input type="checkbox" id="skill-travel"> Desplazamiento</label>
 <label><input type="checkbox" id="skill-approach"> Acercarse hasta estar en rango</label>
@@ -1684,7 +1740,7 @@
         <div id="party-frames"></div>
         <div id="drop-name" hidden></div>
         <dialog id="leave-dungeon" aria-labelledby="leave-title">
-            <div class="leave-landscape" aria-hidden="true"></div>
+            <canvas id="leave-portrait" width="400" height="300" aria-hidden="true"></canvas>
             <div class="leave-destination">Selección de personajes</div>
             <h2 id="leave-title">¿Quieres cambiar de personaje?</h2>
             <div class="leave-actions">
@@ -1696,6 +1752,7 @@
             <div id="loot-cards"><div id="loot-results"></div><div id="loot-queue"></div></div>
             <div id="bottom-panels">
                 <div id="player-info-panel">
+                    <details id="combat-history"><summary>DAÑO RECIBIDO</summary><div id="combat-log"></div></details>
                     <div id="skill-recharges"></div>
                     <div id="player-effects" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;"></div>
                     <div><span class="level">LVL <span id="player-level">1 · R0</span></span> <span id="player-tag"></span></div>
@@ -1716,6 +1773,7 @@
                         </span>
                         <div id="npc-aggro"></div><div id="npc-timers"></div>
                     </div>
+                    <button id="inspect-button" hidden>INSPECCIONAR</button>
                     <div id="selected-status-row" hidden>Estado: <span id="selected-status"></span></div>
                 </div>
             </div>
@@ -1745,9 +1803,9 @@
         <div id="world-item-actions">
         <button id="network-control" hidden></button>
         <div id="power-modes" role="group" aria-label="Regulador de consumo" hidden>
-            <button data-mode="Eco" title="Eco · Consumo por segundo" aria-label="Eco, consumo −60%">−60%</button>
-            <button data-mode="Normal" title="Normal · Consumo por segundo" aria-label="Normal, consumo 0%">0%</button>
-            <button data-mode="Deporte" title="Deporte · Consumo por segundo" aria-label="Deporte, consumo +100%">+100%</button>
+            <button data-mode="down" aria-label="Bajar consumo">−</button>
+            <button data-mode="current" title="Volver al consumo normal">0%</button>
+            <button data-mode="up" aria-label="Subir consumo">+</button>
         </div>
         <select id="restart-percent" aria-label="Carga para el autoencendido" title="Reanudar al alcanzar esta carga" hidden></select>
         <button id="pause-machine" hidden>PAUSAR</button>
@@ -1892,8 +1950,11 @@
                 const saved = snap.val() || {};
                 for (const def of Object.values(saved)) Astra.migrateHarvest(def);
                 defs = withStarterGear(saved);
+                globalThis.Expedition?.addRewards(defs,Dungeon.settings.maxLevel);
                 for (const [id,base] of Object.entries(Astra.catalog)) {
                     defs[id] = {...base,...saved[id]};
+                    if(base.decorative) defs[id].sightBonus=0;
+                    if(base.utility==='relay') defs[id].noHitbox=false;
                 }
                 delete defs['astra-red-meter'];
                 delete defs['astra-red-sensor'];
@@ -2034,6 +2095,7 @@
         const MAX_CAMERA_DISTANCE_RATIO = .8;
         const ENTRY_ZOOM_SECONDS = .9;
         let cameraZoom = MAX_CAMERA_DISTANCE_RATIO;
+        let desertZoomBlend=0;
         let entryZoomElapsed = null;
         const COLOR_FILTER_DEFAULTS = { enabled: true, sepia: 35, saturate: 82, brightness: 104, contrast: 96, hue: -5 };
         let colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS);
@@ -2041,7 +2103,7 @@
             const savedFilter = JSON.parse(localStorage.getItem('reset_color_filter') || 'null');
             if (savedFilter && typeof savedFilter === 'object') colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS, savedFilter);
         } catch (error) {}
-        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'medium', renderScale: 100, ambient: 100, zoomSpeed:100, fps:false, antialias:false };
+        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'medium', renderScale: 100, ambient: 100, neonColor:'#31edff', neonRange:100, zoomSpeed:100, buildingHover:false, fps:false, antialias:false };
         const SHADOW_MAP_SIZES = { low: 512, medium: 1024, high: 2048 };
         let visualSettings = Object.assign({}, VISUAL_SETTINGS_DEFAULTS);
         try {
@@ -2050,9 +2112,12 @@
                 if (Object.prototype.hasOwnProperty.call(SHADOW_MAP_SIZES, savedVisualSettings.shadowQuality)) {
                     visualSettings.shadowQuality = savedVisualSettings.shadowQuality;
                 }
+                visualSettings.buildingHover = savedVisualSettings.buildingHover === true;
                 visualSettings.fps = savedVisualSettings.fps === true;
                 visualSettings.antialias = savedVisualSettings.antialias === true;
                 visualSettings.zoomSpeed = Math.max(25,Math.min(200,Number(savedVisualSettings.zoomSpeed)||100));
+                if(/^#[0-9a-f]{6}$/i.test(savedVisualSettings.neonColor)) visualSettings.neonColor=savedVisualSettings.neonColor;
+                if(Number.isFinite(savedVisualSettings.neonRange)) visualSettings.neonRange=Math.max(0,Math.min(250,savedVisualSettings.neonRange));
                 const renderScale = Number(savedVisualSettings.renderScale);
                 if (Number.isFinite(renderScale)) visualSettings.renderScale = Math.max(50, Math.min(150, renderScale));
                 const ambient = Number(savedVisualSettings.ambient);
@@ -2110,10 +2175,12 @@
             if (hemisphereLightRef) hemisphereLightRef.intensity = 0.5 * visualSettings.ambient / 100;
             const shadowQuality = document.getElementById('visual-shadow-quality');
             if (shadowQuality) shadowQuality.value = visualSettings.shadowQuality;
+            document.getElementById('building-trigger').value = visualSettings.buildingHover ? 'hover' : 'click';
             document.getElementById('show-fps').checked = visualSettings.fps;
             document.getElementById('antialias').checked=visualSettings.antialias;
             document.getElementById('fps-counter').hidden = !visualSettings.fps;
-            [['zoom-speed',visualSettings.zoomSpeed,'%'],['render-scale', visualSettings.renderScale, '%'], ['visual-ambient', visualSettings.ambient, '%']].forEach(([id, value, suffix]) => {
+            document.getElementById('neon-color').value=visualSettings.neonColor;
+            [['neon-range',visualSettings.neonRange,'%'],['zoom-speed',visualSettings.zoomSpeed,'%'],['render-scale', visualSettings.renderScale, '%'], ['visual-ambient', visualSettings.ambient, '%']].forEach(([id, value, suffix]) => {
                 const input = document.getElementById(id);
                 const label = document.getElementById(id + '-v');
                 if (input) input.value = String(value);
@@ -2125,8 +2192,11 @@
             applyVisualSettings();
         }
         function readVisualSettingsFromUI() {
+            visualSettings.buildingHover = document.getElementById('building-trigger').value === 'hover';
             visualSettings.fps = document.getElementById('show-fps').checked;
             visualSettings.antialias=document.getElementById('antialias').checked;
+            visualSettings.neonColor=document.getElementById('neon-color').value;
+            visualSettings.neonRange=Number(document.getElementById('neon-range').value);
             visualSettings.zoomSpeed = Number(document.getElementById('zoom-speed').value);
             const shadowQuality = document.getElementById('visual-shadow-quality');
             const renderScale = Number((document.getElementById('render-scale') || {}).value);
@@ -3180,7 +3250,11 @@
             document.addEventListener('fullscreenchange',()=>{
                 full.textContent=document.fullscreenElement?'Salir de pantalla completa':'Pantalla completa';
             });
-            document.getElementById('zoom-speed').oninput=readVisualSettingsFromUI;
+            for(const id of ['zoom-speed','neon-color','neon-range']) document.getElementById(id).oninput=readVisualSettingsFromUI;
+            document.getElementById('building-trigger').onchange=()=>{
+                dismissWorldControls();
+                readVisualSettingsFromUI();
+            };
             document.getElementById('show-fps').onchange=readVisualSettingsFromUI;
             document.getElementById('antialias').onchange=readVisualSettingsFromUI;
             document.getElementById('settings-reset').onclick=()=>{
@@ -3422,6 +3496,7 @@
                         document.getElementById('leave-cancel').textContent=home?'No':'Elegir personaje';
                         document.getElementById('leave-confirm').textContent=home?'Sí':'Volver a mi refugio';
                         prompt.showModal();
+                        globalThis.drawCharacterPortrait?.(players[myId],true);
                         return;
                     }
                     closeTopWindow();
@@ -3535,7 +3610,6 @@
             
             try {
                 initUIEvents();
-                openPanel(document.getElementById('bag-panel'));
                 connectWorkshop();
                 connectEnergy(Dungeon.isLobby(activeDungeonId)?Dungeon.lobby(currentUser.id):null);
                 characterLoadPromise = loadCharacterTemplate();
@@ -3589,6 +3663,8 @@
                 Object.entries(playersSnapshot.val() || {}).forEach(([id, player]) => syncPlayerFromDb(id, player));
                 floorHeightsVersion++;
                 rebuildItems();
+                if(!Object.values(items).some(m=>m.ownerId===myId && m.location?.type==='world' && (m.craftStation || Astra.catalog[m.defId]?.craftStation)))
+                    openPanel(document.getElementById('bag-panel'));
                 trackBagReceipts([...getZoneItems('bag'),...getZoneItems('equip')]);
                 const equipped = Object.values(instances).filter(i => i?.equipped && i.ownerId === myId);
                 await Promise.all(equipped.map(i => {
@@ -3662,7 +3738,7 @@
             el.textContent = String(msg);
             el.hidden = false;
             clearTimeout(toastTimers[id]);
-            toastTimers[id] = setTimeout(() => { el.hidden = true; }, 2600);
+            toastTimers[id] = setTimeout(() => { el.hidden = true; }, 5200);
         }
         function applyPlateOffsets() {
             Object.values(players).forEach((p) => {
@@ -4040,6 +4116,7 @@ function connectFirebaseMultiplayer() {
             }
             actor.lastDamageAt=Math.max(actor.lastDamageAt||0,hit);
             actor.shield=shield;
+            if(id===myId) actor.combatLog=p.combatLog || [];
             actor.revivedAt=p.revivedAt||0;
             actor.protectedUntil=p.protectedUntil||0;
             actor.activePassives=p.activePassives||null;
@@ -4167,6 +4244,7 @@ function connectFirebaseMultiplayer() {
         // Posición propia: se publica solo x/y/z, a baja frecuencia. Firebase no
         // guarda ni calcula trayectorias; cada cliente simula su propio movimiento.
         function syncMyPosition(force = false) {
+            if(globalThis.Expedition?.active) return;
             const me = players[myId];
             if (!myRef || !me) return;
             const nowMs = Date.now();
@@ -4221,6 +4299,11 @@ function connectFirebaseMultiplayer() {
 
         function npcLineBlocked(a,b,radius=0) {
             const grid=radius ? obstacleGrid : coverGrid;
+            if(a.expedition){
+                const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.5);
+                for(let i=1;i<=steps;i++) if(hasFloorAt(a.x+(b.x-a.x)*i/steps,a.z+(b.z-a.z)*i/steps)) return true;
+                return desertRockBlocks(a,b.x,b.z,radius);
+            }
             return crossesFloorEdge(a,b) || grid.crosses(a,b,radius);
         }
 
@@ -4238,7 +4321,7 @@ function connectFirebaseMultiplayer() {
             const point=k=>{
                 if(k===startKey) return start;
                 const c=parse(k);
-                return {x:toWorld(c.cx),z:toWorld(c.cz)};
+                return {x:toWorld(c.cx),z:toWorld(c.cz),expedition:start.expedition};
             };
             const maxDist = Math.hypot(goal.x - start.x, goal.z - start.z);
             const maxSteps = 420;
@@ -4303,9 +4386,11 @@ function connectFirebaseMultiplayer() {
 
         function separateNpc(enemy,group){
             let x=0,z=0;
-            for(const other of Object.values(group)){
+            for(const other of Array.isArray(group)?group:Object.values(group)){
                 if(!other || other.id===enemy.id || other.isDummy || !(other.health>0)) continue;
-                const dx=enemy.x-other.x,dz=enemy.z-other.z,d=Math.hypot(dx,dz);
+                const dx=enemy.x-other.x,dz=enemy.z-other.z;
+                if(Math.abs(dx)>=1.35 || Math.abs(dz)>=1.35) continue;
+                const d=Math.hypot(dx,dz);
                 if(d>=1.35) continue;
                 const strength=(1.35-d)*.5;
                 x+=strength*(d?dx/d:enemy.id<other.id?-1:1);
@@ -4317,9 +4402,10 @@ function connectFirebaseMultiplayer() {
             return {x:enemy.x+x*scale,z:enemy.z+z*scale};
         }
 
-        function npcNextStep(enemy, tx, tz, step, radius) {
+        function npcNextStep(enemy, tx, tz, step, radius, neighbors) {
             const start={x:enemy.x,z:enemy.z}, goal={x:tx,z:tz};
-            if(blockedByHitbox(start.x,start.z,radius) || crossesFloorEdge(start,start)){
+            if(enemy.expedition) start.expedition=true;
+            if(!enemy.expedition && (blockedByHitbox(start.x,start.z,radius) || crossesFloorEdge(start,start))){
                 const safe=nearestSafeNpcPoint(start,radius);
                 return safe || start;
             }
@@ -4344,13 +4430,14 @@ function connectFirebaseMultiplayer() {
             const scale=Math.min(1,step/(Math.hypot(dx,dz)||1));
             const point={x:start.x+dx*scale,z:start.z+dz*scale};
             if(typeof enemies!=='undefined'){
-                const offset=separateNpc({...enemy,...point},enemies);
+                const offset=separateNpc({...enemy,...point},neighbors || enemies);
                 if(offset && !npcLineBlocked(start,offset,radius)) return offset;
             }
             return point;
         }
 
         function setMoveTarget(point) {
+            if(globalThis.Expedition?.sealed) return;
             if(globalThis.arenaMode?.stage==='freeze') return;
             ensureMoveMarker();
             const me = players[myId];
@@ -4394,6 +4481,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function updateMovement() {
+            if(globalThis.Expedition?.sealed) return;
             if(globalThis.arenaMode?.stage==='freeze') return stopMovement(false);
             if (!myId || !players[myId] || !myRef) return;
             const me = players[myId];
@@ -4432,6 +4520,7 @@ function connectFirebaseMultiplayer() {
             const dist = Math.hypot(dx, dz);
             if (!Number.isFinite(dist)) { stopMovement(false); return; }
             if (dist <= 0.05) {
+                if(globalThis.Expedition?.outside && hasFloorAt(moveTarget.x,moveTarget.z)) return stopMovement(false);
                 me.x = moveTarget.x;
                 me.z = moveTarget.z;
                 me.y = terrainHeightAt(me.x, me.z);
@@ -4459,7 +4548,9 @@ function connectFirebaseMultiplayer() {
             // Un punto es caminable si no toca un hitbox y tiene loseta pintada.
             // Si quien se mueve ya está en el vacío, se permite salir de él.
             const inVoidNow = !hasFloorAt(me.x, me.z);
-            const canStand = (x, z) => !lockedFloor(x,z) && !blockedByHitbox(x, z, 0.35) && (inVoidNow || hasFloorAt(x, z));
+            const canStand = (x, z) => globalThis.Expedition?.outside
+                ? !hasFloorAt(x,z) && !desertRockBlocks(me,x,z)
+                : !lockedFloor(x,z) && !blockedByHitbox(x, z, 0.35) && (inVoidNow || hasFloorAt(x, z));
 
             let nextX = me.x;
             let nextZ = me.z;
@@ -4489,7 +4580,7 @@ function connectFirebaseMultiplayer() {
             me.y = terrainHeightAt(me.x, me.z);
 
             const floorKey = tileKey(Math.floor(me.x / (CELL_SIZE * 4)), Math.floor(me.z / (CELL_SIZE * 4)));
-            if (floorKey !== me.lastFloorKey) {
+            if (!globalThis.Expedition?.active && floorKey !== me.lastFloorKey) {
                 me.lastFloorKey = floorKey;
                 updateFloorTiles();
             }
@@ -4549,7 +4640,7 @@ function connectFirebaseMultiplayer() {
             const startY=muzzle?.y ?? ((shooter.y||0)+.45);
 
             const id = db.ref('runtime/projectiles').push().key;
-            db.ref('runtime/projectiles/' + id).set({
+            const projectile={
                 id: id,
                 ownerId: myId,
                 targetId: targetId,
@@ -4577,7 +4668,9 @@ function connectFirebaseMultiplayer() {
                 startY: startY,
                 startZ: startZ,
                 createdAt: firebase.database.ServerValue.TIMESTAMP
-            });
+            };
+            if(target.expedition) return ensureProjectileMesh({...projectile,createdAt:serverNow()});
+            db.ref('runtime/projectiles/' + id).set(projectile);
         }
 
         function connectProjectiles() {
@@ -4594,7 +4687,7 @@ function connectFirebaseMultiplayer() {
         let passiveLabels='[]', passiveEnergyRate=0;
         let healWarningAt=0;
         function renderPassiveTags(active,me){
-            const labels=active.filter(({key,value})=>!(value>0 && (key==='healthRegen' && me.health>=me.maxHealth ||
+            const labels=active.filter(({key,value})=>!(value>0 && (key==='healthRegen' && (globalThis.Expedition?.outside || me.health>=me.maxHealth) ||
                 key==='energyRegen' && me.energy>=me.maxEnergy))).map(({id,name,key,value})=>{
                 if(key==='automatic') return [name,'Automática',id];
                 const amount=(value>0?'+':'')+Number(value.toFixed(2));
@@ -4649,7 +4742,7 @@ function connectFirebaseMultiplayer() {
                 scheduleRenderUI();
             }
             const healing=aura.heal+(bonus.healthRegen||0);
-            if(healingPending || !healing || now<nextDecorHeal || !(me.health>0 && (healing<0 || me.health<me.maxHealth))) return;
+            if((globalThis.Expedition?.outside && healing>0) || healingPending || !healing || now<nextDecorHeal || !(me.health>0 && (healing<0 || me.health<me.maxHealth))) return;
             nextDecorHeal=now+1000;
             healingPending=true;
             applyHealthRegen(me,myId).catch(error=>{
@@ -4673,7 +4766,7 @@ function connectFirebaseMultiplayer() {
                 regen=applyPassives({},actor).healthRegen||0;
                 const amount=regen+Astra.auraAt(actor,auraDevices,sight.visible,serverNow()).heal;
                 before=actor.health;
-                if(amount>=0 && before>=limit) return;
+                if(amount>=0 && (globalThis.Expedition?.outside || before>=limit)) return;
                 const next=Math.max(1,Math.min(limit,before+amount));
                 if(next!==before) return next;
             }
@@ -4689,7 +4782,11 @@ function connectFirebaseMultiplayer() {
             let initialEffects=true;
             if(globalThis.skillKit) setInterval(skillKit.tick,100);
             db.ref('runtime/effects').on('value', (snapshot) => {
-                effects = snapshot.val() || {};
+                const shared=snapshot.val() || {};
+                for(const [id,effect] of Object.entries(effects)){
+                    if(enemies[effect.targetId]?.expedition) shared[id]=effect;
+                }
+                effects = shared;
                 if(initialEffects) globalThis.skillKit?.resumePassives();
                 initialEffects=false;
                 applyNpcControl(getActiveEffectsFor(myId,'player'));
@@ -4703,6 +4800,7 @@ function connectFirebaseMultiplayer() {
                     const gone=ef?.unlimited && ef.targetType==='enemy' && ef.ownerId===myId &&
                         now-ef.startedAt>3000 && !enemies[ef.targetId];
                     if (expired || gone) {
+                        if(enemies[ef.targetId]?.expedition){delete effects[id];return;}
                         db.ref('runtime/effects/'+id).transaction(current =>
                             current && current.expiresAt===ef.expiresAt && current.startedAt===ef.startedAt && current.ownerId===ef.ownerId ? null : undefined);
                     }
@@ -4727,7 +4825,8 @@ function connectFirebaseMultiplayer() {
                                 const amount = mitigateDamage(Number(ef.dotDamage) || 0, ef.targetId, dotType);
                                 db.ref('players/' + ef.targetId).transaction((cur) => {
                                     if (!cur) return cur;
-                                    return shieldChange(cur,serverNow(),amount);
+                                    return shieldChange(cur,serverNow(),amount,'',0,0,
+                                        {npc:ef.npcSource && (enemies[ef.npcSource] || {}),attacker:players[ef.ownerId],type:dotType,attack:'Veneno'});
                                 });
                                 publishDamageNumber(t.x, (Number(t.y) || 0) + 0.4, t.z, amount, dotType === 'magic' ? '#c59cff' : '#ff6666', { damageType: dotType });
                             }
@@ -4755,6 +4854,7 @@ function connectFirebaseMultiplayer() {
 
             globalThis.gameAudio?.projectile(data,data.startX,data.startZ);
             const group=makeMissile(data.projectileFx);
+            group.userData.desert=!!enemies[data.targetId]?.expedition;
             group.position.set(Number(data.startX) || 0, Number.isFinite(Number(data.startY)) ? Number(data.startY) : 0.45, Number(data.startZ) || 0);
             scene.add(group);
 
@@ -4794,7 +4894,7 @@ function connectFirebaseMultiplayer() {
 
             const shot=projectiles[index];
             const target=shot.targetType==='enemy'?enemies[shot.targetId]:players[shot.targetId];
-            if(!blocked && target && (shot.applied || shot.damageOwner!==myId)) groundImpact({x:target.x,z:target.z,radius:shot.skillRadius,impactFx:shot.impactFx});
+            if(!blocked && target && (shot.applied || shot.damageOwner!==myId)) groundImpact({x:target.x,z:target.z,radius:shot.skillRadius,impactFx:shot.impactFx,desert:target.expedition});
             disposeVisual(shot.mesh);
             projectiles.splice(index, 1);
         }
@@ -4812,7 +4912,7 @@ function connectFirebaseMultiplayer() {
                 defense = Number(type === 'magic' ? stats.magicDefense : stats.physicalDefense) || 0;
             } else if (enemies[targetId]) {
                 const enemy = enemies[targetId];
-                const def = npcDefs[enemy.defId] || {};
+                const def = enemy.expedition ? enemy : npcDefs[enemy.defId] || {};
                 const field = type === 'magic' ? 'magicDefense' : 'physicalDefense';
                 defense = Number(def[field]) || Number(enemy[field]) || 0;
                 if (type === 'physical') defense += Number(def.defense) || Number(enemy.defense) || 0;
@@ -4869,6 +4969,7 @@ function connectFirebaseMultiplayer() {
                     if (Number(ef.stun) > 0) stunned = true;
                 }
             });
+            if(globalThis.Expedition?.outside && targetId===myId) slowFactor*=.7;
             return stunned ? 0 : slowFactor * movementSpeedFromBonus(moveSpeedPercent, MOVE_TUNE.moveBase);
         }
 
@@ -4893,6 +4994,7 @@ function connectFirebaseMultiplayer() {
         function damageEnemyById(targetId, amount, sourcePlayerId, meta) {
             const enemy = enemies[targetId];
             if (!enemy || !(Number(amount) > 0)) return false;
+            if(enemy.expedition && (!enemy.health || sourcePlayerId!==myId || !Expedition.outside)) return false;
             if(players[sourcePlayerId]){
                 const attacker=players[sourcePlayerId];
                 attacker.combatUntil=serverNow()+(attacker.character?.twoHanded?2000:6000);
@@ -4927,7 +5029,12 @@ function connectFirebaseMultiplayer() {
                     .then(() => announce('+' + gold + ' ORO', '#ffd34e', reward ? 0.42 : 0))
                     .catch(() => showToast('No se pudo guardar el oro.'));
             };
-            db.ref('enemies/' + targetId + '/health').transaction((current) => {
+            if(enemy.expedition){
+                enemy.health=newHealth;
+                if(!newHealth) Expedition.enemyDrop(enemy);
+                updateEnemyMesh(enemy);
+                if(selectedEnemyId===enemy.id) renderTargetPanel();
+            }else db.ref('enemies/' + targetId + '/health').transaction((current) => {
                 if (typeof current !== 'number' || current <= 0) return;
                 return Math.max(0, current - amount);
             }, (err, committed, snap) => {
@@ -5012,7 +5119,7 @@ function connectFirebaseMultiplayer() {
                         db.ref('enemies/'+pid+'/cast').transaction(c=>c?.start===start ? null : undefined);
                     }
                     effects[id] = effectData;
-                    db.ref('runtime/effects/' + id).set(effectData);
+                    if(!enemies[pid]?.expedition) db.ref('runtime/effects/' + id).set(effectData);
                 };
                 // Modificadores (slow, defensa, escudo, stun, regen...): un efecto.
                 if (modDuration > 0 && (hasMods || regen > 0)) {
@@ -5027,7 +5134,7 @@ function connectFirebaseMultiplayer() {
                         expiresAt: startedAt + modDuration * 1000
                     });
                     const statusTarget = targetType === 'enemy' ? enemies[pid] : players[pid];
-                    if (stun > 0) publishStatusText(statusTarget, 'STUN', '#f4c542');
+                    if (stun > 0) globalThis.markInterruption?.(pid,stun/1000);
                     if (ms < 0) publishStatusText(statusTarget, 'SLOW', '#5fd3ff');
                 }
                 // Veneno (DOT): efecto aparte con su propia duracion.
@@ -5095,7 +5202,9 @@ function connectFirebaseMultiplayer() {
                 if (!t || !(amount > 0)) return;
                 db.ref('players/' + pid).transaction((cur) => {
                     if (!cur) return cur;
-                    return shieldChange(cur,serverNow(),amount);
+                    return shieldChange(cur,serverNow(),amount,'',0,0,
+                        {npc:isNpcAttack && (enemies[projectile.enemyId] || {}),attacker:players[projectile.damageOwner || myId],
+                            type:damageType,attack:isNpcAttack?'Disparo':meta.crit?'Crítico':'Habilidad'});
                 });
                 const damageMeta = Object.assign({}, meta || {});
                 const damageColor = damageMeta.crit ? '#ff9f43' : (damageMeta.damageType === 'magic' ? '#c59cff' : '#ff6666');
@@ -5130,7 +5239,7 @@ function connectFirebaseMultiplayer() {
                 const target = projectile.targetType === 'enemy' ? enemies[projectile.targetId] : players[projectile.targetId];
 
                 if (!target || (projectile.skillId==='enemy' && (target.health<=0 || (target.protectedUntil && target.protectedUntil>serverNow()) || target.revivedAt>projectile.launchedAt)) || (projectile.targetType !== 'enemy' && projectile.skillId !== 'enemy' && !items[projectile.skillId])) {
-                    if (projectile.damageOwner === myId) db.ref('runtime/projectiles/' + projectile.id).remove();
+                    if (!projectile.mesh.userData?.desert && projectile.damageOwner === myId) db.ref('runtime/projectiles/' + projectile.id).remove();
                     removeProjectileMesh(projectile.id);
                     continue;
                 }
@@ -5157,7 +5266,7 @@ function connectFirebaseMultiplayer() {
                         applySkillHit(projectile);
                     }
                     projectile.applied = true;
-                    if (projectile.damageOwner === myId) db.ref('runtime/projectiles/' + projectile.id).remove();
+                    if (!projectile.mesh.userData?.desert && projectile.damageOwner === myId) db.ref('runtime/projectiles/' + projectile.id).remove();
                     removeProjectileMesh(projectile.id);
                 } else {
                     direction.normalize().multiplyScalar(step);
@@ -5464,8 +5573,10 @@ function connectFirebaseMultiplayer() {
                 // Camara 100% fija: posicion exacta y orientacion constante (el
                 // suavizado anterior producia pequenos giros de rotacion).
                 const me = players[myId];
-                const offset=CAMERA_DIAGONAL*cameraZoom;
-                camera.position.set(me.x+offset, (Number(me.y) || 0) + 35 * cameraZoom, me.z+offset);
+                desertZoomBlend+=((Expedition.exterior?1:0)-desertZoomBlend)*(1-Math.exp(-4*frameDelta));
+                const zoom=cameraZoom+(Math.min(cameraZoom,.48,.96/camera.aspect)-cameraZoom)*desertZoomBlend;
+                const offset=CAMERA_DIAGONAL*zoom;
+                camera.position.set(me.x+offset, (Number(me.y) || 0) + 35 * zoom, me.z+offset);
                 camera.lookAt(me.x, Number(me.y) || 0, me.z);
             }
 
@@ -5474,6 +5585,7 @@ function connectFirebaseMultiplayer() {
             updateWorldItemControlsPosition();
             updateTargetRing();
             updatePlayerFlashes();
+            Expedition.tick();
             sight.render(scene, camera, renderer, worldPlacement?.ghost);
             if(!document.getElementById('equip-panel').hidden) drawCharacterPortrait(players[myId]);
         }
@@ -5497,20 +5609,26 @@ function connectFirebaseMultiplayer() {
         }
 
         function worldItemRootOf(obj) {
-            let o = obj;
-            while (o) {
-                if (o.userData && o.userData.worldItemId) return o.userData.worldItemId;
-                for (const id in worldItemMeshes) {
-                    if (worldItemMeshes[id] === o) return id;
-                }
-                o = o.parent;
-            }
+            for(let o=obj;o;o=o.parent) if(o.userData?.worldItemId) return o.userData.worldItemId;
             return null;
+        }
+
+        function decorationBounds(root){
+            // Los vértices rotados dan un ajuste preciso incluso en cilindros y aros.
+            const box=new THREE.Box3(),point=new THREE.Vector3();
+            root.updateWorldMatrix(true,true);
+            root.traverseVisible(node=>{
+                if(!node.isMesh || node.userData.floorHalo || node.userData.isHitbox || node.userData.isPaintedFloor) return;
+                const positions=node.geometry.getAttribute('position');
+                for(let i=0;i<positions.count;i++)
+                    box.expandByPoint(point.fromBufferAttribute(positions,i).applyMatrix4(node.matrixWorld));
+            });
+            return box;
         }
 
         function setHoveredWorldItem(id) {
             if (id === hoverWorldItemId) return;
-            if(hoverWorldItemId && hoverWorldItemId===hoverControlId && !worldControlsDismissed)
+            if(visualSettings.buildingHover && hoverWorldItemId && hoverWorldItemId===hoverControlId && !worldControlsDismissed)
                 worldControlsHoverUntil=performance.now()+WORLD_CONTROLS_HIDE_MS;
             hoverWorldItemId = id;
             if (hoverWorldBox) {
@@ -5531,6 +5649,7 @@ function connectFirebaseMultiplayer() {
                     box = box ? box.union(hb) : hb;
                 }
             });
+            if(!box && items[id]?.decorative) box=decorationBounds(worldItemMeshes[id]);
             if (!box) box = new THREE.Box3().setFromObject(worldItemMeshes[id]);
             if (box.isEmpty()) return;
             const size = new THREE.Vector3();
@@ -5625,10 +5744,10 @@ function connectFirebaseMultiplayer() {
                 if (id) break;
             }
             const hoveredItem = id ? items[id] : null;
-            if(looseItem(hoveredItem)) hoverControlId=null;
+            if(visualSettings.buildingHover && looseItem(hoveredItem)) hoverControlId=null;
             if (isDecorLocked(hoveredItem)) { setHoveredWorldItem(null); return; }
             setHoveredWorldItem(id);
-            if(id && !worldControlsDismissed && !worldControlsMouseOver && !looseItem(hoveredItem)){
+            if(visualSettings.buildingHover && id && !worldControlsDismissed && !worldControlsMouseOver && !looseItem(hoveredItem)){
                 hoverControlId=id;
                 worldControlsHoverUntil=now+WORLD_CONTROLS_HIDE_MS;
             }
@@ -6143,7 +6262,7 @@ function connectFirebaseMultiplayer() {
                 return;
             }
 
-            if(globalThis.clickVisitor?.()) return;
+            if(!globalThis.Expedition?.active && globalThis.clickVisitor?.()) return;
             const enemyId=enemyUnderPointer();
             if(enemyId){
                 selectedEnemyId=enemyId;
@@ -6153,22 +6272,27 @@ function connectFirebaseMultiplayer() {
                 renderTargetPanel();
                 return;
             }
+            if(globalThis.Expedition?.click(raycaster)) return;
             const worldMeshes = Object.values(worldItemMeshes).filter(root => !sight || sight.seen(root));
             const worldHits = raycaster.intersectObjects(worldMeshes, true);
             if (worldHits.length > 0) {
-                let node = worldHits[0].object;
-                while (node && !node.userData.worldItemId) node = node.parent;
-                const itemId = node ? node.userData.worldItemId : null;
+                const itemId=worldItemRootOf(worldHits[0].object);
                 if (!itemId) return;
                 const worldItem = items[itemId];
+                if(globalThis.Expedition?.interact(worldItem)) return;
                 globalThis.gameAudio?.play('tab');
                 selectedEnemyId = selectedPlayerId = null;
+                if (!visualSettings.buildingHover && !looseItem(worldItem) && !isDecorLocked(worldItem)) {
+                    hoverControlId=itemId;
+                    worldControlsHoverUntil=Infinity;
+                }
                 if (worldItem?.recycler && (!atMachine(worldItem) || worldItemStatus(worldItem).busy))
                     return showToast('Acercate a la recicladora terminada.');
                 if (worldItem?.craftStation) {
+                    if(!atMachine(worldItem)) return showToast('Acercate a la impresora para usarla.');
+                    if(worldItemStatus(worldItem).busy) return showToast('La impresora todavía está en construcción.');
                     stationId = itemId;
-                    if (!stationReady()) return showToast('Acercate a una estación terminada.');
-                    dismissWorldControls();
+                    if (visualSettings.buildingHover) dismissWorldControls();
                     selectedWorldItemId = !isDecorLocked(worldItem) ? itemId : null;
                     setWindowVisible('craft-panel', true);
                     renderCraftPlayerPanel();
@@ -6194,7 +6318,7 @@ function connectFirebaseMultiplayer() {
                 selectedPlayerId = null;
                 // Al seleccionar, los controles flotantes arrancan visibles (el
                 // hover los mantiene; si el mouse se va, se ocultan a los 3 s).
-                worldControlsHoverUntil = performance.now() + WORLD_CONTROLS_HIDE_MS;
+                worldControlsHoverUntil = visualSettings.buildingHover ? performance.now() + WORLD_CONTROLS_HIDE_MS : Infinity;
                 updateContainerPanel();
                 scheduleRenderUI();
                 return;
@@ -6235,6 +6359,11 @@ function connectFirebaseMultiplayer() {
             // El movimiento se dirige sobre la malla de losetas (con relieve);
             // en el vacio (sin loseta) no hay destino que marcar.
             const floorPoint = firstTileHit() || terrainHitPoint();
+            if(floorPoint && !hasFloorAt(floorPoint.x,floorPoint.z) && !Expedition.active){
+                const gate=Object.values(items).find(m=>m.utility==='airlock' && m.location?.type==='world' &&
+                    Math.abs(m.location.x-floorPoint.x)<CELL_SIZE/2 && Math.abs(m.location.z-floorPoint.z)<CELL_SIZE/2);
+                if(gate && Expedition.interact(gate)) return;
+            }
             if (floorPoint) {
                 if(event.target===renderer.domElement) dismissWorldControls();
                 setMoveTarget(floorPoint);
@@ -6445,6 +6574,7 @@ function connectFirebaseMultiplayer() {
             loadShapeModels();
             loadShapePalette();
             populateModelSelect();
+            initInspection();
             makeFreeDraggable(document.getElementById('player-info-panel'));
             makeFreeDraggable(document.getElementById('selected-info'), () => {
                 const status=document.getElementById('npc-status');
@@ -6525,7 +6655,7 @@ function connectFirebaseMultiplayer() {
             for(let n=10;n<=100;n+=10) restartPercent.add(new Option('Al '+n+' %',n));
             restartPercent.onchange=()=>setAutoStart(restartPercent.device,Number(restartPercent.value));
             for(const button of document.querySelectorAll('#power-modes button'))
-                button.onclick=()=>regulateMachines(selectedWorldItemId,button.dataset.mode);
+                button.onclick=()=>regulateMachines(selectedWorldItemId,Number(button.dataset.value));
             document.getElementById('network-control').onclick=()=>switchMachines(selectedWorldItemId);
             document.getElementById('pause-machine').onclick=()=>toggleMachinePause(selectedWorldItemId);
             document.getElementById('upgrade-machine').onclick=improveMachine;
@@ -6558,6 +6688,7 @@ function connectFirebaseMultiplayer() {
                 const id = selectedWorldItemId;
                 if (!id || !items[id]) return;
                 if(items[id].permanent || (!canBuild && !(items[id].npcId && ownsDungeon))) return;
+                if(items[id].utility==='airlock' && Expedition.visitorBusy(id)) return;
                 if(items[id].utility==='restart' && currentRoomPower()?.autoStart?.id===id)
                     return showToast('Desactivá el relé antes de borrarlo.');
                 if(items[id].utility==='regulator' && currentRoomPower()?.regulator===id)
@@ -6589,7 +6720,7 @@ function connectFirebaseMultiplayer() {
                         // sin localStorage no se conserva el estado
                     }
                     syncDecorLockButton();
-                    showToast(decorLocked ? 'Decoraciones bloqueadas: no se pueden interactuar ni mover.' : 'Decoraciones desbloqueadas.', 'info');
+                    showToast(decorLocked ? 'Decoraciones fijas. Hacé clic para cambiar el color.' : 'Decoraciones desbloqueadas.', 'info');
                 });
                 syncDecorLockButton();
             }
@@ -6609,13 +6740,16 @@ function connectFirebaseMultiplayer() {
             const worldControlsBar = document.getElementById('world-item-controls');
             if (worldControlsBar) {
                 // El hover solo muestra acciones. No abrir inventarios ni cambiar de estación hasta el clic.
+                document.addEventListener('click',event=>{
+                    if(!visualSettings.buildingHover && !worldControlsBar.contains(event.target)) dismissWorldControls();
+                },true);
                 worldControlsBar.addEventListener('click',()=>{
                     if(worldControlsBar.controlId) selectedWorldItemId=worldControlsBar.controlId;
                 },true);
                 worldControlsBar.addEventListener('mouseenter', () => { worldControlsMouseOver = true; });
                 worldControlsBar.addEventListener('mouseleave', () => {
                     worldControlsMouseOver = false;
-                    if(!worldControlsBar.hidden) worldControlsHoverUntil = performance.now() + WORLD_CONTROLS_HIDE_MS;
+                    if(visualSettings.buildingHover && !worldControlsBar.hidden) worldControlsHoverUntil = performance.now() + WORLD_CONTROLS_HIDE_MS;
                 });
             }
 
@@ -6656,7 +6790,7 @@ function connectFirebaseMultiplayer() {
                 placementPreview.position.set(posX, terrainHeightAt(posX, posZ) + 0.4, posZ);
                 placementPreview.scale.set(footprint, 0.8, footprint);
                 placementPreview.rotation.y = placementRotation;
-                placementPreview.material.color.setHex(item.npcId || (canPlaceOnTiles(posX, posZ, gridWidth) && !placementOverlapsItem(posX, posZ, footprint, item.id)) ? 0x00ff00 : 0xff0000);
+                placementPreview.material.color.setHex(item.npcId || (supportsPlacement(item,posX,posZ,gridWidth) && !placementOverlapsItem(posX, posZ, footprint, item.id)) ? 0x00ff00 : 0xff0000);
             });
 
             // Interceptar solo una suelta real fuera de la barra. Escape cancela el arrastre.
@@ -7817,7 +7951,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function closeTopWindow() {
-            const order = ['character-shop','dungeon-dashboard','friends-panel', 'spells-panel', 'craft-builder-panel', 'trade-window', 'role-stats-panel', 'npc-window', 'creator-window', 'skill-panel', 'craft-panel', 'player-window', 'floor-panel', 'container-panel', 'recycler-panel', 'shop-panel', 'bag-panel', 'equip-panel'];
+            const order = ['salvage-panel','character-shop','dungeon-dashboard','friends-panel', 'spells-panel', 'craft-builder-panel', 'trade-window', 'role-stats-panel', 'npc-window', 'creator-window', 'skill-panel', 'craft-panel', 'player-window', 'floor-panel', 'container-panel', 'recycler-panel', 'shop-panel', 'bag-panel', 'equip-panel'];
             for (const id of order) {
                 const el = document.getElementById(id);
                 if (el && !el.hidden) {
@@ -9279,13 +9413,14 @@ function connectFirebaseMultiplayer() {
                 if(item.passive) return [...lines,spellDescription(item)].join('\n');
             }
             if(item.rarity) lines.push(item.rarity);
+            if(item.supply) lines.push('Doble clic en el exterior · +'+item.seconds+' s de '+(item.supply==='oxygen'?'oxígeno':'filtro'));
             if (item.restoreEnergy) lines.push('Doble clic · +'+item.restoreEnergy+' de energía');
             if (item.restoreHp) lines.push('Doble clic · +'+item.restoreHp+' de vida');
             if (item.renewable) {
                 lines.push('Producción · 1 cada '+fmtNum(growthInterval(item)/1000)+' s · Máximo '+Astra.capacity);
             }
             if(item.battery) lines.push('+'+(1+(item.location?.tier||item.machineTier||0))+' energía/s al colocar');
-            if(item.renewable || item.recycler || item.craftStation) lines.push('Consumo al trabajar · '+Energy.consumption(currentRoomPower())+' energía/s');
+            if(item.renewable || item.recycler || item.craftStation) lines.push('Consumo al trabajar · '+Energy.consumptionLabel(currentRoomPower())+' energía/s');
             if (item.targetMode==='charge') lines.push('Arremetida al enemigo seleccionado');
             if (!compact) stat('Nivel requerido',item.levelReq);
             if(item.kind==='skill'){
@@ -9437,6 +9572,12 @@ function connectFirebaseMultiplayer() {
                 const equipped=comparisonPiece(item);
                 tip.classList.toggle('paired',!!equipped);
                 fillTooltip(tip,target.dataset.tooltip,item,equipped?'SELECCIONADO':'',equipped);
+                if(target.dataset.materialStatus){
+                    const status=document.createElement('div');
+                    status.className='tip-material';
+                    status.textContent=target.dataset.materialStatus;
+                    tip.append(status);
+                }
                 other.hidden=!equipped;
                 if(equipped) fillTooltip(other,itemTooltip(equipped),equipped,'EQUIPADO');
                 tip.hidden=false;
@@ -9869,6 +10010,7 @@ function connectFirebaseMultiplayer() {
             if (zoneName) {
                 cell.dataset.zone = zoneName;
                 cell.dataset.slot = String(slot);
+                if(source==='inspect') return cell;
                 cell.addEventListener('dragover', (event) => {
                     event.preventDefault();
                 });
@@ -9898,6 +10040,16 @@ function connectFirebaseMultiplayer() {
                 });
             }
 
+            if(item && zoneName==='container'){
+                cell.addEventListener('dblclick',event=>{
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const stack=item.stackable && findBagStack(item.defId);
+                    const dest=stack?slotOf(stack):findFreeSlot('bag',[]);
+                    if(dest<0) return showToast('Mochila llena.');
+                    handleDrop('bag',dest,{itemId:item.id,from:source,slot});
+                });
+            }
             if (item && zoneName==='bag') {
                 cell.addEventListener('dblclick', (event) => {
                     event.preventDefault();
@@ -9954,7 +10106,7 @@ function connectFirebaseMultiplayer() {
             return ZONE_SLOT_COUNT;
         }
 
-        function getZoneItems(zone) {
+        function getZoneItems(zone, playerId=myId) {
             if (zone === 'shop') {
                 return Object.values(items).filter(item=>item.isDef && !item.ownerId && Astra.shopSpawn(item)).sort((a,b)=>Dungeon.price(a)-Dungeon.price(b));
             }
@@ -9962,7 +10114,7 @@ function connectFirebaseMultiplayer() {
                 return Object.values(items).filter((item) => item.ownerId === myId && !item.equipped && Number(item.slot) >= 0 && (!item.location || item.location.type !== 'container'));
             }
             if (zone === 'equip') {
-                return Object.values(items).filter((item) => item.ownerId === myId && item.equipped && item.kind !== 'skill');
+                return Object.values(items).filter((item) => item.ownerId === playerId && item.equipped && item.kind !== 'skill');
             }
             if (zone === 'draft') {
                 return Object.values(items).filter((item) => item.ownerId === myId && !item.equipped && Number(item.slot) === -1);
@@ -10092,15 +10244,15 @@ function connectFirebaseMultiplayer() {
 
         // Ventana de equipo con forma de cuerpo: cada celda acepta solo la parte
         // de armadura que le toca; las bilaterales aceptan cualquiera de sus 2.
-        function renderEquipBody() {
-            const zone = document.getElementById('equip-body');
+        function renderEquipBody(playerId=myId, prefix='') {
+            const zone = document.getElementById(prefix+'equip-body');
             if (!zone) return;
             zone.textContent = '';
-            const list = getZoneItems('equip');
+            const list = getZoneItems('equip',playerId);
             for (let cell = 0; cell < EQUIP_SLOT_COUNT; cell++) {
                 if (!EQUIP_BODY_CELLS[cell].part) { zone.append(equipmentGap()); continue; }
                 const item = equippedAt(list,cell);
-                zone.appendChild(makeSlot(item, cell, 'equip', 'equip', !!item));
+                zone.appendChild(makeSlot(item, cell, 'equip', prefix?'inspect':'equip', !prefix && !!item));
             }
         }
 
@@ -10148,7 +10300,66 @@ function connectFirebaseMultiplayer() {
             if (text) text.textContent = fmtNum(hp) + '/' + fmtNum(max);
         }
 
-        function renderEquipmentStats(stats, prefix = '') {
+        let inspectedId=null;
+        function closeInspection(){
+            inspectedId=null;
+            document.getElementById('inspect-panel').hidden=true;
+        }
+
+        function initInspection(){
+            const own=document.getElementById('equip-panel');
+            const panel=document.getElementById('inspect-panel');
+            const layout=document.getElementById('equip-layout').cloneNode(true);
+            layout.querySelector('#equip-view').replaceChildren(layout.querySelector('#equip-body'),document.createElement('canvas'));
+            layout.querySelector('canvas').id='character-portrait';
+            layout.querySelector('#equip-body').replaceChildren();
+            for(const el of [layout,...layout.querySelectorAll('[id]')]) el.id='inspect-'+el.id;
+            panel.append(layout);
+            document.getElementById('inspect-close').onclick=closeInspection;
+            new MutationObserver(()=>{if(own.hidden) closeInspection()}).observe(own,{attributeFilter:['hidden']});
+            document.getElementById('inspect-button').onclick=()=>{
+                if(!players[selectedPlayerId] || selectedPlayerId===myId) return;
+                inspectedId=selectedPlayerId;
+                openPanel(own);
+                openPanel(panel);
+                renderInspection();
+                own.parentElement.scrollLeft=0;
+            };
+        }
+
+        function renderInspection(){
+            if(!inspectedId) return;
+            const player=players[inspectedId];
+            if(!player || inspectedId!==selectedPlayerId) return closeInspection();
+            document.getElementById('inspect-name').textContent=player.name;
+            renderEquipmentStats(computeStatsFor(inspectedId),'inspect-',inspectedId);
+            renderEquipBody(inspectedId,'inspect-');
+            drawCharacterPortrait(player,false,'inspect-character-portrait');
+        }
+
+        function renderCombatHistory(log){
+            const box=document.getElementById('combat-log');
+            if(!Array.isArray(log) || !log.length){
+                box.textContent='Sin golpes recibidos';
+                return;
+            }
+            const totals={physical:0,magic:0};
+            let peak=log[0];
+            for(const hit of log){
+                totals[hit.type]+=hit.loss;
+                if(hit.loss>peak.loss) peak=hit;
+            }
+            box.textContent='Físico '+fmtNum(totals.physical)+' · Mágico '+fmtNum(totals.magic);
+            for(const hit of [...log].reverse()){
+                const row=document.createElement('div');
+                row.textContent=(hit===peak?'Mayor · ':'')+hit.name+' · '+hit.attack+' · '+
+                    (hit.type==='magic'?'Mág.':'Fís.')+' −'+fmtNum(hit.loss);
+                if(hit===peak) row.className='peak';
+                box.append(row);
+            }
+        }
+
+        function renderEquipmentStats(stats, prefix = '', playerId=myId) {
             const statValues = {
                 'stat-energy': stats.energy, 'stat-regen':stats.energyRegen,
                 'stat-health': stats.health,
@@ -10158,13 +10369,13 @@ function connectFirebaseMultiplayer() {
                 'stat-magic-defense': stats.magicDefense,
                 'stat-crit-chance': stats.critChance,
                 'stat-crit-damage': stats.critDamage,
-                'stat-movespeed': getMoveSpeedFor(myId)
+                'stat-movespeed': getMoveSpeedFor(playerId)
             };
             Object.keys(statValues).forEach((id) => {
                 const el = document.getElementById(prefix + id);
                 if (el) el.textContent = fmtNum(statValues[id]);
             });
-            renderStatPointsPanel(prefix);
+            if(prefix!=='inspect-') renderStatPointsPanel(prefix);
         }
 
         function renderUI() {
@@ -10188,6 +10399,8 @@ function connectFirebaseMultiplayer() {
                 if (txt) txt.textContent = 'Nv ' + Dungeon.levelLabel(meNow) + (capped ? ' · MÁXIMO' : ' · ' + Math.floor(xpVal) + '/' + need);
             }
             renderEquipmentStats(stats);
+            renderCombatHistory(meNow?.combatLog);
+            renderInspection();
             if (isStartScreenOpen()) renderLobbyStats(stats);
             syncStats();
             if(!document.getElementById('spells-panel').hidden) renderSpells();
@@ -10229,7 +10442,7 @@ function connectFirebaseMultiplayer() {
             const containerSlotsEl = document.getElementById('selected-container-slots');
             const selectedEnemy = selectedEnemyId ? enemies[selectedEnemyId] : null;
             renderNpcTimers(selectedEnemy);
-            showRole('selected-name',selected?.role || npcDefs[selectedEnemy?.defId]?.role);
+            showRole('selected-name',selected?.role || selectedEnemy?.role || npcDefs[selectedEnemy?.defId]?.role);
             selectedInfo.hidden = !!selectedWorld || (!selected && !selectedEnemy);
             const targetKey=selectedInfo.hidden?'':selected?'p:'+selectedPlayerId:'e:'+selectedEnemyId;
             if(selectedInfo.dataset.target!==targetKey){
@@ -10276,6 +10489,9 @@ function connectFirebaseMultiplayer() {
                 renderEffectBadges('selected-effects', null, 'player');
             }
 
+            const inspect=document.getElementById('inspect-button');
+            inspect.hidden=!selected || !!selectedEnemy || !!selectedWorld;
+            if(inspectedId && (inspect.hidden || inspectedId!==selectedPlayerId)) closeInspection();
             const tradeButton = document.getElementById('trade-button');
             tradeButton.hidden = !selected;
             if (selected) {
@@ -10437,14 +10653,19 @@ function connectFirebaseMultiplayer() {
         }
 
         function beginAim(slot) {
-            if(globalThis.skillKit?.silenced(myId)) return showToast('Estás silenciado.');
+            if(globalThis.Expedition?.sealed) return;
+
             if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
             const entry = actionBarSlots()[slot];
             const skill = entry ? items[entry.itemId] : null;
             if (!skill || skill.kind !== 'skill' || skill.ownerId !== myId) return;
             if((skill.skillRole || skill.id.startsWith('spell_')) && !canUseSpell(skill,players[myId])) return showToast('Habilidad bloqueada.');
             const me = players[myId];
-            if (!me || me.health <= 0 || me.stunnedUntil > serverNow()) return;
+            if (!me || me.health <= 0) return;
+            if(!(skill.cleanse && skill.targetMode==='self')){
+                if(globalThis.skillKit?.silenced(myId)) return showToast('Estás silenciado.');
+                if(me.stunnedUntil>serverNow()) return;
+            }
             if (me.rush || aimingSlot !== null || casting || isSkillOnCooldown(skill)) return;
             if (skill.energyCost>0 && !energyAvailable(skill.energyCost,null,null,false)) return;
             if (skill.punch && serverNow() < (me.punchAt||0) + 1000*(me.punchDur||0)) return;
@@ -10494,7 +10715,7 @@ function connectFirebaseMultiplayer() {
             aimingSlot = null;
             updateAimCone();
             if(globalThis.arenaMode && arenaMode.stage!=='fight') return;
-            if (players[myId]?.stunnedUntil>serverNow()) return;
+
 
             const entry = actionBarSlots()[slot];
             const skill = entry ? items[entry.itemId] : null;
@@ -10506,7 +10727,7 @@ function connectFirebaseMultiplayer() {
             const now = serverNow();
             if (isSkillOnCooldown(skill)) return;
 
-            if(globalThis.skillKit?.silenced(myId)) return;
+            if(!(skill.cleanse && skill.targetMode==='self') && (globalThis.skillKit?.silenced(myId) || players[myId]?.stunnedUntil>serverNow())) return;
             if(skill.skillVersion===2) return skillKit.cast(skill);
             if(skill.targetMode==='charge'){
                 const target=getTargetInCone(getAimDirection(),skill);
@@ -10965,7 +11186,12 @@ function connectFirebaseMultiplayer() {
         // recolectables y cualquier item con modelo 3D (casa, arbol, barril...).
         function looseItem(item){
             return !!item && !item.npcId && !item.collectInto && !item.decorative && !(item.containerSlots>0) &&
-                (isArmorItem(item) || (['Recursos','Componentes de reciclaje'].includes(item.category) && !Astra.machine(item)));
+                (isArmorItem(item) || (['Recursos','Componentes de reciclaje','Componentes avanzados','Restos raros'].includes(item.category) && !Astra.machine(item)));
+        }
+
+        function supportsPlacement(item,x,z,width){
+            if(item.utility==='airlock') return !!Expedition.edge(x,z);
+            return canPlaceOnTiles(x,z,width,item.id);
         }
 
         function worldItemDespawns(item) {
@@ -11021,10 +11247,14 @@ function connectFirebaseMultiplayer() {
             const footprint = gridWidth * CELL_SIZE;
             const rawX = point ? Number(point.x) || 0 : 0;
             const rawZ = point ? Number(point.z) || 0 : 0;
-            const freePlace = opts.freePlace || loose || !!item.npcId;
+            const freePlace = item.utility!=='airlock' && (opts.freePlace || loose || !!item.npcId);
             const posX = freePlace ? rawX : Math.round((rawX - footprint / 2) / CELL_SIZE) * CELL_SIZE + footprint / 2;
             const posZ = freePlace ? rawZ : Math.round((rawZ - footprint / 2) / CELL_SIZE) * CELL_SIZE + footprint / 2;
-            if (!freePlace && !canPlaceOnTiles(posX, posZ, gridWidth)) return false;
+            if(globalThis.Expedition?.active) return false;
+            if(!freePlace && !supportsPlacement(item,posX,posZ,gridWidth)){
+                if(item.utility==='airlock') return showToast('Colocá la escotilla afuera, pegada a una pared del refugio.');
+                return false;
+            }
             if (!freePlace && placementOverlapsItem(posX, posZ, footprint, item.id)) return false;
             const build = loose ? 0 : Number(item.buildTime) || 0;
             const now = serverNow();
@@ -11039,7 +11269,7 @@ function connectFirebaseMultiplayer() {
                 startAt: now,
                 readyAt: now + build * 1000,
                 ...(item.renewable ? {idle:true} : {}),
-                ...(item.battery || item.renewable ? {tier:item.machineTier||0} : {}),
+                ...(item.battery || item.renewable || item.utility==='regulator' || Astra.controller(item) ? {tier:item.machineTier||0} : {}),
                 picking: false
             };
             if(item.permanent){
@@ -11439,6 +11669,7 @@ function connectFirebaseMultiplayer() {
 
         // Altura suave del terreno en un punto (interpolacion bilineal de la malla).
         function terrainHeightAt(x, z) {
+            if(globalThis.Expedition?.outside && !hasFloorAt(x,z)) return desertHeight(x,z);
             const fx = x / CELL_SIZE;
             const fz = z / CELL_SIZE;
             const gx = Math.floor(fx);
@@ -11589,6 +11820,7 @@ function connectFirebaseMultiplayer() {
 
         function updateFloorTiles() {
             if (!scene) return;
+            globalThis.Expedition?.syncDoors();
             sight?.invalidate();
             const me = players[myId];
             const active = new Set(Object.keys(floorTiles).filter((key) => {
@@ -11743,6 +11975,8 @@ function connectFirebaseMultiplayer() {
                     keys.push(key);
                 }
             }
+            if(globalThis.Expedition?.active) return;
+            if(globalThis.Expedition?.reserved(keys,erase)) return showToast('Mové primero la escotilla.');
             if(erase && Object.values(items).some(i=>i.permanent && i.location?.type==='world' &&
                 keys.includes(tileKey(Math.floor(i.location.x/CELL_SIZE),Math.floor(i.location.z/CELL_SIZE)))))
                 return showToast('Mové la máquina inicial antes de quitar esa loseta.');
@@ -12482,6 +12716,10 @@ function findTilePath(start, goal) {
                     const group = new THREE.Group();
                     const piece = worldModelTemplates[item.model].clone(true);
                     if (Astra.catalog[item.model]) group.animateStation=stationAnimator(piece);
+                    if(item.decorative) piece.traverse(node=>{
+                        if(node.userData.floorHalo) node.raycast=()=>{};
+                    });
+                    if(item.utility==='airlock') group.userData.desert=true;
                     group.add(piece);
                     if (!looseItem(item) && !item.noHitbox && !addConfiguredBoxesFromParts(group, item)) addDefaultCollisionBox(group, piece);
                     group.position.set(x, elev, z);
@@ -12535,6 +12773,7 @@ function findTilePath(start, goal) {
                     shadowMesh.userData.shadowsEnabled = true;
                 }
             });
+            globalThis.Expedition?.syncDoors();
             for(const mesh of Object.values(worldItemMeshes)) mesh.updateMatrixWorld(true);
             indexWorldObstacles();
             if(host) for(const e of Object.values(enemies)){
@@ -12623,6 +12862,7 @@ function findTilePath(start, goal) {
             root.worldFade=fade;
         }
 
+        let stationFrustum,stationMatrix,stationBounds;
         function updateWorldItemScale() {
             const now = serverNow();
             if(!checkRoomPower(now,now>=nextJobEnd)) tickStationJobs(now);
@@ -12633,10 +12873,16 @@ function findTilePath(start, goal) {
             updateCableFlow(working,now);
             updateTechnology(working,now);
             globalThis.updateSocial?.(now);
+            if(camera && THREE.Frustum){
+                stationFrustum ??= new THREE.Frustum();
+                stationMatrix ??= new THREE.Matrix4();
+                stationBounds ??= new THREE.Sphere(new THREE.Vector3(),5);
+                stationFrustum.setFromProjectionMatrix(stationMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+            }
             globalThis.gameAudio?.update(players[myId],camera,items,worldItemMeshes,working,now,enemies);
             for (const id in worldItemMeshes) {
                 const mesh = worldItemMeshes[id];
-                if(sight && !sight.seen(mesh)){
+                if((sight && !sight.seen(mesh)) || (stationFrustum && !stationFrustum.intersectsSphere(stationBounds.set(mesh.position,5)))){
                     if(progressBars[id]) progressBars[id].group.visible=false;
                     continue;
                 }
@@ -12652,6 +12898,7 @@ function findTilePath(start, goal) {
                 const fadeOpacity = worldItemFadeOpacity(mesh, item, now);
                 const moving = worldPlacement?.id === id;
                 applyWorldItemOpacity(mesh, fadeOpacity * (moving || (progress !== null && !item?.renewable) ? 0.35 : 1));
+                if(item?.decorative) Expedition.neon(mesh,item,now);
                 if (mesh.animateStation) {
                     const growing=item?.renewable && !loc?.idle && now>=startAt && now<readyAt;
                     const active=!!loc && !loc.picking && !loc.pausedAt && (item?.battery || loc.switchedOn || (item?.utility==='restart' && currentRoomPower()?.autoStart?.id===id) || (item?.utility==='regulator' && currentRoomPower()?.regulator===id) || growing || working.has(id));
@@ -12660,7 +12907,7 @@ function findTilePath(start, goal) {
                     const job=stationJobs.get(id);
                     const operator=job ? instances[job.outputId]?.ownerId : loc?.operator || item?.ownerId;
                     const speed=operator===myId && (growing || job) ? 1/Energy.timeFactor(currentRoomPower()) : 1;
-                    mesh.animateStation(active,frameDelta*speed,item?.renewable ? (loc?.idle?0:progress) : null,ready,(now-startAt)*speed/1000);
+                    mesh.animateStation(active,frameDelta*speed,item?.renewable ? (loc?.idle?0:progress) : null,ready,(now-startAt)*speed/1000,item,now);
                 }
 
                 if(mesh.userData.floating){
@@ -12743,8 +12990,8 @@ function findTilePath(start, goal) {
             const snap = v => free ? v : Math.round((v - size / 2) / CELL_SIZE) * CELL_SIZE + size / 2;
             const x = snap(point.x), z = snap(point.z);
             const except = item.id;
-            const floor = free ? hasFloorAt(x, z) : canPlaceOnTiles(x, z, width, except);
-            const inView = !sight || sight.visible({x,z}) || (x === item.location.x && z === item.location.z);
+            const floor = free ? hasFloorAt(x, z) : supportsPlacement(item,x,z,width);
+            const inView = item.utility==='airlock' || !sight || sight.visible({x,z}) || (x === item.location.x && z === item.location.z);
             const valid = floor && inView && !placementOverlapsItem(x, z, size, except);
             const lift = worldItemElev(item) - terrainHeightAt(item.location.x, item.location.z);
             return { x, z, y: terrainHeightAt(x, z) + lift, valid };
@@ -12755,6 +13002,7 @@ function findTilePath(start, goal) {
             const root = worldItemMeshes[selectedWorldItemId];
             if (!canBuild && !(item?.npcId && ownsDungeon)) return;
             if (!root || !item || item.ownerId !== myId || isDecorLocked(item)) return;
+            if(item.utility==='airlock' && Expedition.visitorBusy(item.id)) return;
             cancelWorldPlacement();
             isPainting = false;
             setHoveredWorldItem(null);
@@ -12808,7 +13056,11 @@ function findTilePath(start, goal) {
             if (!point) return;
             const dest = worldDestination(item, point);
             // El modelo sigue el puntero sin saltos. El borde marca dónde encajará.
-            ghost.position.set(point.x, point.y + root.position.y - terrainHeightAt(root.position.x, root.position.z), point.z);
+            if(item.utility==='airlock'){
+                ghost.position.set(dest.x,dest.y,dest.z);
+                ghost.rotation.y=Expedition.yaw(dest)-root.rotation.y;
+            }
+            else ghost.position.set(point.x, point.y + root.position.y - terrainHeightAt(root.position.x, root.position.z), point.z);
             outline.position.set(dest.x, terrainHeightAt(dest.x,dest.z) + .05, dest.z).sub(ghost.position);
             material.color.setHex(dest.valid ? 0x36f77b : 0xff3838);
             outline.material.color.copy(material.color);
@@ -12821,6 +13073,7 @@ function findTilePath(start, goal) {
             const {id} = worldPlacement;
             const item = items[id];
             cancelWorldPlacement();
+            if(item.utility==='airlock' && Expedition.visitorBusy(id)) return;
             const {x,y,z} = dest;
             const write = db.ref('instances/items/' + id + '/location').update({x,y,z});
             write.catch(() => showToast('No se pudo guardar la posición.'));
@@ -12988,14 +13241,15 @@ function findTilePath(start, goal) {
             const hoverTime = performance.now();
             const hide = () => { bar.hidden=true; bar.controlId=null; hoverControlId=null; worldControlsMouseOver=false; worldControlsHoverUntil=0; };
             if (worldPlacement || !item || !item.location || item.location.type !== 'world' || !camera || !me) { hide(); return; }
-            if (item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
+            if(globalThis.Expedition?.active){hide();return;}
+            if (visualSettings.buildingHover && item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
                 hide();
                 return;
             }
             if (isDecorLocked(item)) { hide(); return; }
             if (item.location.picking || item.location.collecting) { hide(); return; }
             const dist = Math.hypot((Number(item.location.x) || 0) - me.x, (Number(item.location.z) || 0) - me.z);
-            if (dist > WORLD_ITEM_UI_RANGE) { hide(); return; }
+            if (Astra.machine(item) ? !atMachine(item) : dist > WORLD_ITEM_UI_RANGE) { hide(); return; }
             if (!worldControlsMouseOver && hoverTime > worldControlsHoverUntil) { hide(); return; }
             const v = new THREE.Vector3(
                 Number(item.location.x) || 0,
@@ -13005,7 +13259,7 @@ function findTilePath(start, goal) {
             if (v.z > 1) { hide(); return; }
             const mine = (canBuild || (item.npcId && ownsDungeon)) && !!item.ownerId && item.ownerId === myId;
             const upgrade=document.getElementById('upgrade-machine');
-            upgrade.hidden=!(item.renewable || item.battery) || !mine || worldItemStatus(item).busy;
+            upgrade.hidden=!(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item.utility==='regulator' && (item.location.tier||0)<4)) || !mine || worldItemStatus(item).busy;
             const collect=document.getElementById('collect-item');
             const status=worldItemStatus(item);
             const expanded=worldControlsExpandedFor===item.id;
@@ -13034,7 +13288,7 @@ function findTilePath(start, goal) {
                     item.renewable && !loc.idle && !loc.pausedAt && now>=loc.startAt && now<loc.readyAt;
                 const generation=item.battery && !loc.pausedAt ? 1+(loc.tier||0)
                     : item.utility==='siphon' && siphonLinks.has(item.id) ? .18 : 0;
-                const load=String(Energy.consumption(currentRoomPower())).replace('.',',');
+                const load=Energy.consumptionLabel(currentRoomPower());
                 const label=generation?'+'+String(generation).replace('.',',')+' ⚡/s':
                     item.battery?'Pausada':item.utility ? (item.boostTarget && !Astra.boostPartner(item,items)?'Inactivo':'0,01 ⚡/s') : load+' ⚡/s';
                 rate.classList?.toggle('boost-benefit',!!running);
@@ -13046,13 +13300,22 @@ function findTilePath(start, goal) {
             modes.hidden=item.utility!=='regulator' || !mine;
             if(!modes.hidden){
                 const pool=currentRoomPower();
+                const limits=Energy.limits(loc.tier);
+                const current=pool?.regulator===item.id?Energy.percent(pool):0;
                 for(const button of modes.children){
-                    const active=button.dataset.mode===Energy.mode(pool);
-                    button.setAttribute('aria-pressed',String(active));
-                    button.disabled=active || tradingNow || !!(pool?.regulator && pool.regulator!==item.id);
+                    const center=button.dataset.mode==='current';
+                    const up=button.dataset.mode==='up';
+                    const value=center?0:Energy.adjust(current,up?1:-1,limits);
+                    button.dataset.value=value;
+                    if(center){
+                        const label=(current>0?'+':'')+current+'%';
+                        if(button.textContent!==label) button.textContent=label;
+                        button.style.color=current<0?'#76e5ad':current>0?'#ffb16d':'#8ad1ff';
+                    }
+                    button.disabled=(center?value===current:up?current>=limits.max:current<=-limits.max) || tradingNow || !!(pool?.regulator && pool.regulator!==item.id);
                 }
             }
-            network.hidden=!item.utility || item.utility==='regulator' || !mine;
+            network.hidden=!item.utility || ['regulator','relay','airlock'].includes(item.utility) || !mine;
             network.classList.toggle('boost-benefit',!!item.boostTarget && !!Astra.boostPartner(item,items));
             const restart=document.getElementById('restart-percent');
             restart.hidden=!mine || item.utility!=='restart';
@@ -13096,14 +13359,15 @@ function findTilePath(start, goal) {
             if (collect.textContent!==text) collect.textContent=text;
             if(!upgrade.hidden){
                 const next=(loc.tier||0)+1;
-                const price=upgrade.matches?.(':hover')
+                const limits=Energy.limits(next);
+                const price=Astra.controller(item)?controllerUpgradeLabel(item):item.utility==='regulator'?'±'+limits.max+'% · pasos '+limits.step+'% · '+Astra.upgradeCost(next-1)+' CR':upgrade.matches?.(':hover')
                     ? (item.battery?'+'+(next+1)+' ⚡/s':'1 cada '+fmtNum(growthInterval(item,next)/1000)+' s')
                     : 'MEJORAR · '+Astra.upgradeCost(loc.tier||0,item.battery)+' CR';
                 if(upgrade.textContent!==price) upgrade.textContent=price;
             }
             ['world-rot-left', 'world-rot-right', 'world-up', 'world-down', 'world-reposition'].forEach((btnId) => {
                 const btn = document.getElementById(btnId);
-                if (btn) btn.hidden = !mine || !expanded;
+                if (btn) btn.hidden = !mine || !expanded || (item.utility==='airlock' && btnId!=='world-reposition');
             });
             document.getElementById('delete-world-item').hidden = !expanded || !mine || !!item.permanent;
             bar.hidden = false;
@@ -13246,6 +13510,44 @@ function findTilePath(start, goal) {
         }
 
         const craftHistory=[];
+        let favoriteOwner, favoriteRecipes, favoritesOnly=false;
+
+        function printerControls(){
+            const printers=Object.values(items).filter(item=>item.craftStation && stationReady(item.id))
+                .sort((a,b)=>a.id.localeCompare(b.id));
+            const index=printers.findIndex(item=>item.id===stationId);
+            const next=document.getElementById('printer-next');
+            next.disabled=index<0 || printers.length<2;
+            document.getElementById('printer-name').textContent=(items[stationId]?.name || 'Impresora 3D')+
+                (printers.length>1?' · '+(index+1)+'/'+printers.length:'');
+            next.onclick=()=>{
+                const target=printers[(index+1)%printers.length];
+                if(!target || !stationReady(target.id)) return renderCraftPlayerPanel();
+                stationId=selectedWorldItemId=target.id;
+                renderCraftPlayerPanel();
+            };
+        }
+
+        function pendingMaterials(){
+            const counts=new Map();
+            for(const entry of Object.values(instances)){
+                const loc=entry.location;
+                if(entry.ownerId!==myId || !loc?.pending || loc.work?.kind!=='craft' ||
+                    !items[loc.containerId]?.craftStation) continue;
+                // Un lote se guarda como una pila o como varias instancias individuales.
+                counts.set(entry.defId,(counts.get(entry.defId)||0)+Math.max(1,Number(entry.stackCount)||1));
+            }
+            return counts;
+        }
+
+        function materialProgress(cell,row,need,printing){
+            const covered=Math.min(need,row.have+printing);
+            const badge=cell.querySelector('.slot-stack');
+            if(badge) badge.textContent=covered+'/'+need;
+            cell.classList.toggle('print-pending',row.have<need && printing>0);
+            cell.dataset.materialStatus='Mochila '+row.have+' · Impresoras '+printing+
+                (covered<need?' · '+(need-covered===1?'Falta 1':'Faltan '+(need-covered)):row.have<need?' · Cantidad cubierta':'');
+        }
         function ownedCraftResults(now){
             const owned=new Set();
             for(const record of Object.values(instances)){
@@ -13266,6 +13568,35 @@ function findTilePath(start, goal) {
             return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
         }
 
+        function renderPrintResults(source,pending){
+            const tray=document.getElementById('print-ready');
+            tray.hidden=!pending.length;
+            if(!pending.length){
+                delete tray.dataset.output;
+                return;
+            }
+            const collect=document.getElementById('craft-collect');
+            const icon=document.getElementById('print-output-icon');
+            const name=document.getElementById('print-output-name');
+            document.getElementById('print-picker').hidden=pending.length<2;
+            collect.disabled=tradingNow;
+            function select(index){
+                const output=pending[index];
+                tray.dataset.output=output.id;
+                icon.replaceChildren();
+                icon.append(craftSquare(output.defId));
+                name.textContent=craftDefName(output.defId)+' × '+recycleStoredAmount(output);
+                collect.title='Recolectar '+name.textContent;
+                document.getElementById('print-position').textContent=(index+1)+'/'+pending.length;
+                document.getElementById('print-prev').onclick=()=>select((index+pending.length-1)%pending.length);
+                document.getElementById('print-next').onclick=()=>select((index+1)%pending.length);
+                collect.onclick=()=>{
+                    if(stationId===source && !tradingNow) collectCrafted(source,output.id);
+                };
+            }
+            select(Math.max(0,pending.findIndex(entry=>entry.id===tray.dataset.output)));
+        }
+
         function renderCraftPlayerPanel() {
             if (craftDragging || document.getElementById('craft-panel').hidden) return;
             document.getElementById('craft-progress').textContent = 'LVL ' + workshop.level + ' · ' + workshop.xp + ' / ' + Dungeon.nextCraft(workshop.level) + ' XP';
@@ -13280,13 +13611,15 @@ function findTilePath(start, goal) {
             const statusEl = document.getElementById('craft-status');
             if (!listEl || !nameEl || !ingredientsEl || !resultEl || !statusEl) return;
 
+            printerControls();
             const stationJob=stationJobs.get(stationId);
             const printFactor=Astra.productionFactor(items[stationId],items);
             const pending=craftPendingAt(stationId);
             const ready=pending[0];
-            const busy=!!(stationJob || ready);
+            renderPrintResults(stationId,pending);
+            document.getElementById('print-layout').hidden=!stationJob && !ready;
             const jobPanel=document.getElementById('craft-job');
-            jobPanel.hidden=!busy;
+            jobPanel.hidden=!stationJob;
             jobPanel.dataset.state=stationJob?(stationJob.pausedAt?'paused':'running'):'ready';
             const queue=document.getElementById('craft-queue');
             const waiting=new Map();
@@ -13295,37 +13628,60 @@ function findTilePath(start, goal) {
                 if(loc?.containerId===stationId && loc.pending && work?.kind==='craft' && work.start>stationJob?.start)
                     waiting.set(work.start,work);
             }
-            const lines=[...waiting.values()].sort((a,b)=>a.start-b.start).map((w,i)=>
-                (i+1)+'. '+(craftRecipes[w.recipeId]?.name || w.recipeId)+' × '+(w.copies||1));
-            if(ready && (stationJob || pending.length>1)) lines.unshift('Listo para retirar · '+pending.map(o=>craftDefName(o.defId)).join(', '));
-            queue.hidden=!lines.length;
-            queue.replaceChildren(...lines.map(label=>{
-                const tag=document.createElement('span');
-                tag.textContent=label;
+            const jobs=[...waiting.values()].sort((a,b)=>a.start-b.start);
+            const source=stationId;
+            const scroll=queue.dataset.station===source ? queue.scrollTop : 0;
+            queue.dataset.station=source;
+            queue.hidden=!jobs.length;
+            queue.replaceChildren(...jobs.map((job,i)=>{
+                const tag=document.createElement('div');
+                const label=document.createElement('span');
+                label.textContent=(i+1)+'. '+(craftRecipes[job.recipeId]?.name || job.recipeId);
+                label.title=label.textContent;
+                const amount=document.createElement('strong');
+                amount.textContent='× '+(job.copies||1);
+                tag.append(label,amount);
+                for(const [symbol,title,move] of [['→','Pasar a una impresora libre',true],['×','Cancelar y recuperar materiales',false]]){
+                    const button=document.createElement('button');
+                    button.textContent=symbol;
+                    button.title=title;
+                    button.setAttribute('aria-label',title);
+                    button.onclick=()=>editPrintQueue(source,job.start,move);
+                    tag.append(button);
+                }
                 return tag;
             }));
+            queue.scrollTop=scroll;
             const resume=document.getElementById('craft-resume');
             resume.hidden=!stationJob?.pausedAt;
             resume.onclick=()=>toggleMachinePause(stationId);
-            if(busy){
-                const active=craftRecipes[stationJob?.recipeId];
-                const output=stationJob ? items[stationJob.outputId] : ready;
-                const id=output?.defId || active?.resultId;
-                const count=stationJob ? stationJob.copies||1 : recycleStoredAmount(ready);
+            if(stationJob){
+                const active=craftRecipes[stationJob.recipeId];
+                const id=items[stationJob.outputId]?.defId || active?.resultId;
+                const count=stationJob.copies||1;
                 const icon=document.getElementById('craft-job-icon');
                 icon.replaceChildren();
                 if(id) icon.append(craftSquare(id,count));
                 document.getElementById('craft-job-name').textContent=(active?.name || craftDefName(id))+' × '+count;
-                const collect=document.getElementById('craft-collect');
-                collect.hidden=!ready;
-                collect.disabled=tradingNow;
-                collect.onclick=()=>collectCrafted(stationId);
-                const timer=document.getElementById('craft-timer');
-                timer.hidden=!stationJob;
-                if(stationJob) updatePrintProgress(stationJob,serverNow());
-                else document.getElementById('craft-job-state').textContent='Impresión terminada';
+                document.getElementById('craft-timer').hidden=false;
+                updatePrintProgress(stationJob,serverNow());
             }
             const search=document.getElementById('craft-search');
+            const key='craftFavorites:'+myId;
+            if(favoriteOwner!==myId || !favoriteRecipes){
+                favoriteOwner=myId;
+                favoritesOnly=false;
+                try { favoriteRecipes=new Set(JSON.parse(localStorage.getItem(key))); }
+                catch { favoriteRecipes=new Set(); }
+            }
+            const filter=document.getElementById('favorite-filter');
+            filter.setAttribute('aria-pressed',String(favoritesOnly));
+            filter.onclick=()=>{
+                favoritesOnly=!favoritesOnly;
+                craftHistory.length=0;
+                listEl.scrollTop=0;
+                renderCraftPlayerPanel();
+            };
             search.oninput=()=>{
                 listEl.scrollTop=0;
                 renderCraftPlayerPanel();
@@ -13337,6 +13693,7 @@ function findTilePath(start, goal) {
             back.onclick=()=>{
                 const prev=craftHistory.pop();
                 if(!prev) return;
+                favoritesOnly=prev.favoritesOnly;
                 craftGroup=prev.group;
                 search.value=prev.query;
                 selectedCraftRecipeId=prev.id;
@@ -13345,9 +13702,10 @@ function findTilePath(start, goal) {
             };
             const query=craftSearchText(search.value);
             for(const button of document.querySelectorAll('#craft-tabs button')){
-                button.setAttribute('aria-pressed',String(!query && button.dataset.group===craftGroup));
+                button.setAttribute('aria-pressed',String(!favoritesOnly && !query && button.dataset.group===craftGroup));
                 button.onclick=()=>{
-                    if(!query && craftGroup===button.dataset.group) return;
+                    if(!favoritesOnly && !query && craftGroup===button.dataset.group) return;
+                    favoritesOnly=false;
                     search.value='';
                     craftHistory.length=0;
                     craftGroup=button.dataset.group;
@@ -13358,8 +13716,8 @@ function findTilePath(start, goal) {
             const gearLevel=r=>Number(defs[r.resultId]?.levelReq)||1;
             const owned=ownedCraftResults(serverNow());
             const allRecipes=Object.values(craftRecipes).filter(visibleCraftRecipe);
-            const recipes=allRecipes.filter(r=>query ?
-                craftSearchText(r.name+' '+craftDefName(r.resultId)).includes(query) : Astra.craftGroup(r,defs)===craftGroup)
+            const recipes=allRecipes.filter(r=>!favoritesOnly || favoriteRecipes.has(r.id)).filter(r=>query ?
+                craftSearchText(r.name+' '+craftDefName(r.resultId)).includes(query) : favoritesOnly || Astra.craftGroup(r,defs)===craftGroup)
                 .sort((a,b)=>Number(owned.has(a.resultId))-Number(owned.has(b.resultId)) ||
                     gearLevel(a)-gearLevel(b) || a.requiredLevel-b.requiredLevel || a.name.localeCompare(b.name));
             if(!recipes.some(r=>r.id===selectedCraftRecipeId)) selectedCraftRecipeId=recipes[0]?.id || null;
@@ -13369,7 +13727,7 @@ function findTilePath(start, goal) {
             listEl.textContent = '';
             if (!recipes.length) {
                 const empty = document.createElement('div');
-                empty.textContent = 'Sin combinaciones todavia.';
+                empty.textContent = favoritesOnly ? 'Sin favoritas para mostrar.' : 'Sin combinaciones todavia.';
                 listEl.appendChild(empty);
             } else {
                 let band=0,ownedSection=false;
@@ -13383,7 +13741,7 @@ function findTilePath(start, goal) {
                         band=0;
                     }
                     const end=Math.min(30,Math.ceil(gearLevel(recipe)/5)*5);
-                    if(!query && craftGroup==='armor' && end!==band){
+                    if(!favoritesOnly && !query && craftGroup==='armor' && end!==band){
                         const heading=document.createElement('div');
                         heading.className='craft-band';
                         heading.textContent='Nivel '+Math.max(1,end-5)+'–'+end;
@@ -13414,11 +13772,25 @@ function findTilePath(start, goal) {
 
             listEl.scrollTop=scrollTop;
             const recipe = selectedCraftRecipeId ? craftRecipes[selectedCraftRecipeId] : null;
+            const star=document.getElementById('recipe-star');
+            star.hidden=!recipe;
+            if(recipe){
+                const saved=favoriteRecipes.has(recipe.id);
+                star.title=saved?'Quitar de favoritas':'Guardar en favoritas';
+                star.setAttribute('aria-pressed',String(saved));
+                star.onclick=()=>{
+                    if(saved) favoriteRecipes.delete(recipe.id);
+                    else favoriteRecipes.add(recipe.id);
+                    try { localStorage.setItem(key,JSON.stringify([...favoriteRecipes])); }
+                    catch { showToast('Favoritas disponibles solo durante esta sesión.'); }
+                    renderCraftPlayerPanel();
+                };
+            }
             ingredientsEl.textContent = '';
             resultEl.textContent = '';
             if (!recipe) {
                 nameEl.textContent = 'Elige una combinacion';
-                statusEl.textContent = query ? '' : recipes.length ? 'Elige una combinacion de la lista.' : 'Todavia no hay combinaciones cargadas.';
+                statusEl.textContent = query || favoritesOnly ? '' : recipes.length ? 'Elige una combinacion de la lista.' : 'Todavia no hay combinaciones cargadas.';
                 const emptySlot = document.createElement('div');
                 emptySlot.className = 'slot';
                 resultEl.appendChild(emptySlot);
@@ -13436,6 +13808,7 @@ function findTilePath(start, goal) {
                 nameEl.append(info);
             }
             durationEl.textContent='Tiempo de fabricación · '+craftTimeLabel(printSeconds(recipe,printFactor));
+            const printing=pendingMaterials();
             const toBag = availability.resultDef?.kind !== 'skill' && availability.resultDef;
             if (toBag) {
                 batch.hidden=false;
@@ -13452,11 +13825,11 @@ function findTilePath(start, goal) {
                     const n=Math.min(maximum,Math.max(1,Math.floor(Number(qty.value)||1)));
                     if(qty.value!=='' || document.activeElement!==qty) qty.value=n;
                     submit.disabled=!availability.canCraft || !qty.value || !!stationJob?.pausedAt;
-                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +25 % velocidad':'')+' · '+Energy.mode(currentRoomPower());
+                    durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +'+Math.round(100/printFactor-100)+' % velocidad':'')+' · '+Energy.mode(currentRoomPower());
                     submit.textContent=(stationJob?'PONER EN COLA':'FABRICAR')+(n>1?' × '+n:'')+(availability.canCraft && n===1?' · +'+Dungeon.craftReward(workshop.level,recipe.requiredLevel)+' XP':'');
                     for(const [i,row] of availability.rows.entries()){
-                        const badge=ingredientsEl.children[i]?.querySelector('.slot-stack');
-                        if(badge) badge.textContent=Math.min(row.have,row.need*(n||1))+'/'+row.need*(n||1);
+                        const cell=ingredientsEl.children[i];
+                        if(cell) materialProgress(cell,row,row.need*(n||1),printing.get(row.defId)||0);
                     }
                 };
                 qty.oninput=refresh;
@@ -13464,12 +13837,13 @@ function findTilePath(start, goal) {
                 max.onclick=()=>{qty.value=maximum;refresh();};
                 submit.hidden = false;
                 submit.onclick=()=>waitForCraft(recipe,'auto',null,null,Number(qty.value));
-                refresh();
             }
             for(const material of availability.rows){
                 const cell=craftSquare(material.defId,Math.min(material.have,material.need)+'/'+material.need);
                 cell.classList.add(material.missing?'craft-ingredient-missing':'craft-ingredient-ready');
-                cell.dataset.tooltip=craftDefName(material.defId)+'\\nEn la mochila '+material.have+' / '+material.need;
+                const incoming=printing.get(material.defId)||0;
+                if(!toBag) materialProgress(cell,material,material.need,incoming);
+                cell.dataset.tooltip=craftDefName(material.defId);
                 const source=allRecipes.find(r=>r.resultId===material.defId);
                 if(source){
                     cell.dataset.tooltip+='\nVer receta';
@@ -13477,7 +13851,8 @@ function findTilePath(start, goal) {
                     cell.setAttribute('aria-label','Ver receta de '+craftDefName(material.defId));
                     cell.tabIndex=0;
                     cell.onclick=()=>{
-                        craftHistory.push({group:craftGroup,id:recipe.id,query:search.value,scroll:listEl.scrollTop});
+                        craftHistory.push({group:craftGroup,id:recipe.id,query:search.value,scroll:listEl.scrollTop,favoritesOnly});
+                        favoritesOnly=false;
                         search.value='';
                         craftGroup=Astra.craftGroup(source,defs);
                         selectedCraftRecipeId=source.id;
@@ -13529,7 +13904,7 @@ function findTilePath(start, goal) {
                 });
             }
             resultEl.appendChild(resultCell);
-            if(busy && availability.canCraft){
+            if((stationJob || ready) && availability.canCraft){
                 statusEl.textContent=stationJob?.pausedAt?'Reanudá la impresora.':'Los materiales se descuentan al confirmar.';
                 return;
             }
@@ -13664,6 +14039,7 @@ function findTilePath(start, goal) {
             const stationIdVal = stationIdAtStart || stationId;
             const station = items[stationIdVal];
             if (!station?.craftStation) { showToast('La estación ya no está.'); return false; }
+            if(work) work.inputs=(recipe.ingredients||[]).map(({defId,count})=>({defId,count:Math.max(1,Math.floor(Number(count)||1))}));
             const updates = planCraftConsumption(recipe,work?.copies||1);
             if (!updates) {
                 showToast('Faltan ingredientes: ' + craftMissingText(craftAvailability(recipe)));
@@ -13686,10 +14062,10 @@ function findTilePath(start, goal) {
             }
             return saveMachineJob(work,updates);
         }
-        function collectCrafted(stationIdVal) {
+        function collectCrafted(stationIdVal,outputId) {
             const pending = craftPendingAt(stationIdVal);
-            if (!pending.length) return false;
-            const entry = pending[0];
+            const entry = outputId ? pending.find(item=>item.id===outputId) : pending[0];
+            if (!entry) return false;
             const record=instances[entry.id]||entry;
             const defId = entry.defId || entry.id;
             const qty = Math.max(1, Number(entry.stackCount) || 1);
@@ -13775,8 +14151,8 @@ function findTilePath(start, goal) {
                     }
                     catalogs[source] = recipes;
                     craftRecipes = { ...Astra.recipes, ...catalogs.craftRecipes, ...catalogs[local] };
-                    for (const id of Object.keys(craftRecipes)) {
-                        if (!craftRecipes[id]) delete craftRecipes[id];
+                    for(const [key,r] of Object.entries(craftRecipes)){
+                        if(!r || r.resultId==='astra-red-switch') delete craftRecipes[key];
                     }
                     if (selectedCraftRecipeId && !craftRecipes[selectedCraftRecipeId]) selectedCraftRecipeId = null;
                     if (editingCraftRecipeId && !craftRecipes[editingCraftRecipeId]) resetCraftForm();
@@ -13859,6 +14235,7 @@ function findTilePath(start, goal) {
 
         function startPickup(itemId, mode) {
             const item = items[itemId];
+            if(item?.utility==='airlock' && Expedition.visitorBusy(itemId)) return;
             if(item?.utility==='restart' && currentRoomPower()?.autoStart?.id===itemId)
                 return showToast('Desactivá el relé antes de recogerlo.');
             if(item?.utility==='regulator' && currentRoomPower()?.regulator===itemId)
@@ -13872,11 +14249,10 @@ function findTilePath(start, goal) {
             if (isDecorLocked(item)) { showToast('Decoración bloqueada.'); return; }
             const withdrawal=mode==='collect' && item.renewable && item.location.unitMs && Astra.stock(item.location,serverNow())>0;
             if ((worldItemStatus(item).busy && !withdrawal) || stationJobs.has(item.id)) return;
-            // Hay que estar CERCA del item para recogerlo (antes se hacia a distancia).
-            // Excepción: cosechar un recolector no exige estar al lado; el ciclo
-            // sigue solo aunque el jugador se vaya y la cosecha espera en la máquina.
             const picker = players[myId];
-            if (picker && !(mode === 'collect' && item.renewable)) {
+            if(Astra.machine(item)){
+                if(!atMachine(item)) return showToast('Acercate a la máquina.');
+            }else if (picker) {
                 const ix = Number(item.location.x) || 0;
                 const iz = Number(item.location.z) || 0;
                 if (Math.hypot(ix - picker.x, iz - picker.z) > (mode==='pickup' && looseItem(item)?ARMOR_WORLD_RANGE:PICKUP_RANGE)) {
@@ -14058,7 +14434,7 @@ function findTilePath(start, goal) {
                     }
                     db.ref('instances/items/' + item.id).update({
                         location: { type: 'inventory' },
-                        ...(item.battery || item.renewable ? {machineTier:loc.tier||0} : {}),
+                        ...(item.battery || item.renewable || item.utility==='regulator' || Astra.controller(item) ? {machineTier:loc.tier||0} : {}),
                         slot: freeSlots[0],
                         ownerId: myId,
                         equipped: false
@@ -14406,6 +14782,7 @@ function findTilePath(start, goal) {
                 sprite?.material.dispose();
             }
             data.mixer?.stopAllAction();
+            if(data.desert) group.traverse(node=>node.skeleton?.dispose?.());
             for(const mat of data.parts?._flashMats || data.pseudo?.character?.flashMats || []) mat.dispose();
             if(data.dummy) data.modelRoot.traverse(node=>{
                 if(node.isMesh){node.geometry.dispose();node.material.dispose();}
@@ -14431,11 +14808,11 @@ function findTilePath(start, goal) {
         function updateEnemyMeshes(changedId) {
             if (!scene) return;
             const changed=enemies[changedId];
-            if(changed && (changed.spawnItemId || changed.isDummy)){
+            if(changed && (changed.spawnItemId || changed.isDummy || changed.expedition)){
                 updateEnemyMesh(changed);
                 return;
             }
-            const active = new Set(Object.values(enemies).filter((e) => e && (e.spawnItemId || e.isDummy)).map((e) => e.id));
+            const active = new Set(Object.values(enemies).filter((e) => e && (e.spawnItemId || e.isDummy || e.expedition)).map((e) => e.id));
             Object.keys(enemyMeshes).forEach((id) => {
                 if (!active.has(id)) releaseEnemyMesh(id);
             });
@@ -14444,8 +14821,8 @@ function findTilePath(start, goal) {
         }
 
         function updateEnemyMesh(enemy,preload=false) {
-            if (!enemy || !enemy.id || (!enemy.spawnItemId && !enemy.isDummy)) return;
-            const def = npcDefs[enemy.defId] || {};
+            if (!enemy || !enemy.id || (!enemy.spawnItemId && !enemy.isDummy && !enemy.expedition)) return;
+            const def = enemy.expedition ? enemy : npcDefs[enemy.defId] || {};
             const me=players[myId];
             if(!enemyMeshes[enemy.id] && !preload &&
                 (!me || (enemy.x-me.x)**2+(enemy.z-me.z)**2>(VIEW_RANGE+8)**2)) return;
@@ -14458,6 +14835,7 @@ function findTilePath(start, goal) {
                 if (!isAnimal && !enemy.isDummy && !characterTemplate) return;
                 group = new THREE.Group();
                 group.userData.enemyId = enemy.id;
+                group.userData.desert=!!enemy.expedition;
                 group.userData.dummy=!!enemy.isDummy;
                 const modelRoot = new THREE.Group();
                 group.add(modelRoot);
@@ -14584,13 +14962,13 @@ function findTilePath(start, goal) {
                 scene.add(enemyHitbox);
                 enableShadows(group);
                 scene.add(group);
-                if(!preload) spawnSpawnEffect(Number(enemy.x) || 0, terrainHeightAt(Number(enemy.x) || 0, Number(enemy.z) || 0), Number(enemy.z) || 0);
+                if(!preload && !enemy.expedition) spawnSpawnEffect(Number(enemy.x) || 0, terrainHeightAt(Number(enemy.x) || 0, Number(enemy.z) || 0), Number(enemy.z) || 0);
                 enemyMeshes[enemy.id] = group;
             }
             const ex = Number(enemy.x) || 0;
             const ez = Number(enemy.z) || 0;
             const modelRoot = group.userData.modelRoot || group;
-            group.userData.baseScale = Math.max(0.3, Math.min(3, Number(def.scale) || 1));
+            group.userData.baseScale = Math.max(0.3, Math.min(3, Number(enemy.scale || def.scale) || 1));
             if (group.userData.targetX === undefined) {
                 modelRoot.scale.setScalar(group.userData.baseScale * 0.05);
                 group.userData.spawnAt = preload?0:performance.now();
@@ -14630,7 +15008,7 @@ function findTilePath(start, goal) {
                 group.userData.lastAttackSeen = enemy.lastAttackAt;
                 if(enemy.lastAttackKind==='punch' && Date.now()-enemy.lastAttackAt<900){
                     const victim=players[enemy.targetId];
-                    if(victim) groundImpact({x:victim.x,z:victim.z,radius:.75,impactFx:def.impactFx});
+                    if(victim) groundImpact({x:victim.x,z:victim.z,radius:.75,impactFx:def.impactFx,desert:enemy.expedition});
                 }
                 if (enemy.lastAttackKind === 'shoot') {
                     // Caster: solo levanta el brazo derecho.
@@ -14672,6 +15050,7 @@ function findTilePath(start, goal) {
                 scene.add(ring);
             }
             ring.visible=true;
+            ring.userData.desert=!!actor.expedition;
             ring.position.copy(model.position);
             ring.position.y+=.035;
             ring.scale.setScalar(enemy?Math.max(1,model.userData.baseScale||1):1);
@@ -14756,7 +15135,8 @@ function findTilePath(start, goal) {
             const me = players[myId];
             Object.values(enemyMeshes).forEach((group) => {
                 const data=group.userData;
-                if(sight && !sight.seen(group) && !sight.visible(enemies[data.enemyId] || group.position)){
+                if((sight && !sight.seen(group) && !sight.visible(enemies[data.enemyId] || group.position)) ||
+                    (stationFrustum && !stationFrustum.intersectsSphere(stationBounds.set(group.position,6)))){
                     group.position.x=data.targetX;
                     group.position.z=data.targetZ;
                     data.visionRing.visible=data.outerVisionRing.visible=false;
@@ -14768,6 +15148,7 @@ function findTilePath(start, goal) {
                     const ease = 1 - Math.pow(1 - st, 3);
                     const modelRoot = group.userData.modelRoot || group;
                     modelRoot.scale.setScalar(Math.max(0.3, Math.min(3, Number(group.userData.baseScale) || 1)) * (0.05 + 0.95 * ease));
+                    if(data.desert) modelRoot.position.y=-1.4*(1-ease);
                     if (st >= 1) group.userData.spawnAt = 0;
                 }
                 const tx = group.userData.targetX;
@@ -14782,7 +15163,7 @@ function findTilePath(start, goal) {
                 const moving = moved > 0.0015;
 
                 const enemy = enemies[group.userData.enemyId];
-                const def = enemy ? (npcDefs[enemy.defId] || {}) : {};
+                const def = enemy?.expedition ? enemy : npcDefs[enemy?.defId] || {};
                 const visionRadius = npcVisionRadius(def);
                 const outerVisionRadius = npcOuterVisionRadius(def);
                 const distToMe = me ? Math.hypot((Number(me.x) || 0) - group.position.x, (Number(me.z) || 0) - group.position.z) : Infinity;
@@ -14980,6 +15361,7 @@ function findTilePath(start, goal) {
                 }
             }
             sprite.position.set(Number(x)||0,top,Number(z)||0);
+            sprite.userData.desert=!!globalThis.Expedition?.outside;
             sprite.renderOrder=20;
             scene.add(sprite);
             damageSprites.push({sprite,kind,origin:sprite.position.clone(),born:performance.now(),life:kind==='pickup'?3400:2400});
@@ -15017,6 +15399,7 @@ function findTilePath(start, goal) {
             const numeric = Number(amount);
             const hasNumeric = Number.isFinite(numeric);
             if ((!hasNumeric || numeric <= 0) && !(typeof amount === 'string' && amount.trim())) return;
+            if(globalThis.Expedition?.outside) return spawnDamageNumberSprite(x,y,z,meta?.label || damageNumberLabel(amount,meta),color,meta);
             const id = db.ref('runtime/damageNumbers').push().key;
             const data = {
                 id: id, x: Number(x) || 0, y: Number(y) || 0, z: Number(z) || 0,
@@ -15291,10 +15674,12 @@ function findTilePath(start, goal) {
             if(globalThis.arenaMode) return;
             // Un único jugador conectado simula la sala, incluso si el creador está ausente.
             if (!gameReady || !myId || !players[myId] || !db) return;
+            globalThis.Expedition?.sandNpcTick?.(fightNpc);
             tickLoot();
             if (Dungeon.host(players) !== myId) return;
             const now = Date.now();
-            const candidates=Object.fromEntries(Object.entries(players).filter(([,p])=>p?.health>0 && !(p.protectedUntil>serverNow())));
+            const candidates=Object.fromEntries(Object.entries(players).filter(([id,p])=>p?.health>0 &&
+                !(id===myId && globalThis.Expedition?.active) && !(p.protectedUntil>serverNow())));
             // Limpieza de eventos de dano viejos (cada 2 s, no en cada tick).
             if (now - npcLastDamageCleanup > 2000) {
                 npcLastDamageCleanup = now;
@@ -15304,6 +15689,12 @@ function findTilePath(start, goal) {
                         if (now - (Number(vals[id].createdAt) || 0) > 2500) db.ref('runtime/damageNumbers/' + id).remove();
                     });
                 }).catch(() => {});
+            }
+            const bySpawn=new Map();
+            for(const enemy of Object.values(enemies)){
+                if(!enemy?.spawnItemId) continue;
+                if(!bySpawn.has(enemy.spawnItemId)) bySpawn.set(enemy.spawnItemId,[]);
+                bySpawn.get(enemy.spawnItemId).push(enemy);
             }
             // Spawns por item: mantener la cantidad configurada, uno cada intervalo.
             // SOLO spawnea si el item está COLocado en el mundo (no desde el inventario).
@@ -15319,11 +15710,12 @@ function findTilePath(start, goal) {
                 const sz = placed ? (Number(spawnItem.location.z) || 0) : (anchorPlayer ? Number(anchorPlayer.z) || 0 : 0);
                 const sy = worldItemElev(spawnItem);
                 // Regeneracion de vida para los enemigos cerca de este spawn (1 vez/s).
+                const spawned=bySpawn.get(spawnItem.id)||[];
                 const regenAmt = Math.max(0, Number(spawnItem.npcRegen) || 0);
                 if (regenAmt > 0 && now - (Number(npcLastRegen[spawnItem.id]) || 0) >= 1000) {
                     npcLastRegen[spawnItem.id] = now;
                     const regenRadius = Math.max(3, Number(spawnItem.npcRadius) || 0);
-                    Object.values(enemies).filter((e) => e && e.spawnItemId === spawnItem.id && Number(e.health) > 0 && Math.hypot((Number(e.x) || 0) - sx, (Number(e.z) || 0) - sz) <= regenRadius).forEach((e) => {
+                    spawned.filter((e) => Number(e.health) > 0 && Math.hypot((Number(e.x) || 0) - sx, (Number(e.z) || 0) - sz) <= regenRadius).forEach((e) => {
                         const maxHp = Math.max(1, Number(e.maxHealth) || 100);
                         if (Number(e.health) < maxHp) {
                             db.ref('enemies/' + e.id + '/health').transaction((cur) => {
@@ -15334,7 +15726,6 @@ function findTilePath(start, goal) {
                         }
                     });
                 }
-                const spawned=Object.values(enemies).filter(e=>e?.spawnItemId===spawnItem.id);
                 if(spawned.length>=desired || spawned.some(e=>e.health<=0)) return;
                 const spawnTime=serverNow();
                 if(spawnTime-(spawnItem.location.lastSpawnEventAt||0)<intervalMs) return;
@@ -15364,7 +15755,7 @@ function findTilePath(start, goal) {
             // Limpieza de enemigos muertos; los vivos preservados no dependen del item.
             Object.values(enemies).forEach((e) => {
                 if (!e) return;
-                if (e.isDummy) return;
+                if (e.isDummy || e.expedition) return;
                 // Huerfanos del sistema viejo (sin item de spawn): se borran.
                 if (!e.spawnItemId && Number(e.health)>0) { db.ref('enemies/' + e.id).remove(); return; }
                 if (Number(e.health) > 0) return;
@@ -15385,7 +15776,9 @@ function findTilePath(start, goal) {
                     db.ref('enemies/' + e.id).remove();
                 }
             });
-            Object.values(enemies).filter((e) => e && !e.isDummy && Number(e.health) > 0).forEach((enemy) => {
+            const liveEnemies=Object.values(enemies).filter(e=>e && !e.isDummy && !e.expedition && Number(e.health)>0);
+            const targets=Object.values(candidates);
+            liveEnemies.forEach((enemy) => {
                 const stunned=globalThis.skillKit?.stunned(enemy.id);
                 if(enemy.cast && stunned){
                     db.ref('enemies/'+enemy.id+'/cast').transaction(c=>c?.start===enemy.cast?.start ? null : undefined);
@@ -15402,7 +15795,7 @@ function findTilePath(start, goal) {
                 if (stunned) return;
                 const def = npcDefs[enemy.defId];
                 if(!def) return;
-                const apart=speedFactor>0 && separateNpc(enemy,enemies);
+                const apart=speedFactor>0 && separateNpc(enemy,liveEnemies);
                 if(apart && !npcLineBlocked(enemy,apart,.9)){
                     db.ref('enemies/'+enemy.id).update({...apart,y:terrainHeightAt(apart.x,apart.z)});
                     enemy={...enemy,...apart};
@@ -15420,7 +15813,7 @@ function findTilePath(start, goal) {
                 }
                 let best = null;
                 let bestDist = Infinity;
-                Object.values(candidates).forEach((p) => {
+                targets.forEach((p) => {
                     if (!p || !p.mesh || Number(p.health) <= 0) return;
                     const d = Math.hypot((Number(p.x) || 0) - enemy.x, (Number(p.z) || 0) - enemy.z);
                     if (d < bestDist) { bestDist = d; best = p; }
@@ -15481,7 +15874,7 @@ function findTilePath(start, goal) {
                         return;
                     }
                     const pstep = Math.max(0.1, Number(def.patrolSpeed) || 1) * 0.2 * speedFactor;
-                    const stepPos = npcNextStep(enemy, px, pz, pstep, 0.9);
+                    const stepPos = npcNextStep(enemy, px, pz, pstep, 0.9, liveEnemies);
                     const pnx = stepPos.x;
                     const pnz = stepPos.z;
                     const movedDist = Math.hypot(pnx - enemy.x, pnz - enemy.z);
@@ -15494,92 +15887,101 @@ function findTilePath(start, goal) {
                     db.ref('enemies/' + enemy.id).update({ x: pnx, z: pnz, y: terrainHeightAt(pnx, pnz), rot: proot, targetId: null });
                     return;
                 }
-                const dx = (Number(best.x) || 0) - enemy.x;
-                const dz = (Number(best.z) || 0) - enemy.z;
-                const rot = Math.atan2(dx, dz) + Math.PI;
-                const dmg = Math.max(0, Number(def.damage) || 0);
-                const crowded = Object.values(enemies).some((o) => o && !o.isDummy && o.id !== enemy.id && Number(o.health) > 0 && Math.hypot((Number(o.x) || 0) - enemy.x, (Number(o.z) || 0) - enemy.z) < 1.2);
-                const baseSpeed = Math.max(0.5, Number(def.speed) || 3.0) * (crowded ? 0.55 : 1) * speedFactor;
-                const exit=typeof npcGateExit==='function' && npcGateExit(enemy,best);
-                if(exit){
-                    const {x,z}=npcNextStep(enemy,exit.x,exit.z,baseSpeed*.2,.9);
-                    db.ref('enemies/'+enemy.id).update({x,z,y:terrainHeightAt(x,z),
-                        rot:Math.atan2(x-enemy.x,z-enemy.z)+Math.PI,targetId:best.id});
-                    return;
-                }
-                if (perceiving) {
-                    // Percepcion exterior: se acerca a la mitad de velocidad y no ataca.
-                    const step = baseSpeed * 0.5 * 0.2;
-                    const stepPos = npcNextStep(enemy, best.x, best.z, step, 0.9);
-                    const nx = stepPos.x;
-                    const nz = stepPos.z;
-                    db.ref('enemies/' + enemy.id).update({ x: nx, z: nz, y: terrainHeightAt(nx, nz), rot: rot, targetId: null });
-                    return;
-                }
-                const clearShot=!npcLineBlocked(enemy,best);
-                const melee=bestDist<=1.6;
-                const shootRange=Math.max(2,Number(def.shootRange)||12);
-                const sinceBasic=now-(npcLastAttack[enemy.id]||0);
-                const basicReady=dmg>0 && (melee ? sinceBasic>=1000 : def.shooter && bestDist<=shootRange && sinceBasic>=1600);
-                // Dejar que se vea el golpe antes de empezar la siguiente canalización.
-                if(clearShot && !basicReady && sinceBasic>=400 && beginMechanic(enemy,def,best,bestDist,serverNow())) return;
-                if (clearShot && melee) {
-                    if (basicReady) {
-                        npcLastAttack[enemy.id] = now;
-                        if (dmg > 0) {
-                            npcLastHitAt[enemy.id] = now;
-                            const incomingDamage = mitigateDamage(dmg, best.id, 'physical');
-                            db.ref('players/' + best.id).transaction((cur) => {
-                                if (!cur) return cur;
-                                return shieldChange(cur,serverNow(),incomingDamage);
-                            });
-                            if (incomingDamage > 0) publishDamageNumber(best.x, (Number(best.y) || 0) + 0.5, best.z, incomingDamage, '#ff6666', { damageType: 'physical' });
-                        }
-                        db.ref('enemies/' + enemy.id).update({ rot: rot, targetId: best.id, lastAttackAt: now, lastAttackKind: 'punch' });
-                    } else {
-                        db.ref('enemies/' + enemy.id).update({ rot: rot, targetId: best.id });
-                    }
-                    return;
-                }
-                if (clearShot && def.shooter && bestDist <= shootRange) {
-                    // Tirador: se planta, apunta al jugador y dispara proyectiles teledirigidos.
-                    if (basicReady) {
-                        npcLastAttack[enemy.id] = now;
-                        const pid = db.ref('runtime/projectiles').push().key;
-                        db.ref('runtime/projectiles/' + pid).set({
-                            id: pid,
-                            ownerId: myId,
-                            targetId: best.id,
-                            targetType: 'player',
-                            enemyId: enemy.id,
-                            skillId: 'enemy',
-                            launchedAt:serverNow(),
-                            projectileFx:def.projectileFx||'orb',projectileSound:def.projectileSound||'auto',projectileSoundSeconds:def.projectileSoundSeconds||0,projectileSoundVolume:def.projectileSoundVolume??100,impactFx:def.impactFx||'pulse',
-                            damage: dmg,
-                            speed: 8,
-                            defense: 0,
-                            moveSpeed: 0,
-                            duration: 0,
-                            startX: enemy.x + (dx / bestDist) * 0.7,
-                            startY: terrainHeightAt(enemy.x, enemy.z) + 1.2,
-                            startZ: enemy.z + (dz / bestDist) * 0.7,
-                            createdAt: now
-                        });
-                        db.ref('enemies/' + enemy.id).update({ rot: rot, targetId: best.id, lastAttackAt: now, lastAttackKind: 'shoot' });
-                    } else {
-                        db.ref('enemies/' + enemy.id).update({ rot: rot, targetId: best.id });
-                    }
-                    return;
-                }
-                // Al atacar siempre a velocidad maxima, sin importar el rango.
-                // Amontonados en modo !: se desaceleran un poco (y se repelen arriba).
-                const speed = baseSpeed;
-                const step = speed * 0.2;
-                const stepPos = npcNextStep(enemy, best.x, best.z, step, 0.9);
+                fightNpc(enemy,def,best,bestDist,speedFactor,perceiving,liveEnemies,now);
+            });
+        }
+
+        function fightNpc(enemy,def,best,bestDist,speedFactor,perceiving,liveEnemies,now){
+            function move(patch){
+                if(!enemy.expedition) return db.ref('enemies/'+enemy.id).update(patch);
+                Object.assign(enemy,patch);
+                updateEnemyMesh(enemy);
+            }
+            const dx = (Number(best.x) || 0) - enemy.x;
+            const dz = (Number(best.z) || 0) - enemy.z;
+            const rot = Math.atan2(dx, dz) + Math.PI;
+            const dmg = Math.max(0, Number(def.damage) || 0);
+            const crowded = liveEnemies.some((o) => o && !o.isDummy && o.id !== enemy.id && Number(o.health) > 0 && Math.hypot((Number(o.x) || 0) - enemy.x, (Number(o.z) || 0) - enemy.z) < 1.2);
+            const baseSpeed = Math.max(0.5, Number(def.speed) || 3.0) * (crowded ? 0.55 : 1) * speedFactor;
+            const exit=!enemy.expedition && typeof npcGateExit==='function' && npcGateExit(enemy,best);
+            if(exit){
+                const {x,z}=npcNextStep(enemy,exit.x,exit.z,baseSpeed*.2,.9,liveEnemies);
+                move({x,z,y:terrainHeightAt(x,z),
+                    rot:Math.atan2(x-enemy.x,z-enemy.z)+Math.PI,targetId:best.id});
+                return;
+            }
+            if (perceiving) {
+                // Percepcion exterior: se acerca a la mitad de velocidad y no ataca.
+                const step = baseSpeed * 0.5 * 0.2;
+                const stepPos = npcNextStep(enemy, best.x, best.z, step, enemy.expedition ? .38 : .9, liveEnemies);
                 const nx = stepPos.x;
                 const nz = stepPos.z;
-                db.ref('enemies/' + enemy.id).update({ x: nx, z: nz, y: terrainHeightAt(nx, nz), rot: rot, targetId: best.id });
-            });
+                move({ x: nx, z: nz, y: terrainHeightAt(nx, nz), rot: rot, targetId: null });
+                return;
+            }
+            const clearShot=!npcLineBlocked(enemy,best);
+            const melee=bestDist<=1.6;
+            const shootRange=Math.max(2,Number(def.shootRange)||12);
+            const sinceBasic=now-(npcLastAttack[enemy.id]||0);
+            const basicReady=dmg>0 && (melee ? sinceBasic>=1000 : def.shooter && bestDist<=shootRange && sinceBasic>=1600);
+            // Dejar que se vea el golpe antes de empezar la siguiente canalización.
+            if(!enemy.expedition && clearShot && !basicReady && sinceBasic>=400 && beginMechanic(enemy,def,best,bestDist,serverNow())) return;
+            if (clearShot && melee) {
+                if (basicReady) {
+                    npcLastAttack[enemy.id] = now;
+                    if (dmg > 0) {
+                        npcLastHitAt[enemy.id] = now;
+                        const incomingDamage = mitigateDamage(dmg, best.id, 'physical');
+                        db.ref('players/' + best.id).transaction((cur) => {
+                            if (!cur) return cur;
+                            return shieldChange(cur,serverNow(),incomingDamage,'',0,0,{npc:enemy,type:'physical',attack:'Cuerpo a cuerpo'});
+                        });
+                        if (incomingDamage > 0) publishDamageNumber(best.x, (Number(best.y) || 0) + 0.5, best.z, incomingDamage, '#ff6666', { damageType: 'physical' });
+                    }
+                    move({ rot: rot, targetId: best.id, lastAttackAt: now, lastAttackKind: 'punch' });
+                } else {
+                    move({ rot: rot, targetId: best.id });
+                }
+                return;
+            }
+            if (clearShot && def.shooter && bestDist <= shootRange) {
+                // Tirador: se planta, apunta al jugador y dispara proyectiles teledirigidos.
+                if (basicReady) {
+                    npcLastAttack[enemy.id] = now;
+                    const pid = db.ref('runtime/projectiles').push().key;
+                    db.ref('runtime/projectiles/' + pid).set({
+                        id: pid,
+                        ownerId: myId,
+                        targetId: best.id,
+                        targetType: 'player',
+                        enemyId: enemy.id,
+                        skillId: 'enemy',
+                        launchedAt:serverNow(),
+                        projectileFx:def.projectileFx||'orb',projectileSound:def.projectileSound||'auto',projectileSoundSeconds:def.projectileSoundSeconds||0,projectileSoundVolume:def.projectileSoundVolume??100,impactFx:def.impactFx||'pulse',
+                        damage: dmg,
+                        speed: 8,
+                        defense: 0,
+                        moveSpeed: 0,
+                        duration: 0,
+                        startX: enemy.x + (dx / bestDist) * 0.7,
+                        startY: terrainHeightAt(enemy.x, enemy.z) + 1.2,
+                        startZ: enemy.z + (dz / bestDist) * 0.7,
+                        createdAt: now
+                    });
+                    move({ rot: rot, targetId: best.id, lastAttackAt: now, lastAttackKind: 'shoot' });
+                } else {
+                    move({ rot: rot, targetId: best.id });
+                }
+                return;
+            }
+            // Al atacar siempre a velocidad maxima, sin importar el rango.
+            // Amontonados en modo !: se desaceleran un poco (y se repelen arriba).
+            const speed = baseSpeed;
+            const step = speed * 0.2;
+            const stepPos = npcNextStep(enemy, best.x, best.z, step, enemy.expedition ? .38 : .9, liveEnemies);
+            const nx = stepPos.x;
+            const nz = stepPos.z;
+            move({ x: nx, z: nz, y: terrainHeightAt(nx, nz), rot: rot, targetId: best.id });
         }
 
         function connectNPCs() {
@@ -15624,7 +16026,7 @@ function findTilePath(start, goal) {
             });
             db.ref('runtime/damageNumbers').on('child_added', (snapshot) => {
                 const d = snapshot.val();
-                if (!d || seenDamageNumbers[snapshot.key]) return;
+                if (!d || globalThis.Expedition?.active || seenDamageNumbers[snapshot.key]) return;
                 seenDamageNumbers[snapshot.key] = true;
                 spawnDamageNumberSprite(d.x, d.y, d.z, d.label || d.amount, d.color,d);
             });
@@ -15655,7 +16057,9 @@ function findTilePath(start, goal) {
                 if(a?.work || b?.work) jobsDirty=true;
                 if(a?.type==='world' || b?.type==='world'){
                     worldDirty ||= a?.type!==b?.type || previous?.defId!==current?.defId ||
-                        ['x','y','z','rot'].some(key=>a?.[key]!==b?.[key]);
+                        ['x','y','z','rot'].some(key=>a?.[key]!==b?.[key]) ||
+                        (current?.utility==='relay' && String(a?.links)!==String(b?.links)) ||
+                        (current?.utility==='turbo' && a?.tier!==b?.tier) || a?.picking!==b?.picking;
                 }
                 armorDirty ||= !!(previous?.equipped && previous.armorPart || current?.equipped && current.armorPart);
                 syncActiveInstanceToUniversal(id,record);

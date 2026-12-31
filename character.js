@@ -803,13 +803,13 @@ function requestArmor(item) {
 }
 
 // La ficha comparte las plantillas GLB, sin modificar la pose del jugador en la sala.
-let characterPortrait;
-function drawCharacterPortrait(player){
+function drawCharacterPortrait(player,leave=false,portraitId='character-portrait'){
     const source=player?.character;
-    const canvas=document.getElementById('character-portrait');
-    if(!canvas || !source || canvas.parentElement.hidden) return;
+    const canvas=document.getElementById(portraitId);
+    let characterPortrait=canvas?.portraitView;
+    if(!canvas || !source || (!leave && canvas.parentElement.hidden)) return;
     const now=performance.now();
-    if(characterPortrait && !canvas.hidden && now-characterPortrait.last<1000/30) return;
+    if(!leave && characterPortrait && !canvas.hidden && now-characterPortrait.last<1000/30) return;
     if(!characterPortrait){
         const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
         renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -821,7 +821,7 @@ function drawCharacterPortrait(player){
         const rim=new THREE.DirectionalLight(0x8bdfff,1.5);
         rim.position.set(-3,3,-2);
         scene.add(light,rim,new THREE.HemisphereLight(0xf5fcff,0xb2bec9,1.5));
-        characterPortrait={scene,camera,renderer,last:now};
+        canvas.portraitView=characterPortrait={scene,camera,renderer,last:now};
     }
     const view=characterPortrait;
     if(view.source!==source || view.equipment!==source.armorCopies){
@@ -847,6 +847,35 @@ function drawCharacterPortrait(player){
         view.height=new THREE.Box3().setFromObject(rig.root).max.y;
         view.width=0;
         rig.root.rotation.y=.35;
+    }
+    if(leave){
+        const {rig,camera,renderer}=view,output=document.getElementById('leave-portrait');
+        const pose=[rig.root,rig.shoulderR,rig.elbowR].map(n=>n.rotation.clone());
+        const finger=new THREE.Mesh(new THREE.BoxGeometry(.064,.18,.064),new THREE.MeshStandardMaterial({color:0xf7ce9b}));
+        finger.position.set(0,-.405,-.04);
+        rig.elbowR.add(finger);
+        rig.root.rotation.y=.12;
+        const weapon=rig.weapon,visible=weapon?.visible;
+        if(weapon) weapon.visible=false;
+        rig.shoulderR.rotation.set(.2,.48,1.38);
+        rig.elbowR.rotation.set(0,0,1.76);
+        renderer.setSize(output.width,output.height,false);
+        const y=rig.headG.getWorldPosition(new THREE.Vector3()).y-.14;
+        Object.assign(camera,{left:-.65,right:.65,bottom:-.488,top:.488});
+        camera.position.set(5,y+.18,0);
+        camera.lookAt(0,y,0);
+        camera.updateProjectionMatrix();
+        renderer.render(view.scene,camera);
+        const ctx=output.getContext('2d');
+        ctx.clearRect(0,0,output.width,output.height);
+        ctx.drawImage(canvas,0,0,output.width,output.height);
+        rig.elbowR.remove(finger);
+        if(weapon) weapon.visible=visible;
+        finger.geometry.dispose();
+        finger.material.dispose();
+        [rig.root,rig.shoulderR,rig.elbowR].forEach((n,i)=>n.rotation.copy(pose[i]));
+        view.width=0;
+        return;
     }
     canvas.hidden=false;
     const width=canvas.clientWidth,height=canvas.clientHeight;

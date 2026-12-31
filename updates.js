@@ -1,5 +1,30 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.6.1',changes:[
+        'Vista desde el refugio · La arena permanece quieta mientras estás adentro. La luz se desvanece a pocos metros de las paredes, incluso al alejar la cámara.',
+        'Expediciones · Al cruzar la escotilla, la luz cambia poco a poco y el viento vuelve a levantar arena. Desde afuera, el refugio se ve como una silueta oscura.'
+    ],fixes:[
+        'La recicladora muestra el tiempo en segundos enteros. El consumo de las máquinas se muestra con hasta tres decimales. Los tiempos de trabajo y el gasto de energía siguen siendo los mismos.'
+    ]},
+    {version:'1.6.0',changes:[
+        'Expediciones · Fabricá la escotilla de seguridad y arrastrala al desierto, junto a una pared. La cámara ocupa su propia loseta exterior y deja libre el interior. Pulsá la puerta redonda para entrar al túnel. Tras 10 segundos se abre la puerta del otro extremo.',
+        'Tormenta de arena · El viento levanta arena cuando salís del refugio. Desde afuera, sus paredes ocultan el interior. Buscá cajas entre los restos de las dunas. Seguí la flecha para volver. La arena te ralentiza un 30 %. El aviso estima cuándo volver según tu velocidad y el oxígeno restante. Sin filtro perdés vida y sin oxígeno morís.',
+        'Salvamento · Los cofres cambian de lugar en cada expedición. Cada grupo de tres aperturas tiene un 90 % de probabilidad de incluir una pieza de tu nivel de rareza Rara, Épica o Legendaria. Los materiales comunes vienen en lotes de 2 a 4. Hay diez restos raros. Siete también aparecen afuera y tres solo se consiguen derrotando enemigos.',
+        'Bolsa de expedición · Tenés diez casillas junto a la mochila. Si morís, perdés lo recogido afuera. Volvé por la escotilla y hacé clic en el botín para pasarlo a la mochila.',
+        'Armería · Descubrí diez armas, incluidos báculos de nivel bajo. Imprimí cinco con los cuatro componentes nuevos y restos de enemigos. Tano cambia piezas por armas y también las entrega en sus misiones.',
+        'Controlador de recolección · Elegí dos recolectores del mismo recurso. Cuando uno llena su depósito, arranca el otro. Seguí los cables de colores y retirá la producción desde el controlador o desde cada máquina.',
+        'Regulador · Usá − y + para modificar el consumo y la velocidad. El centro muestra el ajuste actual y vuelve a 0 % al pulsarlo. Empezás con ±20 % en pasos de 10 %.',
+        'Mejoras del regulador · Cada nivel amplía el rango y afina el ajuste. Los siguientes límites son ±30 %, ±40 %, ±50 % y ±60 %, con pasos de 5 %, 4 %, 2 % y 1 % respectivamente.',
+        'Impresoras · En cada trabajo en espera, × devuelve los materiales a tu mochila y → envía el pedido a una impresora libre. Si no hay espacio para devolver todo, el pedido sigue en cola.',
+        'Combate · Una cuenta regresiva sobre el personaje señala las interrupciones. Las tres clases pueden usar Liberación para quitar aturdimiento y silencio cada 180 segundos.',
+        'Taller · Las decoraciones se mueven despacio. Hacé clic para cambiar el color del neón sin alterar tu visión. Las luces de las máquinas reemplazan los iconos de reposo y el interruptor general deja de fabricarse.',
+        'Interfaz · Los avisos aparecen arriba, un 30 % más grandes y durante el doble de tiempo. Plegá Misiones para ocultar los encargos activos. Al presionar Escape vas a ver a tu personaje en la confirmación.'
+    ],fixes:[
+        'Los enemigos pueden soltar armas desde el primer nivel. Tano ofrece armas en lugar de armaduras.',
+        'Podés usar máquinas desde cualquiera de las ocho losetas vecinas y pasar objetos de un cofre a la mochila con doble clic.',
+        'El espacio vacío debajo de la mochila ya deja pasar los clics al mundo cuando abrís la impresora.',
+        'Se redujo el trabajo de cálculo de las conexiones del taller y de la separación de enemigos. Las máquinas siguen produciendo aunque estén fuera de cámara.'
+    ]},
     {version:'1.5.0',changes:[
         'Misiones del refugio · Vega, Bruno, Tano, Alba y Luz traen 15 encargos. Buscá el signo de exclamación amarillo para aceptar una misión.',
         'Entregas · Cuando tengas todos los materiales en la mochila, aparecerá un signo de interrogación amarillo sobre el visitante. Si ya se fue, podés entregárselos cuando vuelva.',

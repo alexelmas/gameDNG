@@ -811,7 +811,7 @@ function renderConsumables(){
             const timer=document.createElement('span');
             timer.className='capsule-time';
             timer.hidden=true;
-            cell.capsuleKind=def.restoreEnergy?'energy':'health';
+            cell.capsuleKind=def.supply?null:def.restoreEnergy?'energy':'health';
             cell.append(key,count,timer);
             cell.onclick=()=>{
                 if(actionLocked) return useConsumableSlot(i);

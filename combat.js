@@ -20,6 +20,7 @@ function previewArea(skill) {
         areaRing.rotation.x = -Math.PI/2;
         scene.add(areaRing);
     }
+    areaRing.userData.desert=!!globalThis.Expedition?.outside;
     areaRing.visible = true;
     areaRing.material.color.setHex(isSkillOnCooldown(skill) ? 0xff6347 : 0x80ffe7);
     areaRing.position.set(point.x,terrainHeightAt(point.x,point.z)+.12,point.z);
@@ -202,9 +203,9 @@ function npcTooltip(d){
 }
 function lootRulePool(rule){
     return Object.values(defs).filter(item=>{
-        if(!item?.id || item.skillRole || item.kind==='skill') return false;
+        if(!item?.id || item.expeditionOnly || item.skillRole || item.kind==='skill') return false;
         const level=Number(item.levelReq)||0;
-        const matches=rule.category==='Armaduras' ? item.armorPart && !['arma','holo'].includes(item.armorPart) : itemCategory(item,item.kind)===rule.category;
+        const matches=rule.category==='Armas' ? item.armorPart==='arma' : rule.category==='Restos raros'?item.rarePart:rule.category==='Armaduras' ? item.armorPart && !['arma','holo'].includes(item.armorPart) : itemCategory(item,item.kind)===rule.category;
         return matches && level>=rule.minLevel && level<=rule.maxLevel;
     });
 }
@@ -406,6 +407,7 @@ function applyNpcControl(active){
     me.stunnedUntil=0;
     for(const ef of active){
         if((!ef.npcSource && ef.param!=='interrupt') || me.revivedAt>ef.startedAt) continue;
+        if(ef.stun || ef.interrupt) globalThis.markInterruption?.(myId,0,ef.expiresAt);
         if(ef.stun) me.stunnedUntil=Math.max(me.stunnedUntil,ef.expiresAt);
         if(casting && (ef.stun || (ef.interrupt && casting.startsAt<=ef.startedAt))) interruptCast();
     }
@@ -436,7 +438,7 @@ async function resolveMechanic(enemy,now){
             if(damage>0){
                 db.ref('players/'+p.id).transaction(player=>{
                     if(!player || player.health<=0) return;
-                    return shieldChange(player,now,damage);
+                    return shieldChange(player,now,damage,'',0,0,{npc:enemy,type:'physical',attack:cast.name || 'Habilidad'});
                 });
                 publishDamageNumber(p.x,(p.y||0)+.5,p.z,damage,'#ff6666',{damageType:'physical'});
             }
@@ -444,7 +446,7 @@ async function resolveMechanic(enemy,now){
                 const key=effectKey('npc',id,cast.mechanicIndex||0,p.id,Object.keys(status)[0]);
                 updates['runtime/effects/'+key]={...status,id:key,npcSource:id,ownerId:p.id,targetId:p.id,
                     targetType:'player',startedAt:now,expiresAt:now+duration*1000};
-                if(status.stun) publishStatusText(p,'STUN','#f4c542');
+                if(status.stun || status.interrupt) globalThis.markInterruption?.(p.id,duration);
                 if(status.moveSpeed) publishStatusText(p,'SLOW','#5fd3ff');
             }
         }
@@ -884,6 +886,7 @@ function groundImpact(data){
     const style=c.impactFx||'pulse', color=fxColors[style]||fxColors.pulse;
     if(!c.impactSound || c.impactSound==='auto') globalThis.gameAudio?.spell(style,c.x,c.z,c.impactSoundSeconds,c.impactSoundVolume);
     const root=new THREE.Group();
+    if(c.desert) root.userData.desert=true;
     root.position.set(c.x,.02,c.z);
     const mat=new THREE.ShaderMaterial({
         transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
@@ -963,6 +966,7 @@ function showBodyEffect(c){
     const duration=c.bodyMs || (trail?380:1400);
     const root=new THREE.Group();
     scene.add(root);
+    if(c.desert) root.userData.desert=true;
     const fx={root,start:c.at,duration};
     if(trail || spiral || sparks){
         const coords=[];
@@ -1021,17 +1025,19 @@ function showBodyEffect(c){
 }
 function sendSkillVisual(skill,target){
     if(!scene || !target || !players[myId]) return;
-    const me=players[myId], ref=db.ref('runtime/visuals').push();
+    const me=players[myId];
     const data={originX:me.x,originZ:me.z,x:target.x,z:target.z,radius:skill.skillRadius||.9,
         casterId:myId,ranged:!!skill.ranged,bodyFx:skill.bodyFx||'none',bodyMs:(skill.bodySeconds||0)*1000,
         projectilePath:skill.projectilePath||'arc',projectileFx:skill.projectileFx||'none',projectileSound:skill.projectileSound||'auto',
         projectileSoundVolume:skill.projectileSoundVolume??100,impactSoundVolume:skill.impactSoundVolume??100,
         projectileSoundSeconds:skill.projectileSoundSeconds||0,impactSoundSeconds:skill.impactSoundSeconds||0,
         impactFx:skill.impactFx||'pulse',impactSound:skill.impactSound||'auto',travelMs:skill.travelMs??(skill.projectileFx && skill.projectileFx!=='none'?240:0),at:serverNow()};
+    if(globalThis.Expedition?.outside) return receiveSkillVisual({...data,desert:true});
+    const ref=db.ref('runtime/visuals').push();
     ref.set(data).then(()=>setTimeout(()=>ref.remove(),2000));
 }
 function receiveSkillVisual(c){
-    if(!scene || serverNow()-c.at>1500) return;
+    if(!scene || serverNow()-c.at>1500 || (globalThis.Expedition?.outside && !c.desert)) return;
     if(c.ranged && c.casterId!==myId && players[c.casterId]){
         const caster=players[c.casterId];
         caster.rangedAt=c.at;
@@ -1046,6 +1052,7 @@ function receiveSkillVisual(c){
     }
     if(c.projectileSound!=='none') globalThis.gameAudio?.projectile(c,c.originX,c.originZ);
     const root=makeMissile(c.projectileFx);
+    if(c.desert) root.userData.desert=true;
     scene.add(root);
     activeVisuals.push({root,start:c.at,duration:c.travelMs||240,draw:t=>flyVisual(root,c,t),finish:()=>groundImpact(c)});
 }
@@ -1074,6 +1081,7 @@ function updateCastEffects(){
             charging.set(id,fx);
             scene.add(fx);
         }
+        fx.userData.desert=!!globalThis.Expedition?.outside && local;
         fx.userData.chargeEnd=end;
         fx.position.set(p.x,terrainHeightAt(p.x,p.z),p.z);
         const t=Math.max(0,(now-start)/(end-start)),sec=(now-start)/1000;
@@ -1116,7 +1124,7 @@ function effectKey(...parts) {
 }
 
 // Los escudos de hechizos distintos absorben daño de forma independiente.
-function shieldChange(player,now,damage=0,key='',amount=0,duration=0) {
+function shieldChange(player,now,damage=0,key='',amount=0,duration=0,hit=null) {
     if(damage && (player.health<=0 || player.protectedUntil>now)) return player;
     const layers={};
     let legacy=Number(player.shield)||0;
@@ -1136,6 +1144,13 @@ function shieldChange(player,now,damage=0,key='',amount=0,duration=0) {
     const result={...player,shield,spellShields:layers};
     if (damage>0) {
         result.health=Math.max(0,player.health-Math.max(0,rest-Math.max(0,legacy)));
+        if(hit && result.health<player.health){
+            const loss=player.health-result.health;
+            const recent=Array.isArray(player.combatLog)?player.combatLog.slice(-7):[];
+            const {npc,attacker,type,attack}=hit;
+            const name=npc ? npc.name || (npc.defId && npcDefs[npc.defId]?.name) || 'Enemigo' : attacker?.name || 'Jugador';
+            result.combatLog=[...recent,{name,type,attack,loss}];
+        }
         // La vida y el impacto se confirman juntos, incluso si el escudo absorbió todo.
         if(result.health<player.health || shield<(player.shield||0)) result.lastDamageAt=now;
     }
@@ -1185,7 +1200,7 @@ function advanceRush(me,dt) {
     const n=Math.ceil(step/.1);
     for(let i=0;i<n;i++){
         const x=me.x+dx/distance*step/n,z=me.z+dz/distance*step/n;
-        if (!hasFloorAt(x,z) || blockedByHitbox(x,z,.35)) return stopMovement();
+        if (target.expedition ? hasFloorAt(x,z) || desertRockBlocks(me,x,z) : !hasFloorAt(x,z) || blockedByHitbox(x,z,.35)) return stopMovement();
         me.x=x;
         me.z=z;
         me.y=terrainHeightAt(x,z);

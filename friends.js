@@ -227,7 +227,7 @@ async function inviteToRefuge(peer){
             actor=players[id];
             delete players[id]; // El visitante no participa en el combate ni en el reparto.
             actor.healthBar.sprite.visible=false;
-            showToast(p.name+' llegó a tu refugio.','info');
+            if(!globalThis.Expedition?.active) showToast(p.name+' llegó a tu refugio.','info');
         }
         actor.x=p.x;actor.z=p.z;
         actor.y=terrainHeightAt(p.x,p.z);

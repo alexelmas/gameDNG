@@ -23,7 +23,7 @@ globalThis.skillKit=(()=>{
             ['bodySeconds','Duración del efecto corporal (s, 0 = automática)'],
             ['meleeAnimation','Animación melee',false]]
     };
-    const fields=Object.values(groups).flat(), toggles=['stay','interrupt','travel','approach'];
+    const fields=Object.values(groups).flat(), toggles=['stay','cleanse','interrupt','travel','approach'];
     // Firebase no admite Infinity. -1 se reserva para efectos sin vencimiento.
     const unlimited=-1;
     const hasDuration=key=>key.endsWith('Seconds') && key!=='bodySeconds';
@@ -159,6 +159,7 @@ globalThis.skillKit=(()=>{
             const interval=d[key+'Tick'], duration=d[key+'Seconds'];
             lines.push(label+(d[key]===true?'':' '+d[key])+(interval?' cada '+interval+' s':'')+(duration===unlimited?' · Sin límite':duration?' durante '+duration+' s':''));
         }
+        if(d.cleanse) lines.push('Elimina aturdimiento, silencio e interrupción.');
         if(d.interrupt) lines.push('Interrumpe el lanzamiento del objetivo');
         return lines.join('\n');
     }
@@ -241,7 +242,8 @@ globalThis.skillKit=(()=>{
             triggered.clear();
             return;
         }
-        const ready=[],selected=me.activePassives?definitions.filter(d=>equipped(d,me)):[];
+        const ready=[],selected=me.activePassives?definitions.filter(d=>equipped(d,me) &&
+            !(globalThis.Expedition?.outside && (d.heal>0 || d.regen>0))):[];
         for(const id of cycles.keys()) if(!selected.some(d=>d.id===id)) stopPassive(id);
         for(const d of selected){
             const allies=alliesFor(d);
@@ -424,7 +426,7 @@ globalThis.skillKit=(()=>{
         const meta={damageType:type,crit,silent,impactSoundVolume};
         if(enemies[p.id]) return damageEnemyById(p.id,n,myId,meta);
         if(p.id!==myId && !globalThis.arenaMode?.canHit(p.id)) return;
-        db.ref('players/'+p.id).transaction(cur=>cur && shieldChange(cur,serverNow(),n));
+        db.ref('players/'+p.id).transaction(cur=>cur && shieldChange(cur,serverNow(),n,'',0,0,{attacker:players[myId],type,attack:crit?'Crítico':'Habilidad'}));
         publishDamageNumber(p.x,(p.y||0)+.4,p.z,n,type==='magic'?'#c59cff':'#ff6666',meta);
     }
     function restore(p,n,silent,impactSoundVolume){
@@ -452,6 +454,15 @@ globalThis.skillKit=(()=>{
         }
         restore(p,d.heal*factor,silent,impactSoundVolume);
         const patch={};
+        if(d.cleanse && targetType==='player'){
+            for(const [id,ef] of Object.entries(effects||{})){
+                if(ef.targetId===p.id && (ef.targetType||'player')==='player' && (ef.stun || ef.silence || ef.interrupt)){
+                    patch[id]=null;
+                }
+            }
+            if(p.id===myId) p.stunnedUntil=0;
+            globalThis.clearInterruption?.(p.id);
+        }
         function effect(key,value,seconds,interval=0){
             if(!value || !seconds) return;
             const id=effectKey(targetType,p.id,key,...(interval?[myId,d.id]:[]));
@@ -467,11 +478,13 @@ globalThis.skillKit=(()=>{
         }
         if(d.interrupt && p.id!==myId){
             if(targetType==='enemy' && p.cast){
+                globalThis.markInterruption?.(p.id,1);
                 const start=p.cast.start;
                 db.ref('enemies/'+p.id+'/cast').transaction(c=>c?.start===start?null:undefined);
             }else if(targetType==='player') effect('interrupt',true,1);
         }
-        if(Object.keys(patch).length) db.ref('runtime/effects').update(patch);
+        if(p.expedition) Object.assign(effects,patch);
+        else if(Object.keys(patch).length) db.ref('runtime/effects').update(patch);
         if(d.wardSound!=='none' && (d.physicalResist>0 || d.magicResist>0)){
             const style=d.physicalResist>0?(d.magicResist>0?'wardBoth':'wardPhysical'):'wardMagic';
             globalThis.gameAudio?.spell(d.wardSound==='auto'?style:d.wardSound,p.x,p.z,d.wardSoundSeconds,d.wardSoundVolume);
@@ -500,7 +513,10 @@ globalThis.skillKit=(()=>{
                 pool.value=Math.max(0,Math.min(pool.max,pool.value+amount));
                 return state;
             });
-            else if(e.param==='regen') restore(p,amount,e.silent,e.impactSoundVolume);
+            else if(e.param==='regen'){
+                if(!(e.passiveId && p.id===myId && amount>0 && globalThis.Expedition?.outside))
+                    restore(p,amount,e.silent,e.impactSoundVolume);
+            }
             else {
                 const type=e.param==='magicDot'?'magic':'physical';
                 hit(p,type,e[e.param],{count:due,silent:e.silent,impactSoundVolume:e.impactSoundVolume});
@@ -565,6 +581,7 @@ globalThis.skillKit=(()=>{
                 scene.add(mesh);
                 spheres.set(id,mesh);
             }
+            mesh.userData.desert=!!globalThis.Expedition?.outside;
             const uniforms=mesh.material.uniforms;
             uniforms.tint.value.setHex(w.magicResist?(w.physicalResist?0xffffff:0x369bff):0xff852b);
             uniforms.strength.value=w.alpha;

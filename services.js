@@ -201,11 +201,11 @@ function initCategoryOptions() {
 let workshop = { level:1, xp:0 };
 let visitorReputation={},visitorMissions={};
 let stationId = null;
-function stationReady() {
-    const station = items[stationId], me = players[myId];
+function stationReady(id=stationId) {
+    const station = items[id], me = players[myId];
     const loc = station?.location;
     return !!(me && station?.craftStation && loc?.type === 'world' && !worldItemStatus(station).busy &&
-        Math.hypot(loc.x - me.x, loc.z - me.z) <= WORLD_ITEM_UI_RANGE);
+        (typeof atMachine==="function"?atMachine(station):Math.hypot(loc.x - me.x, loc.z - me.z) <= WORLD_ITEM_UI_RANGE));
 }
 
 async function creditNpcGold(owner, amount) {
@@ -229,6 +229,7 @@ function connectWorkshop() {
         }
         workshop = state.workshop || {level:1,xp:0};
         visitorReputation=state.visitorReputation || {};
+        globalThis.Expedition?.loadCargo(myId,state.expeditionCargo||[]);
         visitorMissions=state.visitorMissions || {};
         capsuleReady=state.capsuleReady || {};
         consumableBar={};
@@ -538,7 +539,7 @@ function gridTexture(){
 }
 
 
-// El consumo se planifica al finalizar, con los materiales y el destino actuales.
+// Los materiales se reservan al encolar y se reintegran al cancelar.
 const craftSeconds=value=>Math.max(0,Math.min(3600,Math.round((Number(value)||0)*10)/10));
 function craftTimeLabel(seconds) {
     const minutes=Math.floor(seconds/60);
@@ -553,7 +554,7 @@ function saveMachineJob(work,updates){
         'No se pudo iniciar el trabajo.');
 }
 function printSeconds(recipe,factor=Astra.productionFactor(items[stationId],items)){
-    return Math.ceil(recipe.craftTime*factor)*Energy.timeFactor(currentRoomPower());
+    return Math.round(recipe.craftTime*factor*Energy.timeFactor(currentRoomPower())*1000)/1000;
 }
 function waitForCraft(recipe,zone,slot,destination=null,copies=1){
     if(!Number.isSafeInteger(copies) || copies<1 || (copies>1 && (zone!=='auto' || copies>craftAvailability(recipe).maxCopies))) return false;

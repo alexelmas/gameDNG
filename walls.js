@@ -52,10 +52,123 @@ function installTileEffect(tile,style,gx,gz){
     animatedTiles.add(tile);
     addDetail(tile,mesh);
 }
+// Dos caras perpendiculares de la misma loseta se encuentran por dentro del refugio.
+function wallCorners(edges){
+    const corners=[];
+    for(const {nx} of edges) if(nx){
+        for(const {nz} of edges) if(nz) corners.push({x:nx,z:nz});
+    }
+    return corners;
+}
+
+const neonTiles=new Set(),litFloors=new Set();
+let neonDirty=false;
+// El suelo y las dos caras del muro comparten este material y coordenadas locales.
+// Proyectar el halo en las superficies evita que la luz se vea a través del muro.
+function cornerShader(tile){
+    const lamps=new Float32Array(16);
+    const tint=new THREE.Color();
+    const material=tile.material,shade=material.onBeforeCompile;
+    material.onBeforeCompile=function(shader,renderer){
+        shade.call(this,shader,renderer);
+        shader.uniforms.cornerLamps={value:lamps};
+        shader.uniforms.cornerTint={value:tint};
+        shader.vertexShader='varying vec3 cornerPos;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\ncornerPos=position;');
+        shader.fragmentShader='varying vec3 cornerPos; uniform vec4 cornerLamps[4]; uniform vec3 cornerTint;\n'+
+            shader.fragmentShader.replace('#include <tonemapping_fragment>',`
+                if(max(abs(cornerPos.x),abs(cornerPos.y))<=1.001){
+                    for(int i=0;i<4;i++){
+                        vec4 lamp=cornerLamps[i];
+                        if(lamp.w<=0.) continue;
+                        vec3 delta=cornerPos-lamp.xyz;
+                        float glow=1.-smoothstep(0.,lamp.w,length(delta));
+                        float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+                        gl_FragColor.rgb+=cornerTint*glow*glow*(.46+.09*(grain-.5));
+                    }
+                }
+                #include <tonemapping_fragment>`);
+    };
+    material.needsUpdate=true;
+    return {lamps,tint};
+}
+
+function installCornerLights(tile,edges,gx,gz,height){
+    const inset=CELL_SIZE/2-.09;
+    for(const {x,z} of wallCorners(edges)){
+        const base=cornerHeight(gx+(x+1)/2,gz+(z+1)/2);
+        const tube=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,height*.68),
+            new THREE.MeshBasicMaterial({transparent:true}));
+        tube.position.set(x*inset,-z*inset,base+height*.53);
+        tube.raycast=()=>{};
+        neonDirty=true;
+        addDetail(tile,tube);
+        const now=performance.now()/1000;
+        (tile.cornerLights??=[]).push({tube,x,z,gx,gz,base:base+height*.53,next:now+90+Math.random()*150});
+        neonTiles.add(tile);
+    }
+}
+
+// Repartir el halo hacia adentro, sin cruzar huecos ni cortar el brillo en una junta.
+function linkCornerLights(){
+    neonDirty=false;
+    for(const tile of litFloors) tile.neon.lamps.fill(0);
+    litFloors.clear();
+    const links=new Map();
+    for(const source of neonTiles) for(const light of source.cornerLights){
+        const {gx,gz,x,z,base}=light;
+        light.receivers=[];
+        for(let i=0;i<=1;i++) for(let j=0;j<=1;j++){
+            const at=(u,v)=>tileMeshes[(gx-x*u)+'_'+(gz-z*v)];
+            const tile=i||j ? at(i,j) : source;
+            if(!tile || (i && j && !at(1,0) && !at(0,1))) continue;
+            if(!links.has(tile)) links.set(tile,[]);
+            const px=x*(CELL_SIZE*(i+.5)-.09),py=-z*(CELL_SIZE*(j+.5)-.09);
+            links.get(tile).push({light,px,py,base,d:px*px+py*py});
+        }
+    }
+    for(const [tile,list] of links){
+        const {lamps}=tile.neon??=cornerShader(tile);
+        litFloors.add(tile);
+        list.sort((a,b)=>a.d-b.d).slice(0,4).forEach(({light,px,py,base},i)=>{
+            lamps.set([px,py,base,0],4*i);
+            light.receivers.push({lamps,index:4*i+3});
+        });
+    }
+}
+
+function animateCornerLights(time){
+    if(neonDirty) linkCornerLights();
+    for(const tile of litFloors){
+        if(tile.neon.color===visualSettings.neonColor) continue;
+        tile.neon.color=visualSettings.neonColor;
+        tile.neon.tint.set(tile.neon.color);
+    }
+    for(const tile of neonTiles){
+        const visible=tile.visible;
+        for(const light of tile.cornerLights){
+            const {tube}=light;
+            tube.visible=visible && visualSettings.neonRange>0;
+
+            if(light.color!==visualSettings.neonColor){
+                light.color=visualSettings.neonColor;
+                tube.material.color.copy(tile.neon.tint).lerp(new THREE.Color(0xffffff),.55);
+            }
+            const elapsed=time-light.next;
+            const dim=elapsed>=0 && elapsed<.12;
+            if(elapsed>=.12) light.next=time+90+Math.random()*150;
+            tube.material.opacity=dim ? .25 : 1;
+            const radius=dim || !tube.visible ? 0 : 3.3*visualSettings.neonRange/100;
+            for(const {lamps,index} of light.receivers) lamps[index]=radius;
+        }
+    }
+}
+
 function animateFloorDetails(){
     const me=players[myId];
     if(!me) return;
     const time=performance.now()/1000;
+    animateCornerLights(time);
     for(const tile of animatedTiles){
         const {mesh,style,offset}=tile.fx,p=tile.position;
         mesh.visible=tile.visible && Math.hypot(me.x-p.x,me.z-p.z)<10 && (!sight || sight.visible(p));
@@ -116,6 +229,11 @@ function facets(){
 function clearTileDetails(tile){
     activeGates.delete(tile);
     animatedTiles.delete(tile);
+    neonDirty=true;
+    neonTiles.delete(tile);
+    tile.neon?.lamps.fill(0);
+    for(const {tube} of tile.cornerLights||[]) tube.material.dispose();
+    tile.cornerLights=null;
     tile.fx?.mesh.material.dispose();
     tile.gateLight?.material.dispose();
     if(tile.lockIcon){
@@ -270,7 +388,8 @@ function animateGates(dt){
 }
 
 function updateTileWalls(tile,gx,gz,value) {
-    const edges=value==='transparent'?[]:exposedEdges(floorTiles,gx,gz);
+    const edges=exposedEdges(floorTiles,gx,gz).filter(
+        e=>!globalThis.Expedition?.opening(gx,gz,e.nx,e.nz));
     const gate=value==='t:puerta';
     const neighbor=gate && [floorTiles[(gx-1)+'_'+gz],floorTiles[(gx+1)+'_'+gz],floorTiles[gx+'_'+(gz-1)],floorTiles[gx+'_'+(gz+1)]]
         .find(v=>typeof v==='string' && v.startsWith('t:') && v!=='t:puerta');
@@ -283,6 +402,10 @@ function updateTileWalls(tile,gx,gz,value) {
     if(style?.grass) grassPatch(tile,gx,gz,style.grass);
     if (!edges.length && !gate) return;
     const height=2*((neighbor ? floorCatalog.get(neighbor.slice(2)) : style)?.wallHeight ?? .68);
+    if(value==='transparent'){
+        installCornerLights(tile,edges,gx,gz,height);
+        return;
+    }
     const half=CELL_SIZE/2, depth=.38;
     const positions=[],colors=[],uv=[],indices=[];
     function face(a,b,c,d,shade) {
@@ -348,6 +471,7 @@ function updateTileWalls(tile,gx,gz,value) {
     tile.wall=new THREE.Mesh(geometry,tile.material);
     tile.wall.receiveShadow=true;
     addDetail(tile,tile.wall);
+    if(height>0 && edges.length>1) installCornerLights(tile,edges,gx,gz,height);
 }
 
 
@@ -384,7 +508,7 @@ function cablePaths(tiles,sources,targets){
 // Cada tramo comparte un sentido de circulación entre las dos medias losetas.
 const cableGrid={nodes:[],edges:new Map(),links:new Map(),signature:null,frame:0,lit:[]};
 function cableEdge(a,b,power){
-    const grid=cableGrid,key=(power?'p':'s')+(a<b?a+':'+b:b+':'+a);
+    const grid=cableGrid,key=(power==='relay'?'r':power?'p':'s')+(a<b?a+':'+b:b+':'+a);
     if(!grid.edges.has(key)){
         const edge={a,b,power,parts:[]};
         grid.edges.set(key,edge);
@@ -434,7 +558,7 @@ function cableFlow(grid,nodes){
             const controls=keys(n=>n.item.utility==='regulator');
             if(controls.size) sources.push(controls);
             else if(!target || !load.boosted || !peers.some(n=>n.item.boostTarget===target)){
-                const edge=grid.links.get(load.key)?.find(e=>e.power);
+                const edge=grid.links.get(load.key)?.find(e=>e.power===true);
                 if(edge && !lit.has(edge)) lit.set(edge,edge.a===load.key?edge.b:edge.a);
             }
         }
@@ -444,6 +568,10 @@ function cableFlow(grid,nodes){
             if(boosters.size) sources.push(boosters);
         }
         feed(load,true,sources);
+        if(load.item.renewable){
+            const relays=keys(n=>n.item.utility==='relay' && n.item.location.links?.includes(load.item.id));
+            if(relays.size) feed(load,'relay',[relays]);
+        }
         const switches=keys(n=>n.item.utility==='switch' && n.item.location.switchedOn);
         if(switches.size) feed(load,false,[switches]);
     }
@@ -457,7 +585,9 @@ function paintCable(edge,from,now,eco){
             const t=(i-start+3)/(end-start)/2;
             const distance=key===from?t:1-t;
             const pulse=from && (now/900-distance+1)%1<.24;
-            const color=eco
+            const color=edge.power==='relay'
+                ? (pulse?0xffede0:from?0xff8365:0xc95a45)
+                : eco
                 ? (pulse ? 0xf0fdff : from ? 0x68eaff : 0x459ecb)
                 : (from ? (pulse?0xcaffdf:0x15f589) : (edge.power?0xfab142:0x28d5d8));
             const rgb=part.rgb.set(color);
@@ -470,19 +600,23 @@ function updateCableFlow(working,now){
     const grid=cableGrid;
     if(!grid.edges.size || now<grid.frame) return;
     grid.frame=now+80;
-    const pool=currentRoomPower(),nodes=[];
+    grid.states ??= new Map(grid.nodes.map(([id,key])=>[id,{key}]));
+    const pool=currentRoomPower();
     let signature='';
     for(const [id,key] of grid.nodes){
         const item=items[id],loc=item?.location;
-        if(loc?.type!=='world') continue;
+        if(loc?.type!=='world'){grid.states.get(id).item=null;signature+='-,';continue;}
         const job=stationJobs.get(id);
         const running=!loc.picking && !loc.pausedAt && !job?.pausedAt && (item.renewable ?
             !loc.idle && now>=loc.startAt && now<loc.readyAt : (item.recycler||item.craftStation) && working.has(id));
         const regulating=pool?.regulator===id;
         const boosted=(job||loc).boosted!==false;
         signature+=Number(!!running)+2*!!loc.pausedAt+4*!!loc.switchedOn+8*regulating+16*!!loc.picking+32*boosted+',';
-        const partner=running && typeof Astra!=='undefined' && Astra.boostPartner ? Astra.boostPartner(item,items)?.id||null : undefined;
-        nodes.push({key,item,running,regulating,boosted,partner});
+        const node=grid.states.get(id);
+        node.item=item;
+        node.running=running;
+        node.regulating=regulating;
+        node.boosted=boosted;
     }
     const eco=!!pool?.regulator && !pool.sport;
     if(grid.eco!==eco){
@@ -492,19 +626,27 @@ function updateCableFlow(working,now){
     if(grid.signature!==signature){
         grid.signature=signature;
         for(const [edge] of grid.lit) paintCable(edge,null,now,eco);
+        const nodes=Array.from(grid.states.values()).filter(n=>n.item);
+        if(typeof Astra!=='undefined' && Astra.boostPairs){
+            const pairs=Astra.boostPairs(nodes.map(n=>n.item));
+            for(const n of nodes) n.partner=n.running ? pairs.get(n.item.id)?.id||null : undefined;
+        }
         grid.lit=cableFlow(grid,nodes);
     }
     for(const [edge,from] of grid.lit) paintCable(edge,from,now,eco);
 }
 
 const wiredTiles=new Set();
+let cableMaterial;
 let cableLayout=null;
 function refreshMachineCables(floorChanged=false){
     const nodes=Object.values(items).filter(m=>m.location?.type==='world' && Astra.machine(m));
-    const signature=JSON.stringify(nodes.map(m=>[m.id,m.defId,m.ownerId,m.location.x,m.location.z]));
+    const network=nodes.filter(m=>m.utility!=='relay');
+    const signature=JSON.stringify(nodes.map(m=>[m.id,m.defId,m.ownerId,m.location.x,m.location.z,m.boostTarget,m.collectInto,m.craftStation,m.location.links,m.location.tier,m.location.picking]));
     if(!floorChanged && signature===cableLayout) return;
     cableLayout=signature;
     const pos=m=>[Math.floor(m.location.x/CELL_SIZE),Math.floor(m.location.z/CELL_SIZE)];
+    cableGrid.states=null;
     cableGrid.nodes=nodes.map(m=>[m.id,pos(m).join('_')]);
     cableGrid.edges.clear();
     cableGrid.links.clear();
@@ -533,18 +675,26 @@ function refreshMachineCables(floorChanged=false){
         }
     }
     // La red visual no cambia la propiedad, el suministro ni el alcance del interruptor.
-    route(nodes,true);
+    route(network,true);
+    for(const relay of nodes){
+        if(relay.utility!=='relay' || relay.location.picking) continue;
+        const collectors=Astra.linkedCollectors(relay,items);
+        for(const [a,b] of cablePaths(floorTiles,[pos(relay)],collectors.map(pos))){
+            branch(a,b,'relay');branch(b,a,'relay');
+        }
+    }
     // Incluir también los contactos directos que el árbol de rutas deja fuera.
-    for(const m of nodes){
+    const powered=new Set(network.map(m=>pos(m).join('_')));
+    for(const m of network){
         const a=pos(m),[x,z]=a;
         for(const b of [[x+1,z],[x,z+1]]){
-            if(!occupied.has(b.join('_'))) continue;
+            if(!powered.has(b.join('_'))) continue;
             branch(a,b,true);
             branch(b,a,true);
         }
     }
     for(const owner of new Set(nodes.filter(m=>m.utility==='switch').map(m=>m.ownerId))){
-        route(nodes.filter(m=>m.ownerId===owner),false);
+        route(network.filter(m=>m.ownerId===owner),false);
     }
     for(const tile of wiredTiles){
         if(tile.cable){
@@ -558,13 +708,14 @@ function refreshMachineCables(floorChanged=false){
         const tile=tileMeshes[key],wire=facets(),parts=[];
         const [gx,gz]=key.split("_").map(Number);
         for(const [dx,dz,power,adjacent] of legs){
+            const relay=power==='relay';
             const edge=cableEdge(key,(gx+dx)+'_'+(gz+dz),power);
             function core(draw,width,height){
                 const start=wire.count;
-                draw(width,height,power?0xfab142:0x28d5d8);
+                draw(width,height,relay?0xc95a45:power?0xfab142:0x28d5d8);
                 parts.push({edge,key,start,end:wire.count});
             }
-            const offset=power ? .09 : -.09;
+            const offset=relay ? .27 : power ? .09 : -.09;
             const end=CELL_SIZE/2-offset*(dx+dz);
             const branches=legs.filter(leg=>leg[2]===power && !leg[3]);
             const bend=branches.length===2 && branches.find(([x,z])=>dx*x+dz*z===0);
@@ -602,8 +753,9 @@ function refreshMachineCables(floorChanged=false){
                     const k=(gx+dx*step+sx*sign)+'_'+(gz+dz*step+sz*sign);
                     return floorTiles[k] && floorTiles[k]!=='t:puerta' && !occupied.has(k);
                 }));
-                const port=power ? .29 : .48;
-                const reach=half+(power ? .62 : .43);
+                // Los tres puertos deben quedar dentro de la base del recolector.
+                const port=relay ? .39 : power ? .09 : .24;
+                const reach=half+(relay ? .24 : power ? .62 : .43);
                 function loop(width,height,color){
                     function point(along,out){
                         const x=dx*along+sx*out,z=dz*along+sz*out;
@@ -611,14 +763,14 @@ function refreshMachineCables(floorChanged=false){
                     }
                     if(!side){
                         // Sin suelo libre, mantener el enlace dentro de las bases.
-                        const edge=power ? .38 : .22;
+                        const edge=relay ? .06 : power ? .38 : .22;
                         wire.quad(point(.06,edge-width),point(.06,edge+width),
                             point(half,edge+width),point(half,edge-width),color);
                         return;
                     }
                     const radius=.16;
                     function path(w){
-                        const line=[point(port-w,side*.38),point(port-w,side*half)];
+                        const line=[point(port-w,side*.12),point(port-w,side*half)];
                         for(let i=0;i<=4;i++){
                             const angle=i*Math.PI/8;
                             line.push(point(port+radius-(radius+w)*Math.cos(angle),
@@ -631,14 +783,22 @@ function refreshMachineCables(floorChanged=false){
                     for(let i=1;i<a.length;i++) wire.quad(a[i-1],b[i-1],b[i],a[i],color);
                 }
                 const lift=side ? .03 : .045;
-                loop(.071,lift,0x121923);
-                core(loop,.03,lift+.009);
+                loop(.047,lift,0x252932);
+                core(loop,.021,lift+.009);
                 continue;
             }
-            strip(.065,.027,0x121923);
-            core(strip,.026,.036);
+            strip(.043,.027,0x252932);
+            core(strip,.019,.036);
         }
-        tile.cable=wire.mesh();
+        tile.cable=wire.mesh(cableMaterial);
+        if(!cableMaterial && tile.cable.material){
+            // Conservar la iluminación del suelo sin alterar el material de las paredes.
+            cableMaterial=tile.cable.material.clone();
+            cableMaterial.onBeforeCompile=sight.shadeFloor;
+            cableMaterial.transparent=true;
+            cableMaterial.opacity=.48;
+            tile.cable.material=cableMaterial;
+        }
         const colors=tile.cable.geometry?.getAttribute('color');
         if(colors) for(const {edge,...part} of parts) edge.parts.push({...part,colors,rgb:new THREE.Color()});
         tile.add(tile.cable);

@@ -32,6 +32,34 @@ function astraModel(id) {
         node.rotation.order='YXZ';
         node.rotation.set(.7,angle,0);
     }
+    if(code==='red-airlock'){
+        box(black,0,-.07,0,2,.18,2);
+        box(iron,0,.025,0,1.96,.04,1.96);
+        for(const x of [-.81,.81]) for(const z of [-.81,.81]) box(amber,x,.06,z,.19,.04,.19,.65);
+        // El eje local +Z apunta desde el muro hacia el desierto.
+        const shell=mesh(new THREE.CylinderGeometry(.89,.89,1.86,32,1,true),0x65cbeb,0,.91,0,.23,.21);
+        shell.rotation.x=Math.PI/2;
+        shell.material.side=THREE.DoubleSide;
+        box(iron,0,.085,0,.85,.12,2);
+        for(const side of [-1,1]){
+            box(mint,side*.39,.15,0,.032,.03,1.95,.8);
+            box(black,side*.89,.92,0,.08,.09,1.91);
+            box(iron,side*.93,.68,-.96,.14,1.36,.31);
+            const z=side*.94;
+            ring(black,0,.91,z,.89,.097);
+            ring(iron,0,.91,z,.81,.052);
+            ring(side<0?mint:amber,0,.91,side*1.025,.855,.027,1);
+            parent=movingPart(side<0?'innerDoor':'outerDoor',0,.91,z);
+            // Cada sector conecta el aro fijo con el diafragma interior.
+            const iris=mesh(new THREE.BufferGeometry(),0xffffff,0,0,0);
+            iris.material.side=THREE.DoubleSide;
+            iris.material.vertexColors=true;
+            iris.name='iris';
+            updateIris(iris,0);
+            parent=root;
+        }
+        return root;
+    }
     if(code.startsWith('red-')){
         const control=code==='red-switch',sensor=code==='red-sensor';
         const signal=control?amber:sensor?mint:blue;
@@ -44,7 +72,18 @@ function astraModel(id) {
             for(let j=0;j<3;j++) box(black,side*.49,.29,.18*j-.18,.035,.16,.085);
         }
         const boost=Astra.catalog[id]?.boostColor;
-        if(code==='red-siphon'){
+        if(code==='red-relay'){
+            for(let i=0;i<4;i++){
+                parent=movingPart('tube'+i,i===0?-.21:.21,0,0);
+                parent.visible=i<2;
+                drum(iron,0,.78,0,.17,.56);
+                drum(brass,0,1.025,0,.18,.045);
+                const light=drum(0xff1010,0,1.09,0,.155,.085,1);
+                light.name='linkLight'+i;
+                light.material=light.material.clone();
+            }
+            parent=root;
+        }else if(code==='red-siphon'){
             drum(iron,0,1.14,0,.085,1.32);
             for(let i=0;i<5;i++) drum(brass,0,.66+i*.12,0,.21,.06);
             for(let i=0;i<3;i++) ring(blue,0,1.45+i*.21,0,.4-i*.09,.03,.7).rotation.x=Math.PI/2;
@@ -270,9 +309,14 @@ function astraModel(id) {
                 drum(iron,0,1.98,0,.39,.2,0,.14);
             }
         }
-        for(const r of [.55,.75,.95]) ring(tint,0,.023,0,r,.014,.85).rotation.x=Math.PI/2;
-    }else if(code.startsWith('med-') || code.startsWith('energia-')){
-        const energy=code.startsWith('energia-'), liquid=energy?0xffc422:red;
+        for(const r of [.55,.75,.95]){
+            const halo=ring(tint,0,.023,0,r,.014,.85);
+            halo.rotation.x=Math.PI/2;
+            halo.userData.floorHalo=true;
+        }
+    }else if(/^(med|energia|oxygen|filter)-/.test(code)){
+        const energy=code.startsWith('energia-'), oxygen=code.startsWith('oxygen-'), filter=code.startsWith('filter-');
+        const liquid=oxygen?0x6ad6ff:filter?mint:energy?0xffc422:red;
         const tier=Number(code.at(-1));
         root.scale.setScalar(.55+.18*tier);
         drum(black,0,.57,0,.3,1);
@@ -289,7 +333,12 @@ function astraModel(id) {
             if(tier>1) drum(tier===3?bone:brass,s*.39,.55,0,.09,.65);
             if(tier===3) box(iron,s*.43,.86,0,.15,.38,.35);
         }
-        if(energy){
+        if(filter){
+            for(let i=0;i<5;i++) drum(iron,0,.32+i*.12,0,.34,.055);
+        }else if(oxygen){
+            ring(bone,0,.56,.322,.125,.035,1);
+            box(bone,0,1.31,0,.42,.08,.12);
+        }else if(energy){
             for(const side of [-1,1]){
                 box(black,0,.56,.32*side,.15,.45,.04);
                 for(const y of [.43,.56,.69]) box(liquid,0,y,.35*side,.095,.075,.025,1);
@@ -490,6 +539,12 @@ function astraModel(id) {
         }
     } else {
         const n=Astra.parts.indexOf(id);
+        if(code.startsWith('reliquia-') || code.startsWith('pieza-')){
+            const i=Number(code.split('-')[1]),color=[mint,amber,blue,0xff5599,0xcd92ff][i%5];
+            mesh(new THREE.IcosahedronGeometry(.27,0),color,0,.4,0,.65);
+            for(let j=0;j<2+i%3;j++) ring(j?iron:brass,0,.4,0,.34+j*.035,.032).rotation.y=i*.4+j*.8;
+            return root;
+        }
         if(code==='brote'){
             drum(brass,0,.13,0,.21,.26,0,.3);
             for(let j=0;j<7;j++) leaf(Math.sin(j)*.15,.48,Math.cos(j)*.15,.39,j);
@@ -562,15 +617,45 @@ function batchStation(parent){
 
 // Las referencias se resuelven una vez sobre la copia de cada estación.
 // Los modelos de la tienda y del editor quedan en reposo.
+function stationColor(active,ready){
+    return active?0x00ff32:ready?0x0a91ff:0xff1010;
+}
 function stationAnimator(piece) {
     const parts={};
     piece.traverse(node=>{ if(node.name) parts[node.name]=node; });
     if(parts.palanca) return active=>{parts.palanca.rotation.x=active ? .68 : -.68;};
+    if(parts.tube0){
+        let count=0;
+        return (active,dt,progress,ready,elapsed,item,now)=>{
+            const slots=Astra.controller(item).slots;
+            if(slots!==count){
+                count=slots;
+                const positions=count===2?[[-.21,0],[.21,0]]:count===3?[[-.23,.16],[0,-.19],[.23,.16]]:
+                    [[-.21,.19],[.21,.19],[-.21,-.19],[.21,-.19]];
+                for(let i=0;i<4;i++){
+                    const tube=parts['tube'+i];
+                    tube.visible=i<count;
+                    if(tube.visible) tube.position.set(positions[i][0],0,positions[i][1]);
+                }
+            }
+            for(let i=0;i<count;i++){
+                const machine=items[item.location.links?.[i]],loc=machine?.location;
+                const linked=machine?.renewable && machine.ownerId===item.ownerId && loc?.type==='world' && !loc.picking;
+                const running=linked && !loc.pausedAt && !loc.idle && now>=loc.startAt && now<loc.readyAt;
+                const color=stationColor(running,linked && !running && harvestReady(loc,machine.id,now));
+                const lamp=parts['linkLight'+i];
+                if(lamp.lastColor===color) continue;
+                lamp.lastColor=color;
+                lamp.material.color.setHex(color);
+                lamp.material.emissive.setHex(color);
+            }
+        };
+    }
     if (!parts.baliza) return null;
     let lastColor=null, t=0;
     return (active,dt,progress,ready=false,elapsed)=>{
         if (parts.cultivo) parts.cultivo.scale.setScalar(.16+.84*(progress ?? 1));
-        const color=active?0x00ff32:ready?0x1685ff:0xff1010;
+        const color=stationColor(active,ready);
         if (lastColor!==color) {
             lastColor=color;
             if(parts.aguja) parts.aguja.rotation.z=active?1:-1;
@@ -611,4 +696,32 @@ function stationAnimator(piece) {
             parts.plasma.material.emissiveIntensity=1+.4*Math.sin(24*t);
         }
     };
+}
+
+
+function updateIris(iris,open){
+    if(iris.opening===open) return;
+    iris.opening=open;
+    // Las copias de plantilla comparten geometría hasta el primer movimiento.
+    if(!iris.ownIris){
+        iris.geometry=new THREE.BufferGeometry();
+        iris.ownIris=true;
+        const colors=[];
+        for(let i=0;i<12;i++) for(let j=0;j<6;j++){
+            const shade=[.16,.33,.21,.16,.21,.08][j]*(i%2?.89:1);
+            colors.push(shade*.7,shade*.9,shade);
+        }
+        iris.geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+        iris.geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(216),3));
+    }
+    const pos=iris.geometry.attributes.position;
+    const angle=Math.PI/6,r=.82*open,twist=.64*(1-open);
+    for(let i=0;i<12;i++){
+        const a=i*angle,b=a+angle;
+        const put=(j,t,d)=>pos.setXYZ(i*6+j,Math.cos(t)*d,Math.sin(t)*d,0);
+        put(0,a,.84);put(1,b,.84);put(2,b+twist,r);
+        put(3,a,.84);put(4,b+twist,r);put(5,a+twist,r);
+    }
+    pos.needsUpdate=true;
+    iris.geometry.computeVertexNormals();
 }

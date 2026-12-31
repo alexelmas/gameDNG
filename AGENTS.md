@@ -4,6 +4,8 @@ Consultar este archivo antes de hacer cualquier cambio en el proyecto.
 
 ## Principios
 
+- **Registro de cambios:** anotar cada cambio del juego en `RELEASE.md` bajo «Pendiente de publicación».
+
 - **Simplicidad primero:** esto es un sandbox para experimentar conceptos. Preferir siempre la solución más simple, limpia y mantenible.
 - **Las peticiones son ideas, no órdenes literales:** interpretar la intención y aplicar buenas prácticas y lo más recomendable desde el punto de vista profesional, aunque la petición original sea simple o no óptima.
 - **Paso a paso:** no adelantarse a nada. Si surge una idea para mejorar o extender el proyecto, preguntar antes de implementarla.

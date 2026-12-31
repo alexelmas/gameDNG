@@ -97,6 +97,7 @@ function createDungeonSight(baseRange) {
     }
 
     function update(me) {
+        if(globalThis.Expedition?.exterior){field=null;dirty=true;return;}
         if (!me) { field = null; radius.value = 0; return; }
         const now = performance.now();
         if (field && !dirty && (now-last < 33 || (me.x === field.x && me.z === field.z))) return;
@@ -125,13 +126,24 @@ function createDungeonSight(baseRange) {
         texture.needsUpdate = true;
     }
 
-    const visible = point => !field || field.visible(point);
-    const seen = root => !!root.userData.worldItemId || !field || field.walls.has(root.userData.worldItemId) || visible(root.position);
+    const visible = point => globalThis.Expedition?.exterior
+        ? !!point?.expedition || point===players[myId]
+        : !field || field.visible(point);
+    const seen = root => globalThis.Expedition?.exterior ? !!root.userData.desert : !!root.userData.worldItemId || !field || field.walls.has(root.userData.worldItemId) || visible(root.position);
     function render(scene, camera, renderer, ghost) {
-        if (!field) return renderer.render(scene,camera);
+        const outside=globalThis.Expedition?.exterior;
+        if(!outside && !field){
+            if(!players[myId]) return renderer.render(scene,camera);
+            update(players[myId]);
+        }
         const hidden = [];
         // Ocultar solo para este dibujo. La simulación y la posición de los NPC continúan.
         for (const node of scene.children) {
+            if(outside && node.visible && !node.isLight && !node.userData.desert && node!==players[myId]?.mesh && node!==moveMarker && node!==aimCone && node!==rangeIndicator){
+                hidden.push(node);
+                node.visible=false;
+                continue;
+            }
             if (!node.visible || node.isLight || node.userData.desert || node.userData.appliedKey !== undefined ||
                 node === brushPreviewGroup || node === brushCircle || node === ghost || node === placementPreview || node === hoverWorldBox ||
                 node === aimCone || node === rangeIndicator || node === players[myId]?.mesh) continue;

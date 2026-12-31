@@ -2,6 +2,19 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "feedback": {
+      "$category": {
+        ".read": "$category === 'bugs' || $category === 'ideas'",
+        ".indexOn": ["createdAt"],
+        "$message": {
+          ".write": "auth != null && auth.token.email_verified === true && ($category === 'bugs' || $category === 'ideas') && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['text','createdAt'])",
+          "text": { ".validate": "newData.isString() && newData.val().length <= 600 && newData.val().matches(/[\\s\\S]*\\S[\\s\\S]*/)" },
+          "createdAt": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "defs": {
       "items": {
         ".read": "(auth != null && (auth.token.email_verified === true || (auth != null && auth.uid === '5rBmbFsyFjYpCcwEoKNjJKZ1tmx1')))",

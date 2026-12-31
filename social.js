@@ -3,7 +3,7 @@ const Visitors=(()=>{
     const people=[
         ['Vega','astronaut','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
         ['Bruno','business-man','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
-        ['Tano','worker','Materiales',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
+        ['Tano','worker','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
         ['Alba','farmer','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
         ['Luz','adventurer','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
@@ -29,8 +29,11 @@ const Visitors=(()=>{
                 (['agua','brote','resina','mena'].includes(part)?2:0))
         }));
         const task={title,need,xp:level*(35+Math.min(35,difficulty*2)),credits:25+5*difficulty+level*3};
-        if((done+1)%3===0 || index===1){
-            const pool=Object.values(defs).filter(d=>d.creatorId==='system' &&
+        if(index===2){
+            const pool=Object.values(defs).filter(d=>d.armorPart==='arma' && d.id.startsWith('astra-arma-') && d.levelReq<=level);
+            if(pool.length) task.armor=pool[done%pool.length].id;
+        }else if((done+1)%3===0 || index===1){
+            const pool=Object.values(defs).filter(d=>!d.expeditionOnly && d.creatorId==='system' &&
                 ['cabeza','torso','hombros','brazos','piernas','pies'].includes(d.armorPart) &&
                 d.levelReq<=level && d.levelReq>=Math.max(1,level-4)).sort((a,b)=>a.id.localeCompare(b.id));
             if(pool.length) task.armor=pool[(done+index*7)%pool.length].id;
@@ -49,11 +52,16 @@ const Visitors=(()=>{
             {give:'astra-energia-'+med,cost:20*med},{give:'astra-med-'+med,cost:25*med},
             {give:water,cost:5},{give:aloe,cost:6},{give:resin,cost:8}
         ].slice(0,2+bonus);
-        if(index===2) return [ore,resin,water,aloe,ore,resin].slice(0,3+bonus)
-            .map((take,i)=>({take,qty:2,give:astra.parts[i]}));
+        if(index===2){
+            const pool=astra.weapons.filter(id=>defs[id] && defs[id].levelReq<=level);
+            return pool.reverse().slice(0,3+bonus).map(give=>{
+                const i=astra.weapons.indexOf(give);
+                return {take:astra.relics[i],qty:(i>=5?4:2)+Math.min(6,extra),give};
+            });
+        }
         if(index===3) return [water,aloe,resin].map((take,i)=>({take,qty:2+amount,cost:-Math.round(([5,6,8][i]+bonus+Math.min(extra,10))*(2+amount)/2)}));
         if(index===4) return Array.from({length:3+bonus},(_,i)=>({take:astra.parts[(tier+i)%astra.parts.length],qty:1+amount,cost:-(3+i+Math.min(extra,10))*(1+amount)}));
-        const pool=Object.values(defs).filter(d=>d.armorPart && !['arma','holo'].includes(d.armorPart) &&
+        const pool=Object.values(defs).filter(d=>!d.expeditionOnly && d.armorPart && !['arma','holo'].includes(d.armorPart) &&
             (d.levelReq||1)<=level && (d.levelReq||1)>=Math.max(1,level-4));
         const cap=[200,500,900,1400,2000,2700][tier];
         const result=[];
@@ -98,9 +106,10 @@ if(typeof document!=='undefined') (()=>{
     };
     const input=make('input','room-chat'),clock=make('div','visit-clock',document.getElementById('status-stack')),shop=make('section','visit-shop');
     const remaining=make('div','visit-clock visit-remaining',document.getElementById('status-stack'));
-    const journal=make('div','visit-journal',document.getElementById('status-stack'));
+    const journal=make('details','visit-journal',document.getElementById('status-stack'));
+    const summary=make('summary','',journal);
     const activeList=make('div','visit-clock',journal);
-    const history=make('details','',journal),summary=make('summary','',history),finished=make('div','',history);
+    journal.open=false;
     input.hidden=clock.hidden=remaining.hidden=shop.hidden=journal.hidden=true;
     input.maxLength=120;input.placeholder='Mensaje a la sala · Enter para enviar';
     input.autocomplete='off';
@@ -144,6 +153,7 @@ if(typeof document!=='undefined') (()=>{
         e.preventDefault();e.stopImmediatePropagation();input.hidden=false;input.focus();
     },true);
     function leave(v){
+        Expedition.releaseVisit(v.transit);
         v.marker.remove();
         v.mixer.stopAllAction();
         v.root.parent?.remove(v.root);
@@ -158,7 +168,7 @@ if(typeof document!=='undefined') (()=>{
     function finish(v,expired=false){
         if(!guests.has(v.id)) return;
         if(tradingNow && !expired) return showToast('Esperá a que termine el intercambio.');
-        const now=serverNow(),pos=v.root.position;
+        const now=serverNow();
         plans[v.index]=Visitors.schedule(now,v.index);
         Visitors.spread(plans,now);
         save();
@@ -168,8 +178,7 @@ if(typeof document!=='undefined') (()=>{
         v.leaving=now;
         v.next=v.talk=Infinity;
         delete npcPathCache[v.id];
-        const exits=spots(pos,true).reverse();
-        v.goal=exits.find(p=>!npcLineBlocked(pos,p,.28)) || exits.find(p=>npcPath(pos,p,.28));
+        v.goal=null;
         say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuidá esas plantas!','¡Hasta pronto!'][v.index],now);
         second=0;
     }
@@ -295,25 +304,16 @@ if(typeof document!=='undefined') (()=>{
     const readyMissions=new Set();
     function updateJournal(){
         readyMissions.clear();
-        const active=[],past=[],bag=getZoneItems('bag');
-        let total=0;
-        for(const [index,[name]] of Visitors.people.entries()){
-            const {active:task,done=0}=visitorMissions[name]||{};
-            if(task && task.need.every(req=>availableCount(req.id,bag)>=req.qty)) readyMissions.add(name);
-            if(task) active.push(name+' · '+task.title+'\n'+objective(task,bag));
-            const route=Visitors.routes[index];
-            for(let i=0;i<Math.min(done,route.length);i++){
-                const count=Math.ceil((done-i)/route.length);
-                past.push(name+' · '+route[i][0]+(count>1?' ×'+count:''));
-            }
-            total+=done;
+        const active=[],bag=getZoneItems('bag');
+        for(const [name] of Visitors.people){
+            const task=visitorMissions[name]?.active;
+            if(!task) continue;
+            if(task.need.every(req=>availableCount(req.id,bag)>=req.qty)) readyMissions.add(name);
+            active.push(name+' · '+task.title+'\n'+objective(task,bag));
         }
-        journal.hidden=!active.length && !total;
-        activeList.hidden=!active.length;
+        journal.hidden=!!globalThis.Expedition?.active || !active.length;
+        summary.textContent='Misiones · '+active.length;
         activeList.textContent='Misiones activas\n'+active.join('\n');
-        history.hidden=!total;
-        summary.textContent='Terminadas · '+total;
-        finished.textContent=past.join('\n');
     }
     function refreshRequirements(){
         if(shop.hidden) return;
@@ -382,7 +382,7 @@ if(typeof document!=='undefined') (()=>{
         let best=Infinity,hit=null;
         for(const v of guests.values()){
             const p=v.root.position;
-            if(v.leaving || (sight && !sight.visible(p))) continue;
+            if(v.transit || v.leaving || (sight && !sight.visible(p))) continue;
             foot.set(p.x,p.y+.14,p.z);
             head.set(p.x,p.y+1.05,p.z);
             const distance=raycaster.ray.distanceSqToSegment(foot,head);
@@ -396,7 +396,7 @@ if(typeof document!=='undefined') (()=>{
         if(!hit) return false;
         openShop(hit);return true;
     };
-    function spots(me,departure=false,visitor=null){
+    function spots(me,visitor){
         const places=[];
         const world=Object.values(items).filter(m=>m.location?.type==='world' && !m.location.picking);
         const tech=world.filter(m=>Astra.machine(m));
@@ -405,36 +405,30 @@ if(typeof document!=='undefined') (()=>{
         for(const key of Object.keys(floorTiles)){
             const [i,j]=key.split('_').map(Number),x=(i+.5)*CELL_SIZE,z=(j+.5)*CELL_SIZE;
             const dist=Math.hypot(x-me.x,z-me.z);
-            if(!departure && [...guests.values()].some(v=>{
+            if([...guests.values()].some(v=>{
                 if(v===visitor) return false;
                 const p=v.goal||v.root.position;
                 return Math.hypot(p.x-x,p.z-z)<1 || Math.hypot(v.root.position.x-x,v.root.position.z-z)<1;
             })) continue;
             if(dist>.8 && !lockedFloor(x,z) && !blockedByHitbox(x,z,.32)){
-                const edge=departure && (!floorTiles[(i-1)+'_'+j] || !floorTiles[(i+1)+'_'+j] ||
-                    !floorTiles[i+'_'+(j-1)] || !floorTiles[i+'_'+(j+1)]);
                 const danger=spawns.some(m=>distance(m,x,z)<Math.max(CELL_SIZE*2,(m.npcRadius||0)+1));
                 let machine,near=Infinity;
                 for(const m of tech){
                     const d=distance(m,x,z);
                     if(d<near){machine=m;near=d;}
                 }
-                places.push({x,z,dist,edge,danger,machine,near});
+                places.push({x,z,dist,danger,machine,near});
             }
         }
-        if(!departure){
-            const safe=places.filter(p=>!p.danger);
-            const options=safe.length?safe:places;
-            return options.sort((a,b)=>a.near-b.near || a.dist-b.dist);
-        }
-        return places.sort((a,b)=>Number(a.edge)-Number(b.edge) || a.dist-b.dist);
+        const safe=places.filter(p=>!p.danger);
+        return (safe.length?safe:places).sort((a,b)=>a.near-b.near || a.dist-b.dist);
     }
-    function arrive(me,now,plan,id){
+    function arrive(now,plan,id){
+        const gate=Expedition.visitorGates()[0];
+        if(!gate) return;
         const info=Visitors.people[plan.index],model='personaje-'+info[1];
         if(requestModel(model) || !worldModelTemplates[model]) return;
-        const places=spots(me);
-        const start=places[0] || me;
-        if(!start) return;
+        const start=gate.exit;
         const root=new THREE.Group(),body=THREE.SkeletonUtils.clone(worldModelTemplates[model]);
         normalizeSkinnedModelScale(body);
         enableShadows(body);
@@ -444,31 +438,64 @@ if(typeof document!=='undefined') (()=>{
         scene.add(root);
         const mixer=new THREE.AnimationMixer(body),clips=worldModelAnimations[model]||[];
         const walk=clips.find(c=>/walk/i.test(c.name)) || autoNpcClip(clips,'Run'),idle=autoNpcClip(clips,'Idle');
+        const transit=Expedition.beginVisit(gate,info[0],true,now);
+        const marker=make('div','quest-marker');
+        marker.textContent='!';
+        guests.set(id,{id,index:plan.index,root,mixer,info,marker,transit,
+            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle)});
+    }
+    function seekExit(v,now){
+        const pos=v.root.position;
+        const dist=g=>Math.hypot(pos.x-g.home.x,pos.z-g.home.z);
+        const gate=Expedition.visitorGates().sort((a,b)=>dist(a)-dist(b))
+            .find(g=>!npcLineBlocked(pos,g.home,.32) || npcPath(pos,g.home,.32)?.length);
+        v.retry=now+1000;
+        v.goal=gate?.home;
+        if(gate && dist(gate)<.15){
+            v.goal=null;
+            v.transit=Expedition.beginVisit(gate,v.info[0],false,now);
+        }
+    }
+    function crossGate(v,now,dt){
+        const t=v.transit,pos=v.root.position;
+        const loc=items[t.id]?.location;
+        if(loc?.type!=='world' || loc.x!==t.out.x || loc.z!==t.out.z){
+            Expedition.releaseVisit(t);
+            v.transit=null;
+            if(t.returning) leave(v);
+            else pos.set(t.home.x,terrainHeightAt(t.home.x,t.home.z),t.home.z);
+            return;
+        }
+        const target=t.returning?t.home:t.exit;
+        v.root.rotation.y=Math.atan2(target.x-t.from.x,target.z-t.from.z);
+        const x=pos.x,z=pos.z;
+        const done=Expedition.passage(t,now,p=>pos.set(p.x,terrainHeightAt(p.x,p.z),p.z));
+        animateVisitor(v,x!==pos.x || z!==pos.z,dt);
+        if(!done) return;
+        v.transit=null;
+        if(!t.returning) return leave(v);
+        const plan=plans[v.index];
         if(!plan.until){
             plan.until=now+Visitors.stay;
             Visitors.spread(plans,now+Visitors.gap);
             save();
         }
-        const marker=make('div','quest-marker');
-        marker.textContent='!';
-        guests.set(id,{id,index:plan.index,root,mixer,info,marker,
-            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle),next:now+30000,talk:now+90000+Math.random()*60000,machine:start.machine?.id});
-        say(id,info[0]+' · '+info[2],now);
+        v.next=now;
+        v.talk=now+90000+Math.random()*60000;
+        say(v.id,v.info[0]+' · '+v.info[2],now);
     }
     function tour(v,me,now){
         const pos=v.root.position;
-        const places=spots(me,false,v);
+        const places=spots(me,v);
         const nearby=places.filter(p=>p.machine && p.near<=CELL_SIZE*1.3 && Math.hypot(p.x-pos.x,p.z-pos.z)<=CELL_SIZE*2 &&
-            !npcLineBlocked(pos,p,.28));
-        const stop=nearby[Math.floor(Math.random()*nearby.length)] || places[0];
+            !npcLineBlocked(pos,p,.32));
+        const stop=nearby[Math.floor(Math.random()*nearby.length)] || places.find(p=>!npcLineBlocked(pos,p,.32) || npcPath(pos,p,.32)?.length);
         v.next=now+30000+Math.random()*30000;
         if(!stop) return;
         v.machine=stop.machine?.id;
         v.goal=null;
         if(Math.hypot(stop.x-pos.x,stop.z-pos.z)>.3){
-            if(!nearby.length && (stop.machine || npcLineBlocked(pos,stop,.28)))
-                pos.set(stop.x,terrainHeightAt(stop.x,stop.z),stop.z);
-            else v.goal=stop;
+            v.goal=stop;
         }
         delete npcPathCache[v.id];
     }
@@ -481,11 +508,17 @@ if(typeof document!=='undefined') (()=>{
     }
     function walk(v,me,now,dt){
         const pos=v.root.position;
-        const paused=v.leaving ? now-v.leaving<1100 : v===selected && !shop.hidden;
-        if(v.leaving && ((!v.goal && now-v.leaving>2600) || now-v.leaving>18000)){
-            leave(v);
-            return;
+        if(!v.transit && (!v.checkAt || now>=v.checkAt)){
+            v.checkAt=now+1000;
+            if(blockedByHitbox(pos.x,pos.z,.32)){
+                const safe=nearestSafeNpcPoint(pos,.32);
+                if(safe) pos.set(safe.x,terrainHeightAt(safe.x,safe.z),safe.z);
+                delete npcPathCache[v.id];
+            }
         }
+        const paused=v.leaving ? now-v.leaving<1100 : v===selected && !shop.hidden;
+        if(v.leaving && !v.transit && !paused && (!v.retry || now>=v.retry)) seekExit(v,now);
+        if(v.transit) return crossGate(v,now,dt);
         if(!v.leaving && !paused && now>=v.next) tour(v,me,now);
         if(now>=v.talk && !paused && !v.goal){
             const lines=v.info[3];
@@ -497,10 +530,11 @@ if(typeof document!=='undefined') (()=>{
             const {x,z}=v.goal;
             if(Math.hypot(pos.x-x,pos.z-z)<.14){
                 v.goal=null;
-                if(!v.leaving) v.next=now+30000+Math.random()*30000;
+                if(v.leaving) v.retry=0;
+                else v.next=now+30000+Math.random()*30000;
             }
             else{
-                const next=npcNextStep({id:v.id,x:pos.x,z:pos.z},x,z,dt*1.1,.28);
+                const next=npcNextStep({id:v.id,x:pos.x,z:pos.z},x,z,dt*1.1,.32);
                 moving=Math.hypot(next.x-pos.x,next.z-pos.z)>.0001;
                 if(moving){
                     v.root.rotation.y=Math.atan2(next.x-pos.x,next.z-pos.z);
@@ -518,6 +552,9 @@ if(typeof document!=='undefined') (()=>{
                 }else {v.machine=null;}
             }
         }
+        animateVisitor(v,moving,dt);
+    }
+    function animateVisitor(v,moving,dt){
         const action=moving?v.walk:v.idle;
         if(v.current!==action){
             v.current?.fadeOut(.18);action?.reset().fadeIn(.18).play();v.current=action;
@@ -549,19 +586,23 @@ if(typeof document!=='undefined') (()=>{
             }
             for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
                 const id='@'+plan.index,name=Visitors.people[plan.index][0];
-                if(now>=plan.at && !guests.has(id)) arrive(me,now,plan,id);
+                if(now>=plan.at && !guests.has(id)) arrive(now,plan,id);
                 const v=guests.get(id);
-                if(v && !v.leaving && now>=plan.until && !(tradingNow && selected===v)) finish(v,true);
-                if(v) here.push(name+(v.leaving?' · Despidiéndose':' · '+duration(plan.until-now)));
-                else rows.push(name+(plan.at>now?' · '+duration(plan.at-now):' · Llegando…'));
+                if(v && !v.transit && !v.leaving && now>=plan.until && !(tradingNow && selected===v)) finish(v,true);
+                if(v?.transit) here.push(name+(v.leaving?' · Saliendo':' · Entrando')+' · '+duration(v.transit.ends-now));
+                else if(v?.leaving && v.retry && !v.goal) here.push(name+' · Esperando escotilla');
+                else if(v) here.push(name+(v.leaving?' · Despidiéndose':' · '+duration(plan.until-now)));
+                else rows.push(name+(plan.at>now?' · '+duration(plan.at-now):' · Esperando escotilla'));
             }
-            clock.hidden=!rows.length;
-            remaining.hidden=!here.length;
+            clock.hidden=!!globalThis.Expedition?.active || !rows.length;
+            remaining.hidden=!!globalThis.Expedition?.active || !here.length;
             clock.textContent='Próximas visitas\n'+rows.join('\n');
             remaining.textContent='Tiempo de visita\n'+here.join('\n');
         }
         for(const v of guests.values()){
             walk(v,me,now,dt);
+            if(!guests.has(v.id)) continue;
+            if(v.transit){v.marker.hidden=true;continue;}
             const state=visitorMissions[v.info[0]],p=v.root.position;
             const ready=state?.active && readyMissions.has(v.info[0]);
             const offered=!state?.active && state?.lastVisit!==plans[v.index].at;

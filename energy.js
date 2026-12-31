@@ -6,9 +6,13 @@
 const Energy = (() => {
     const drain=1.25;
     const queuedJob=key=>key.startsWith('craft_') || key.startsWith('recycle_');
-    const mode=pool=>!pool?.regulator?'Normal':pool.sport?'Deporte':'Eco';
-    const consumption=pool=>!pool?.regulator ? drain/2 : pool.sport ? drain : drain/5;
-    const timeFactor=pool=>!pool?.regulator ? 2 : pool.sport ? 1 : 4;
+    const mode=pool=>!pool?.regulator?'Normal':pool.adjustment!=null?(pool.adjustment>0?'+':'')+pool.adjustment+'%':pool.sport?'Deporte':'Eco';
+    const limits=(tier=0)=>{const n=Math.min(4,Math.max(0,tier));return {max:20+10*n,step:[10,5,4,2,1][n]};};
+    const percent=pool=>!pool?.regulator?0:pool.adjustment??(pool.sport?100:-60);
+    const adjust=(value,dir,{max,step})=>Math.max(-max,Math.min(max,value+dir*step));
+    const consumption=pool=>pool?.regulator && pool.adjustment!=null ? drain/2*(1+pool.adjustment/100) : !pool?.regulator ? drain/2 : pool.sport ? drain : drain/5;
+    const consumptionLabel=pool=>String(Math.round(consumption(pool)*1000)/1000).replace('.',',');
+    const timeFactor=pool=>pool?.regulator && pool.adjustment!=null ? 2/(1+pool.adjustment/100) : !pool?.regulator ? 2 : pool.sport ? 1 : 4;
     const num=(v,fallback)=>Number.isFinite(Number(v))?Number(v):fallback;
     // Migra el estado anterior (un solo pool plano) al formato por bolsillos.
     function normalize(state,room,now) {
@@ -31,7 +35,13 @@ const Energy = (() => {
     function usage(pool,jobs=pool?.jobs||{}){
         const keys=Object.keys(jobs);
         if(!keys.length) return 0;
-        const modules=(pool.controls||0)+keys.filter(k=>pool.boosters?.[k]).length;
+        // El controlador consume una sola vez aunque acelere varias impresoras.
+        const active=new Set();
+        for(const key of keys){
+            const module=pool.boosters?.[key];
+            if(module) active.add(module===true?key:module);
+        }
+        const modules=(pool.controls||0)+active.size;
         return consumption(pool)*keys.length+modules*.01;
     }
     function advancePool(pool,now,production) {
@@ -152,7 +162,7 @@ const Energy = (() => {
         }
         return spend(state,0,key,end,room)?.rooms[room]||null;
     }
-    return {advance,spend,generation,drain,usage,consumption,mode,timeFactor,planGrowth};
+    return {limits,percent,adjust,advance,spend,generation,drain,usage,consumption,consumptionLabel,mode,timeFactor,planGrowth};
 })();
 
 let powerState=null, powerOwner=null, powerRef=null, roomPowerReady=false;
@@ -255,13 +265,16 @@ function syncEnergy(stats){
     stats=stats||computeStats();
     const max=stats.energy, regen=stats.energyRegen, room=activeDungeonId;
     let output=0,controls=0,links=0,stabilizer='',priority=[];
-    const boosters={};
-    for(const item of Object.values(items)){
+    const boosters={},devices=Object.values(items);
+    let pairs;
+    for(const item of devices){
         if(item.ownerId===myId && item.location?.type==='world' && !item.location.picking){
-            if(item.boostTarget){
-                const partner=Astra.boostPartner(item,items);
-                if(partner) boosters[(partner.craftStation?'craft_':'grow_')+partner.id]=true;
-            }else if(item.utility){
+            if(item.craftStation || item.collectInto){
+                pairs ??= Astra.boostPairs(devices);
+                const module=pairs.get(item.id);
+                if(module) boosters[(item.craftStation?'craft_':'grow_')+item.id]=module.id;
+            }
+            if(item.utility && !item.boostTarget){
                 const pool=powerState?.rooms?.[room];
                 if(item.utility==='regulator'?pool?.regulator===item.id:
                    item.utility==='restart'?pool?.autoStart?.id===item.id:
@@ -278,7 +291,7 @@ function syncEnergy(stats){
     }
     const roomPool=powerState?.rooms?.[room];
     const sameNetwork=(roomPool?.controls||0)===controls && !roomPool?.standby &&
-        Object.keys(roomPool?.boosters||{}).length===Object.keys(boosters).length && Object.keys(boosters).every(k=>roomPool.boosters[k]) && (roomPool?.stabilizer||'')===stabilizer &&
+        Object.keys(roomPool?.boosters||{}).length===Object.keys(boosters).length && Object.keys(boosters).every(k=>roomPool.boosters[k]===boosters[k]) && (roomPool?.stabilizer||'')===stabilizer &&
         JSON.stringify(roomPool?.priority||[])===JSON.stringify(priority) && (roomPool?.links||0)===links &&
         (!links || roomPool.linkUntil>serverNow()+2000);
     if(sameNetwork && powerState?.character?.max===max && powerState?.character?.regen===regen &&
@@ -358,7 +371,7 @@ function updateEnergy(){
     updateHealthBar(me);
     const key=energy+'/'+maxEnergy;
     const rate=Energy.generation(s,room)-Energy.usage(roomPool);
-    const label=(roomPool.regulator?(roomPool.sport?'DEPORTE ':'❄ ECO '):'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
+    const label=(roomPool.regulator?Energy.percent(roomPool)+'% ':'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
     const hud=document.getElementById('energy-count');
     if(hud.textContent!==label) hud.textContent=label;
     if(lastEnergySent!==key){

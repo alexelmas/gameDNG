@@ -1,5 +1,7 @@
 globalThis.musicLists={
-  "intro": [],
+  "intro": [
+    "assets/audio/intro/umbral.mp3"
+  ],
   "login": [],
   "normal": [
     "assets/audio/normal/azoteas.mp3",

@@ -147,6 +147,38 @@ function buildCharacter(p) {
     };
 }
 
+// Las visitas de la sala y la portada usan el mismo rig, sin inventario ni escrituras.
+const visitorSuits=new Map();
+function visitorActor(id){
+    const design=armorDesignById(id);
+    if(!design) return;
+    if(!visitorSuits.has(id)){
+        const parts=ARMOR_PARTS.flatMap(part=>worldArmorPartNames({armorDesign:id,armorPart:part.id}));
+        visitorSuits.set(id,false);
+        Promise.all([loadCharacterTemplate(),...parts.map(name=>loadArmorPiece(design,name))]).then(([ready])=>{
+            if(ready) visitorSuits.set(id,true);
+            else visitorSuits.delete(id);
+        });
+    }
+    if(!visitorSuits.get(id) && (!characterTemplate || !Object.keys(design.parts).every(name=>armorNode(id,name)))) return;
+    const root=new THREE.Group(),mesh=new THREE.Group();
+    const p={id:'visitor-'+id,mesh,health:100,x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0};
+    const rig=p.character=buildCharacter(p);
+    for(const part of ARMOR_PARTS) applyArmor(rig,part,design);
+    mesh.add(rig.root);
+    mesh.rotation.y=-Math.PI/2;
+    root.add(mesh);
+    enableShadows(root);
+    return {root,height:1.55,play(action,dt){
+        // La raíz ya sigue el rumbo del recorrido. El rig avanza por su eje local.
+        if(action==='Run') p.z+=dt*1.1;
+        updatePlayerAnimation(p,dt);
+    },dispose(){
+        clearPlayerArmor(rig);
+        rig.flashMats.forEach(m=>m.dispose());
+    }};
+}
+
 function attachCharacter(id) {
     const p = players[id];
     if (!p || !p.mesh || p.character || !characterTemplate) return;
@@ -194,6 +226,8 @@ function armorPartById(partId) {
             });
             character.armorCopies = [];
             character.weapon=null;character.orb=null;character.twoHanded=false;character.holstered=0;
+            character.cannon=character.staff=false;
+            character.stow=character.shotWeight=character.shotBend=character.shotDrop=0;
         }
 
         function cloneArmorPiece(node) {
@@ -700,9 +734,12 @@ function armorPartById(partId) {
                 // La derecha entra bajo el cargador y se abre al levantar el arma.
                 const support=left || !shot || !c.weapon ? 0 : shot*(1-easePose(c.shotBend));
                 if(shot){
-                    pitch+=(Math.PI/2*(1-easePose(c.shotDrop))-pitch)*shot;
-                    bend+=(Math.PI/2*easePose(c.shotBend)-bend)*shot;
-                    yaw+=(fullAim-c.torsoG.rotation.y-c.pelvisG.rotation.y-yaw)*shot;
+                    const bendShot=.65*easePose(c.shotBend);
+                    const lift=Math.PI/2-.46*bendShot-1.08*easePose(c.shotDrop);
+                    pitch+=(lift-pitch)*shot;
+                    bend+=(bendShot-bend)*shot;
+                    const forward=angleDelta(aimDelta,c.torsoG.rotation.y+c.pelvisG.rotation.y);
+                    yaw+=(Math.max(-.95,Math.min(.95,forward))-yaw)*shot;
                     spread*=1-shot;
                 }
                 arm.rotation.set(-side*spread,yaw-.5*support,pitch-.13*support);
@@ -733,10 +770,13 @@ function armorPartById(partId) {
             c.torsoG.rotation.x+=dodge*.85;
             c.torsoG.rotation.y+=recoil*(Math.sin((p.castAt||0)*.023)*.13);
             c.shoulderR.rotation.z+=recoil*.17;
-            if(c.weapon && (c.twoHanded || c.cannon)){
-                const parked=recycling || (!combat && (c.twoHanded ? !(now<c.gripUntil) : amp>.22 && !work));
+            if(c.weapon){
+                const parked=recycling || work>0 || (!combat && !c.displayGrip &&
+                    (c.twoHanded ? !(now<c.gripUntil) : amp<.1 || c.cannon || c.staff));
                 // Soltar desde el hombro, sin llevar el codo detrás del torso.
-                if(c.twoHanded && parked && !recycling){
+                if(recycling || work>0){
+                    c.stow=c.holstered=1;
+                }else if(c.twoHanded && parked){
                     c.stow=Math.min(1,(c.stow||0)+step/.46);
                     c.holstered=c.stow>=.55?1:0;
                 }else{
@@ -745,7 +785,7 @@ function armorPartById(partId) {
                 }
                 if(c.holstered<.005) c.holstered=0;
                 c.bladeTilt=striking?c.swingTilt:.41*amp+.64*recoil;
-                if(c.twoHanded && !recycling && !striking && !channel && !c.shotWeight){
+                if(c.twoHanded && !recycling && !work && !striking && !channel && !c.shotWeight){
                     const lift=easePose(c.stow/.55);
                     const run=c.shoulderCarry?1:aimHold?0:easePose(amp/.75);
                     const reach=Math.max(run,lift);
@@ -762,7 +802,7 @@ function armorPartById(partId) {
                     c.releaseGrip=Math.max(reach,1-weight);
                 }
             }
-            alignWeapon(c,(aimHold?fullAim:fullAim*aimA)+c.swingYaw,striking?0:shot);
+            alignWeapon(c,(aimHold?aimDelta:aimDelta*aimA)+c.swingYaw,striking?0:shot);
             if(c.weapon && c.holstered) carryWeapon(c);
             if(c.weapon && c.twoHanded && c.holstered<.15 && !channel && !recycling && !shot) supportGrip(c);
         }

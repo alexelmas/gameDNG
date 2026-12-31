@@ -1,11 +1,11 @@
 // El chat pertenece a la sala. Las visitas pertenecen al refugio de cada personaje.
 const Visitors=(()=>{
     const people=[
-        ['Vega','astronaut','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
-        ['Bruno','business-man','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
-        ['Tano','worker','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
-        ['Alba','farmer','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
-        ['Luz','adventurer','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
+        ['Vega','Cosmos','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
+        ['Bruno','Bastion','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
+        ['Tano','Cobre','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
+        ['Alba','Junco','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
+        ['Luz','Eclipse','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
     // Se conservan los tres primeros ascensos. Después cada nivel cuesta tres puntos más.
     const threshold=r=>3*r+(r>3?3*(r-3)*(r-2)/2:0);
@@ -155,9 +155,8 @@ if(typeof document!=='undefined') (()=>{
     function leave(v){
         Expedition.releaseVisit(v.transit);
         v.marker.remove();
-        v.mixer.stopAllAction();
+        v.actor.dispose();
         v.root.parent?.remove(v.root);
-        v.root.traverse(o=>{if(o.isSkinnedMesh) o.skeleton.boneTexture?.dispose();});
         guests.delete(v.id);
         if(hovered===v) hovered=null;
         if(visitorRing && !guests.size) visitorRing.visible=false;
@@ -426,23 +425,15 @@ if(typeof document!=='undefined') (()=>{
     function arrive(now,plan,id){
         const gate=Expedition.visitorGates()[0];
         if(!gate) return;
-        const info=Visitors.people[plan.index],model='personaje-'+info[1];
-        if(requestModel(model) || !worldModelTemplates[model]) return;
-        const start=gate.exit;
-        const root=new THREE.Group(),body=THREE.SkeletonUtils.clone(worldModelTemplates[model]);
-        normalizeSkinnedModelScale(body);
-        enableShadows(body);
-        root.scale.setScalar(.55);
-        root.add(body);
+        const info=Visitors.people[plan.index],actor=visitorActor(info[1]);
+        if(!actor) return;
+        const start=gate.exit,root=actor.root;
         root.position.set(start.x,terrainHeightAt(start.x,start.z),start.z);
         scene.add(root);
-        const mixer=new THREE.AnimationMixer(body),clips=worldModelAnimations[model]||[];
-        const walk=clips.find(c=>/walk/i.test(c.name)) || autoNpcClip(clips,'Run'),idle=autoNpcClip(clips,'Idle');
         const transit=Expedition.beginVisit(gate,info[0],true,now);
         const marker=make('div','quest-marker');
         marker.textContent='!';
-        guests.set(id,{id,index:plan.index,root,mixer,info,marker,transit,
-            walk:walk && mixer.clipAction(walk),idle:idle && mixer.clipAction(idle)});
+        guests.set(id,{id,index:plan.index,root,actor,info,marker,transit});
     }
     function seekExit(v,now){
         const pos=v.root.position;
@@ -555,11 +546,7 @@ if(typeof document!=='undefined') (()=>{
         animateVisitor(v,moving,dt);
     }
     function animateVisitor(v,moving,dt){
-        const action=moving?v.walk:v.idle;
-        if(v.current!==action){
-            v.current?.fadeOut(.18);action?.reset().fadeIn(.18).play();v.current=action;
-        }
-        v.mixer.update(dt);
+        v.actor.play(moving?'Run':'Idle',dt);
     }
     globalThis.updateSocial=now=>{
         const me=players[myId],id=playerReady && me && activeDungeonId && !isStartScreenOpen()?activeDungeonId+'/'+myId:'';

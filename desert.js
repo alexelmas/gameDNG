@@ -179,13 +179,15 @@ function refreshDesert(scene,me,tiles,heights,preview){
         shades[k]=0x743f2e+shade*0x020101;
     }
     function stone(x,y,z,r,random){
-        if(away && r>.5) rocks.push({x,z,radius:r*.72});
         const h=r*(.48+random()*.68),tip=[x+r*.15,y+h,z-r*.14];
         const ring=[];
         for(let i=0;i<5;i++){
             const a=i*1.256637,radius=r*(.76+random()*.24);
             ring.push([x+Math.cos(a)*radius,y-.08,z+Math.sin(a)*radius]);
         }
+        // Consumir la misma secuencia aleatoria antes de omitir una roca del recorrido.
+        if(preview?.clearance && preview.clearance(x,z)<r) return;
+        if(away && r>.5) rocks.push({x,z,radius:r*.72});
         for(let i=0;i<5;i++) sand.tri(ring[i],ring[(i+1)%5],tip,
             [0x462a25,0x392122,0x794536,0x995c42,0x60352b][i],0xab7154);
     }

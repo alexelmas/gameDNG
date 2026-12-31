@@ -434,12 +434,7 @@ button.active, button.open, .shop-tab.active { background: var(--signal); border
     content:"";position:absolute;inset:0;
     background:radial-gradient(ellipse 77% 115% at top left,#000 0%,#000d 24%,#0007 51%,transparent 84%);
 }
-#welcome-chat {
-    position:absolute;z-index:3;transform:translate(-50%,-100%);width:max-content;
-    max-width:min(232px,54vw);padding:8px 12px;background:#080c11ed;border:1px solid #abb5bb;
-    text-align:left;font:14px/1.38 'Segoe UI',sans-serif;color:#fff;
-}
-#welcome-chat::after {content:"";position:absolute;top:100%;left:50%;border:6px solid transparent;border-top-color:#abb5bb}
+#welcome-chat {z-index:3}
 #welcome-mission {z-index:3}
 #welcome-storm {position:absolute;inset:0;z-index:2;pointer-events:none}
 #welcome-air {position:absolute;z-index:3;transform:translateX(-50%);width:min(185px,42vw);height:16px}

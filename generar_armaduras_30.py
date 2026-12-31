@@ -110,7 +110,7 @@ for i,(name,style,base,frame,panel,edge,glow) in enumerate(sets):
         select('mochila')
         if i in (1,5,6,8,9):
             for k in range(3):
-                slat(edge if k==0 else panel,-.22,.35-k*.053,s*(.24+.02*k),.021,.23-.027*k,.036,-s*(.49+i*.045))
+                slat(edge if k==0 else panel,-.22-(.009*k if name=="Avispa" else 0),.35-k*.053,s*(.24+.02*k),.021,.23-.027*k,.036,-s*(.49+i*.045))
         else:
             fang(edge,-.175,.394,s*.122,.057,.151+i*.012,-.05)
     select('brasalete')

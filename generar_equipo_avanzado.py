@@ -82,7 +82,10 @@ for i,(name,palette) in enumerate(colors.items()):
         heavy=side==('L' if i%2 else 'R')
         resume('upperArm'+side)
         for j in range(3 if heavy else 1):
-            slat(panel if j%2==0 else edge,.004,-.032*j,sign*(.07+.023*j),.098,.059,.037,-sign*.46)
+            # Separar las láminas de hielo y dejar la capa exterior por encima de la base.
+            depth=.098+.006*(j+1) if name=='Boreal' else .098
+            offset=.084 if name=='Boreal' else .07
+            slat(panel if j%2==0 else edge,.004,-.032*j,sign*(offset+.023*j),depth,.059,.037,-sign*.46)
             spike(edge if i!=1 else glow,.01,.02-.03*j,sign*(.076+.027*j),.029,.076+.04*j,-.029)
         if heavy: bead(glow,.108,-.038,sign*.078,.017,.035,.033)
         resume('forearm'+side)

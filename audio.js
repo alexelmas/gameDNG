@@ -306,7 +306,8 @@ globalThis.gameAudio = (() => {
 
     // Cada ronda incluye todos los temas. El último tampoco se repite al cambiar de ronda.
     function nextTrack(stage){
-        const group=stage==='combate'?'combate':tracks[stageName]?.length?stageName:'normal';
+        const requested=stage || stageName;
+        const group=tracks[requested]?.length?requested:'normal';
         const list=tracks[group];
         if(!list.length) return '';
         const key='astra.rotation.'+group;
@@ -338,6 +339,7 @@ globalThis.gameAudio = (() => {
         return track;
     }
     function setStage(name){
+        if(name==='login') name='intro';
         if(stageName===name) return;
         stageName=name;
         if(!music) return;
@@ -350,16 +352,13 @@ globalThis.gameAudio = (() => {
     }
 
     function characterAppeared(){
-        if(music){
-            clearTimeout(gapTimer);
-            gapTimer=null;
-            advanceTrack(.18,'character');
-        }
+        syncMusic();
         play('appear');
     }
     function advanceTrack(fadeIn=fadeSeconds,stage){
         intro=fadeIn;
         switchAt=null;
+        music.loop=stageName==='intro';
         music.src=nextTrack(stage);
         syncMusic();
     }
@@ -388,6 +387,10 @@ globalThis.gameAudio = (() => {
     function fadeMusic(){
         const time=music.currentTime||0;
         if(switchAt!==null && time>=switchAt) return advanceTrack();
+        if(music.loop && switchAt===null){
+            music.volume=volume*musicLevel*(1-battleMix);
+            return;
+        }
         const end=Math.min(music.duration||Infinity,switchAt??Infinity);
         const gain=Math.max(0,Math.min(1,time/intro,(end-time)/fadeSeconds));
         music.volume=volume*musicLevel*gain*(1-battleMix);
@@ -413,6 +416,7 @@ globalThis.gameAudio = (() => {
     function startMusic(){
         if(!globalThis.Audio) return;
         music=new globalThis.Audio(nextTrack('intro'));
+        music.loop=stageName==='intro';
         music.onplaying=()=>{
             if(fadeTimer===null) fadeTimer=setInterval(fadeMusic,100);
         };

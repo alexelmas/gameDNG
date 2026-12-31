@@ -2,6 +2,13 @@
 
 ## Pendiente de publicación
 
+- La portada reproduce «Umbral» en bucle durante la presentación y la selección de personaje. La cámara completa una vuelta cada 24 segundos alrededor del personaje elegido.
+- El recorrido de equipo sube desde las botas hasta la cabeza y termina en las hombreras. Cambia una pieza por vez y conserva las anteriores.
+- La portada muestra tres nuevos diseños de refugio, losetas con sus paredes en una esquina y el cierre completo de la escotilla al salir. Los guías usan los globos de diálogo del juego.
+- El combate de presentación alterna tres enemigos y planos cercanos e isométricos. El recorrido evita rocas y cofres y los enemigos permanecen en escena hasta el corte.
+- Los visitantes usan el modelo del jugador con un conjunto propio. Vega lleva Cosmos, Bruno lleva Bastion, Tano lleva Cobre, Alba lleva Junco y Luz lleva Eclipse.
+- El personaje guarda el arma al descansar o trabajar. Se ajustaron los brazos al disparar con armas a distancia y báculos, las alas de Avispa y las hombreras de Boreal.
+
 - La niebla de guerra de la portada sigue al personaje dentro del búnker. Las esquinas iluminan el piso, los cables muestran el flujo y las máquinas funcionan durante el recorrido. Se alternan tres diseños de refugio con pasillos y puertas.
 
 - Iria y Gael saludan en el refugio. Los visitantes muestran el indicador de misión. Los modelos de visitantes y enemigos apoyan los pies según su pose.

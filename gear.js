@@ -214,7 +214,7 @@ function attachHandItem(c,node,copy,design){
     if(node==='arma'){
         c.weapon=copy;
         c.twoHanded=/^Vanguardia-(1|2|4|5|6|9|10)$/.test(design);
-        c.holstered=c.twoHanded?1:0;
+        c.holstered=1;
         c.stow=c.holstered;
         c.gripUntil=0;
         // El martillo tiene las caras sobre Z. Girarlo alrededor del mango
@@ -297,16 +297,17 @@ function supportGrip(c){
     }
 }
 function carryWeapon(c){
-    const host=c.twoHanded?c.torsoG:c.hipR;
+    const back=c.twoHanded || c.staff;
+    const host=back?c.torsoG:c.pelvisG;
     const pos=c.carryPos ||= new THREE.Vector3();
     const rot=c.carryRot ||= new THREE.Quaternion();
     const q=c.carryLocal ||= new THREE.Quaternion();
     const axis=c.carryAxis ||= new THREE.Vector3();
-    if(c.twoHanded) pos.set(-.17,.15,-.19);
-    else pos.set(0,-.14,-.18);
+    if(back) pos.set(-.19,.18,-.22);
+    else pos.set(-.055,-.06,-.205);
     c.elbowR.worldToLocal(host.localToWorld(pos));
     c.elbowR.getWorldQuaternion(rot).invert().multiply(host.getWorldQuaternion(q));
-    if(c.twoHanded) rot.multiply(q.setFromAxisAngle(axis.set(1,0,0),.68));
+    if(back) rot.multiply(q.setFromAxisAngle(axis.set(1,0,0),.68));
     else rot.multiply(q.setFromAxisAngle(axis.set(0,0,1),-Math.PI/2));
     pos.add(axis.set(-.029,.322,0).applyQuaternion(rot));
     c.weapon.quaternion.slerp(rot,c.holstered);

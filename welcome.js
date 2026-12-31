@@ -142,21 +142,19 @@ async function startWelcome(view){
     const tips=document.getElementById('welcome-tip');
     tips.hidden=true;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const actors=new Map(),sets=[],weapons=[],people=[],guides=[];
+    const actors=new Map(),sets=[],ascent=[],weapons=[],people=[],guides=[];
     let hero,worn;
     async function cast(){
         const snapshot=await saved;
         if(view!==welcomeView) return;
         const defs=Astra.npcCatalog(snapshot?.val() || {});
-        const npcs=Visitors.people.map(([,id])=>({model:'personaje-'+id}));
-        for(const def of [...catalog.spawns.map(s=>defs[s.npcId]),...npcs]){
+        for(const def of catalog.spawns.map(s=>defs[s.npcId])){
             if(view!==welcomeView) return;
             if(!def?.model || actors.has(def.model)) continue;
             const actor=await welcomeEnemy(view,def);
             if(!actor) continue;
             for(const spawn of catalog.spawns) if(defs[spawn.npcId]?.model===def.model) spawn.actor=actor;
             actors.set(def.model,actor);
-            if(npcs.includes(def)) people.push(actor);
             stage.add(actor.root);
         }
     }
@@ -173,6 +171,13 @@ async function startWelcome(view){
             await new Promise(resolve=>setTimeout(resolve,160));
         }
         if(!sets.length || view!==welcomeView) return;
+        for(const [,design] of Visitors.people){
+            const actor=visitorActor(design);
+            if(!actor) continue;
+            actors.set(design,actor);
+            people.push(actor);
+            stage.add(actor.root);
+        }
         for(const [name,design] of [['Iria','Fenix'],['Gael','Boreal']]){
             const suit=sets.find(gear=>gear[0].armorDesign===design);
             if(!suit) continue;
@@ -191,6 +196,7 @@ async function startWelcome(view){
             await Promise.all(names.map(name=>loadArmorPiece(design,name)));
             if(armorNode(id,'arma')) weapons.push(gear);
         }
+        ascent.push(...welcomeAscent(sets,weapons));
     }
     cast().catch(error=>console.warn('NPC de bienvenida',error));
     wardrobe().catch(error=>console.warn('Equipo de bienvenida',error));
@@ -214,15 +220,14 @@ async function startWelcome(view){
     // Una misma toma puede cambiar de modelo varias veces. Sólo el plano general cambia de escala.
     const shots=[
         ['base',13],['tutorial',9],['plan',4.6,[0,1,2]],['build',.66,catalog.buildings],['resources',.88,catalog.resources],
-        ['exit',6],['scout',20],['oxygen',10],['fight',2.65*fx.rounds.length+.8],
+        ['exit',6.5],['scout',20],['oxygen',10],['fight',2.65*fx.rounds.length],
         ['base',13],['supply',.92,catalog.supplies],['parts',.86,catalog.parts],
         ['tile',1.05,catalog.tiles],['npc',1.85,people],['spawn',2.35,catalog.spawns],
-        ['base',13],['relic',.9,catalog.relics],['set',.94,sets],['mix',1.13,ARMOR_PARTS],
+        ['base',13],['plan',4.6,[3,4,5]],['relic',.9,catalog.relics],['set',.94,sets],['mix',1.13,ARMOR_PARTS],
         ['cabeza',.84,sets],['arma',1.65,weapons],['brasalete',1.55,weapons],
-        ['pies',.94,sets],['weapon',3.55,weapons],['base',13],['exit',6],['scout',20]
+        ['ascent',.74,ascent],['weapon',3.55,weapons],['base',13],['exit',6.5],['scout',20]
     ];
-    const duelSpawn=catalog.spawns.find(s=>s.npcId==='astra-npc-filo');
-    const mechanics=Astra.npcs[duelSpawn.npcId].mechanics;
+    const encounters=['filo','hielo','abismo'].map(code=>catalog.spawns.find(s=>s.npcId==='astra-npc-'+code));
     let width,height,layout,last=performance.now(),clock=0,phase=0,elapsed=0,orbit=.64,previous;
     function look(x,y,z,yaw,pitch,span){
         const size=span*Math.max(height/layout.height,.94*height/layout.width);
@@ -251,6 +256,7 @@ async function startWelcome(view){
         }
         const runner=view.runner;
         if(runner && !runner.group.parent){
+            runner.orbit=.32;
             stage.add(runner.group);
             finishWelcomeSelection(view,true);
         }
@@ -267,7 +273,8 @@ async function startWelcome(view){
         const shot=runner?'selected':reduced.matches?'base':name;
         const index=Math.floor(elapsed/duration),t=elapsed%duration;
         const entry=list?.[index];
-        const key=shot+index,changed=previous!==key;
+        const encounter=shot==='fight'?Math.min(encounters.length-1,Math.floor(t/10.6)):0;
+        const key=shot+index+'-'+encounter,changed=previous!==key;
         previous=key;
         if(changed){
             fx.clear();
@@ -284,11 +291,10 @@ async function startWelcome(view){
         const exhibit=small || shot==='build' || shot==='spawn';
         room.outside.visible=outside;
         room.base.visible=!outside;
-        room.installed.visible=!exhibit;
+        room.installed.visible=!exhibit && shot!=='tile';
         room.show(exhibit?entry:null);
 
-        room.center.visible=shot!=='tile';
-        room.samples.forEach((tile,i)=>tile.visible=shot==='tile' && index===i);
+        if(changed) room.sample(shot==='tile'?index:-1);
 
         animateFloorDetails(room.animated);
         for(const actor of actors.values()) actor.root.visible=false;
@@ -301,14 +307,17 @@ async function startWelcome(view){
             p.standYaw=null;
         }
         for(const guide of guides) guide.group.visible=shot==='tutorial';
-        if(shot==='tutorial'){
+        if(runner){
+            if(!reduced.matches) runner.orbit=(runner.orbit+dt*Math.PI/12)%(Math.PI*2);
+            look(1,.79,1,runner.orbit,.52,4.85);
+        }else if(shot==='tutorial'){
             gear=sets.find(suit=>suit[0].armorDesign==='Recluta') || gear;
             z=1.9;
             p.standYaw=Math.PI/2;
             welcomeGreeting(guides,t,dt);
             look(1,.93,.85,.51-.085*t,.38,6.8);
         }else if(shot==='plan'){
-            look(1,.6,1,.57+t*.06,.74,[17,31,36][index]);
+            look(1,.6,1,.57+t*.06,.74,[17,31,36,33,37,38][entry]);
         }else if(shot==='base'){
             if(!reduced.matches){
                 orbit+=dt*.083;
@@ -324,7 +333,8 @@ async function startWelcome(view){
         }else if(shot==='build' || small){
             look(1,small ? .48 : 1.03,1,-.54+elapsed*.065,.42,small?4.6:7.6);
         }else if(shot==='tile'){
-            look(1,.12,1,.32+elapsed*.048,1.1,5.6);
+            x=z=-5;
+            look(x,.43,z,.77+Math.sin(elapsed*.13)*.18,.78,5.75);
         }else if(shot==='npc' || shot==='spawn'){
             const spawn=shot==='spawn';
             actor=spawn?entry.actor:entry;
@@ -336,12 +346,12 @@ async function startWelcome(view){
                 scale=easePose(t/.47);
             }
         }else if(shot==='exit'){
-            z=1+Math.min(10,t*speed*rate);
+            z=1+Math.min(11,t*speed*rate);
             const step=easePose((z-9.85)/.98);
             y=(.02+.14*easePose(z-7))*(1-step)+room.insideHeight(x,z)*step;
             // Dos tomas alineadas con el túnel evitan que los aros tapen al superviviente.
             if(z<8.8) look(1,.72,z,2.86+t*.045,.47,8.6);
-            else look(1,.72,z,.12+(t-4)*.08,.36,8.6);
+            else look(1,.72,Math.min(z,10.8),.12+(t-4)*.08,.36,8.6);
         }else if(shot==='scout'){
             gear=weapons.at(-1) || gear;
             const second=t>=9,local=second?t-9:t;
@@ -386,14 +396,19 @@ async function startWelcome(view){
             look(x,y+.64,z,1.4+.11*t,.69,9.2);
         }else if(shot==='fight'){
             gear=weapons.at(-1) || gear;
-            const finish=duration-.8;
-            duel=welcomeDuel(Math.min(t,finish-.01),mechanics);
+            const spawn=encounters[encounter];
+            const mechanics=Astra.npcs[spawn.npcId].mechanics;
+            duel=welcomeDuel(t,mechanics);
             x=duel.player.x;z=duel.player.z;y=room.heightAt(x,z);
             enemyX=duel.enemy.x;enemyZ=duel.enemy.z;enemyY=room.heightAt(enemyX,enemyZ);
-            actor=duelSpawn.actor;
-            action=t>=finish?'Death':duel.action;
-            scale=1-easePose((t-finish-.32)/.48);
-            look((x+enemyX)/2,.58,(z+enemyZ)/2,.57+t*.24,.72,12.5);
+            actor=spawn.actor;
+            action=duel.action;
+            const beat=t%10.6;
+            const mx=(x+enemyX)/2,mz=(z+enemyZ)/2;
+            if(beat>=1.12 && beat<2.44){
+                const side=Math.atan2(x-enemyX,z-enemyZ)+Math.PI/2;
+                look(mx,(y+enemyY)/2+.85,mz,side+.16*beat,.32,5.6);
+            }else look(mx,.58,mz,.57+t*.24+encounter*.9,.72,12.5);
         }else if(shot==='weapon'){
             gear=entry;
             const ranged=/^(Pulso|Astral)-/.test(entry.find(item=>item.armorPart==='arma').armorDesign);
@@ -407,15 +422,19 @@ async function startWelcome(view){
                 const donor=sets[(index*5+1)%sets.length];
                 gear=welcomeSwap(index?worn:sets[0],donor,part);
             }
-            const detail={cabeza:[1.26,2.28,0],pies:[.21,1.62,.4],arma:[.77,2.7,.87],brasalete:[.79,2.45,-.87]}[shot];
+            const detail={cabeza:[1.26,2.28,0],arma:[.77,2.7,.87],brasalete:[.79,2.45,-.87]}[shot];
             if(detail && changed){
                 const base=shot==='brasalete'?weapons[0]:sets[0];
                 gear=welcomeSwap(base,entry,shot);
             }
-            if(detail){
+            if(shot==='ascent'){
+                gear=entry;
+                const progress=elapsed/(duration*ascent.length);
+                look(1,.15+1.13*progress,1,.48-.58*progress,.34-.16*progress,2.08);
+            }else if(detail){
                 const [aim,span,side]=detail;
-                look(1,aim,1,side+(side ? .26 : .53)*Math.sin(elapsed*.12),shot==='pies' ? .32 : .14,span);
-            }else look(1,.83,1,runner ? .32 : -.53+.08*elapsed,.28,4.85);
+                look(1,aim,1,side+(side ? .26 : .53)*Math.sin(elapsed*.12),.14,span);
+            }else look(1,.83,1,-.53+.08*elapsed,.28,4.85);
         }
         if(actor){
             actor.root.visible=true;
@@ -436,9 +455,12 @@ async function startWelcome(view){
                 p.lastPosX=x;p.lastPosZ=z;
                 p.mesh.rotation.y=shot==='fight'?0:-Math.PI/2;
             }
+            p.character.displayGrip=['weapon','arma','brasalete','set','mix','ascent'].includes(shot);
+            if(changed && p.character.displayGrip) p.character.holstered=p.character.stow=0;
+            if(!p.character.displayGrip && shot!=='fight') p.character.gripUntil=0;
             p.character.shoulderCarry=shot==='weapon' && index<2 && t<1.33;
             if(shot==='weapon') fx.attack(p,t,dt,clock*1000);
-            if(duel && t<duration-.8) fx.fire(p,duel,t,clock*1000);
+            if(duel) fx.fire(p,duel,t,clock*1000);
             updatePlayerAnimation(p,stepTime);
         }
         updateSpawnEffects(stage,fx.beams,clock*1000);
@@ -478,6 +500,36 @@ function welcomePlan(level){
         const id='sample'+Object.keys(items).length;
         items[id]={id,defId:'astra-'+code,ownerId:'welcome',
             location:{type:'world',x:gx*2+1,z:gz*2+1,rot:turn*Math.PI/2}};
+    }
+    if(level>=3){
+        // Cruz, patio central y dos naves unidas por una galería.
+        room(-1,-4,1,4,'nexo');
+        if(level===3) room(-4,-1,4,1,'circuito');
+        if(level===4){
+            room(-4,-4,4,4,'losa');
+            for(const x of [-2,2]) for(const z of [-2,2]) delete tiles[x+'_'+z];
+            room(-1,-4,1,4,'muelle');
+        }
+        if(level===5){
+            room(-5,0,5,0,'blindaje');
+            for(const side of [-1,1]) room(4*side-1,-4,4*side+1,4,'circuito');
+        }
+        place('mod-forja',0,-4);
+        place('red-airlock',0,5);
+        for(const side of [-1,1]){
+            room(2*side,0,2*side,0,'puerta');
+            place('bateria',side,-3);
+            place('faro',side,4);
+            place('mod-agua',4*side,-1,side<0?1:-1);
+            place('mod-brote',4*side,1,side<0?1:-1);
+            if(level>3){
+                place('mod-mena',4*side,-3,side<0?1:-1);
+                place('mod-resina',4*side,3,side<0?1:-1);
+                place('caja-16',3*side,4);
+                place('recicladora',3*side,-4);
+            }
+        }
+        return {world:{tiles},instances:{items}};
     }
     const radius=level+1;
     room(-1,-radius,1,radius,'losa');
@@ -541,15 +593,25 @@ function welcomeBunker(stage,catalog,plan){
         base.add(tile);
         return tile;
     }
-    let center;
     for(const [key,value] of Object.entries(tiles)){
         const [x,z]=key.split('_').map(Number);
         const tile=tileAt(x,z,value,tiles);
         meshes[key]=tile;
-        if(key==='0_0') center=tile;
+
     }
-    const samples=plan?[]:catalog.tiles.map(id=>tileAt(0,0,'t:'+id,tiles));
-    const sand={outside:false},dunes={outside:true};
+    const corner=meshes['-3_-3'];
+    const samples=plan?[]:catalog.tiles.map(id=>tileAt(-3,-3,'t:'+id,tiles));
+    let sampled;
+    function sample(index){
+        if(plan || sampled===index) return;
+        sampled=index;
+        corner.visible=index<0;
+        samples.forEach((tile,i)=>tile.visible=i===index);
+        lighting.corners=floor.filter(tile=>tile.visible && tile.cornerLights);
+        meshes['-3_-3']=samples[index] || corner;
+        linkCornerLights(lighting);
+    }
+    const sand={outside:false},dunes={outside:true,clearance:welcomeClearance};
     refreshDesert(base,{x:1,z:1},tiles,{},sand);
     if(!plan) refreshDesert(outside,{x:1,z:19},tiles,{},dunes);
     const heightAt=(x,z)=>desertHeight(x,z,dunes.cache);
@@ -587,7 +649,7 @@ function welcomeBunker(stage,catalog,plan){
         if(item===gate) doors=['innerDoor','outerDoor'].map(name=>model.getObjectByName(name).getObjectByName('iris'));
         if(Astra.catalog[item.defId].decorative) lamps.push({holder,item});
     }
-    const lighting={lit:new Set(),meshes,corners:floor.filter(tile=>tile.cornerLights)};
+    const lighting={lit:new Set(),meshes,corners:Object.values(meshes).filter(tile=>tile.cornerLights)};
     linkCornerLights(lighting);
     const grid={edges:new Map(),links:new Map()},wired=new Set();
     const inventory=Object.fromEntries(placed.map(m=>[m.id,{...Astra.catalog[m.defId],...m}]));
@@ -643,7 +705,7 @@ function welcomeBunker(stage,catalog,plan){
         cable.dispose();
         disposeVisual(root);
     }
-    return {installed,operate,animated:floor.filter(tile=>tile.fx),root,base,outside,chests,doors,lamps,show,dispose,center,samples,heightAt,
+    return {installed,operate,animated:floor.filter(tile=>tile.fx),root,base,outside,chests,doors,show,dispose,sample,heightAt,
         insideHeight:(x,z)=>desertHeight(x,z,sand.cache)};
 }
 
@@ -784,6 +846,20 @@ function welcomeAir(t){
     return low+.67*(1-easePose(t/6.2))+capsule.seconds/150*easePose((t-6.7)/1.05);
 }
 
+function welcomeAscent(sets,weapons){
+    const frames=[];
+    let gear=sets[0];
+    for(const [part,count] of [['pies',5],['piernas',4],['arma',4],['torso',4],['cabeza',4],['hombros',3]]){
+        const pool=part==='arma'?weapons:sets;
+        for(let i=0;i<Math.min(count,pool.length);i++){
+            const donor=pool[(i+1)%pool.length];
+            gear=welcomeSwap(gear,donor,part);
+            frames.push(gear);
+        }
+    }
+    return frames;
+}
+
 function welcomeSwap(base,donor,part){
     const next=donor.find(item=>item.armorPart===part);
     return base.map(item=>item.armorPart===part?next:item);
@@ -818,6 +894,20 @@ function welcomePatrol(t,speed){
     return {x:x+(a-x)*f,z:z+(b-z)*f,age,work:age>=0 && (a!==1 || b===-3)};
 }
 
+// Mantener los recorridos libres en el desierto de la portada sin tocar el mapa de la partida.
+const welcomeArena={x:-6,z:19,radius:3.85};
+function welcomeClearance(x,z){
+    const {x:cx,z:cz,radius}=welcomeArena;
+    let gap=Math.abs(Math.hypot(x-cx,z-cz)-radius)-.95;
+    const stops=[[1,10],[-1,14],[4,22],[1,18]];
+    for(let i=1;i<stops.length;i++){
+        const [a,b]=stops[i-1],dx=stops[i][0]-a,dz=stops[i][1]-b;
+        const u=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+        gap=Math.min(gap,Math.hypot(x-a-dx*u,z-b-dz*u)-.55);
+    }
+    return gap;
+}
+
 // Un combate continuo. El jugador retrocede al recibir el golpe y deja atrás el área marcada.
 function welcomeDuel(time,mechanics){
     const period=10.6;
@@ -825,7 +915,7 @@ function welcomeDuel(time,mechanics){
     const mechanic=mechanics[cycle%mechanics.length];
     const start=2.35,end=start+mechanic.duration;
     const arc=2*Math.PI/3,angle=cycle*arc;
-    const point=a=>({x:1+3.85*Math.cos(a),z:19+3.85*Math.sin(a)});
+    const point=a=>({x:welcomeArena.x+welcomeArena.radius*Math.cos(a),z:welcomeArena.z+welcomeArena.radius*Math.sin(a)});
     const recoil=.19*easePose((t-1.78)/.42);
     const escape=easePose((t-2.54)/2.24);
     const player=point(angle+recoil+1.35*escape+(arc-1.54)*easePose((t-5.6)/4.95));
@@ -860,6 +950,8 @@ function welcomeCombat(scene,heightAt){
             preview.player.syncedAim=null;
             preview.player.standYaw=null;
             preview.player.rangedAt=0;
+            preview.player.aimYaw=null;
+            preview.player.syncedPunch=0;
         }
         if(missile) disposeVisual(missile);
         if(zone) disposeVisual(zone);
@@ -915,6 +1007,7 @@ function welcomeCombat(scene,heightAt){
         preview.player=player;
         const c=player.character;
         const strike=1.5;
+        player.aimYaw=player.mesh.rotation.y;
         if(!c.cannon && !c.staff){
             if(t>=strike && t-dt<strike){
                 player.syncedPunch=serverNow();

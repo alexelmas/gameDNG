@@ -926,9 +926,9 @@ test('La portada conecta cada refugio al centro y reserva la escotilla exterior'
     const ctx=vm.createContext({});
     vm.runInContext(read('welcome.js'),ctx);
     let count=0;
-    for(const level of [0,1,2]){
+    for(const level of [0,1,2,3,4,5]){
         const {world:{tiles},instances:{items}}=ctx.welcomePlan(level);
-        assert.ok(Object.keys(tiles).length>count);
+        if(level<3) assert.ok(Object.keys(tiles).length>count);
         count=Object.keys(tiles).length;
         if(level) assert.ok(Object.values(tiles).includes('t:puerta'));
         const seen=new Set(['0_0']);
@@ -970,12 +970,22 @@ test('La demostración sale del área antes del impacto y recupera visión con o
 test('El cambio de equipo preserva todas las piezas salvo la enfocada',()=>{
     const ctx=vm.createContext({});
     vm.runInContext(read('welcome.js'),ctx);
-    const suit=id=>['cabeza','arma','brasalete','pies'].map(armorPart=>({armorPart,armorDesign:id}));
+    const suit=id=>['cabeza','arma','brasalete','pies','piernas','torso','hombros'].map(armorPart=>({armorPart,armorDesign:id}));
     const first=suit('A'),next=suit('B');
     for(const item of next){
         const mixed=ctx.welcomeSwap(first,next,item.armorPart);
         assert.deepEqual(mixed.filter((p,i)=>p!==first[i]),[item]);
     }
+    const sets=['A','B','C','D','E','F'].map(suit);
+    let previous=sets[0];
+    const order=Array.from(ctx.welcomeAscent(sets,sets),gear=>{
+        const changes=gear.filter((piece,i)=>piece!==previous[i]);
+        assert.equal(changes.length,1);
+        previous=gear;
+        return changes[0].armorPart;
+    });
+    assert.deepEqual(order,['pies','piernas','arma','torso','cabeza','hombros']
+        .flatMap((part,i)=>Array([5,4,4,4,4,3][i]).fill(part)));
 });
 
 test('La portada recorre el catálogo construible y todas las familias de efectos',()=>{
@@ -2626,14 +2636,33 @@ test('La música intenta arrancar de inmediato, respeta ambos volúmenes y pausa
         setInterval(fn){fade=fn;return 1},clearInterval(){},
         setTimeout(fn,ms){assert.equal(ms,4000);waiting=fn;return 2},clearTimeout(){}
     };
+    vm.runInNewContext(read('music-list.js'),sandbox);
     vm.runInNewContext(read('audio.js'),sandbox);
     sandbox.gameAudio.init();
     assert.ok(track && !track.paused);
     events.pointerdown();
+    assert.ok(track.loop && !track.paused && fs.existsSync(track.src));
+    const start=track.src;
+    assert.ok(sandbox.musicLists.intro.includes(start));
+    const count=sandbox.musicLists.normal.length;
+    track.currentTime=12;
+    document.hidden=true;
+    sandbox.gameAudio.setStage('login');
+    sandbox.gameAudio.characterAppeared();
+    document.hidden=false;
+    events.visibilitychange();
+    assert.equal(track.src,start);
+    assert.equal(track.currentTime,12);
+    for(const time of [0,79.99]){
+        track.currentTime=time;
+        fade();
+        assert.equal(track.volume,.2);
+    }
+    sandbox.gameAudio.setStage('normal');
     assert.ok(!track.loop && !track.paused && fs.existsSync(track.src));
     const playlist=[track.src];
-    for(let i=1;i<15;i++){
-        for(const [time,volume] of [[0,0],[3.5,.1],[7,.2],[76.5,.1]]){
+    for(let i=1;i<count*3;i++){
+        for(const [time,volume] of [[0,0],[3.5,i===1 ? .2 : .1],[7,.2],[76.5,.1]]){
             track.currentTime=time;
             fade();
             assert.equal(track.volume,volume);
@@ -2647,16 +2676,16 @@ test('La música intenta arrancar de inmediato, respeta ambos volúmenes y pausa
         assert.notEqual(track.src,playlist.at(-1));
         playlist.push(track.src);
     }
-    for(let i=0;i<playlist.length;i+=5){
-        assert.equal(new Set(playlist.slice(i,i+5)).size,5);
+    for(let i=0;i<playlist.length;i+=count){
+        assert.equal(new Set(playlist.slice(i,i+count)).size,count);
     }
     const before=track.src;
     document.hidden=true;
     sandbox.gameAudio.characterAppeared();
     document.hidden=false;
     events.visibilitychange();
-    assert.notEqual(track.src,before);
-    track.currentTime=.18;
+    assert.equal(track.src,before);
+    track.currentTime=7;
     fade();
     assert.equal(track.volume,.2);
     const current=track.src;
@@ -4493,8 +4522,11 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
         localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
         THREE:{Vector3:Point,Group,SkeletonUtils:{clone:()=>({})},AnimationMixer:class{update(){}stopAllAction(){}}},
         scene:{add(root){scene.add(root);root.parent={remove:r=>scene.delete(r)};}},
-        requestModel:id=>{models[id]={};return false;},worldModelTemplates:models,worldModelAnimations:{},
-        enableShadows(){shadowCount++;},normalizeSkinnedModelScale(){},autoNpcClip(){},isStartScreenOpen:()=>false,serverNow:()=>now,
+        visitorActor(design){
+            const root=new Group();
+            root.suit=design;
+            return {root,dispose(){},play(){}};
+        },isStartScreenOpen:()=>false,serverNow:()=>now,
         myId:'p',players:{p:{x:1,z:1,level:1},q:{x:1,z:2}},activeDungeonId:'home_p',playerReady:true,
         db:{ref:path=>{assert.equal(path,'runtime/chat');return chat;}},Dungeon:rules,defs:Astra.catalog,Astra,
         items:{},getZoneItems:()=>[],isInventoryBagItem:()=>true,floorTiles:{},terrainHeightAt:()=>0,npcPathCache:{},tradingNow:false,
@@ -4512,7 +4544,6 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     vm.runInContext(read('desert.js')+';'+read('expedition.js')+';'+read('social.js'),ctx);
     ctx.updateSocial(now);
     assert.equal(scene.size,0);
-    let shadowCount=0;
     now+=901000;ctx.updateSocial(now);
     assert.equal(scene.size,0,'sin escotilla las visitas esperan afuera');
     ctx.floorTiles={'0_0':1};
@@ -4527,9 +4558,8 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     advance(11400);
     assert.equal([...scene][0].position.z,1);
     for(let i=0;i<4;i++){advance(1001);advance(12800);}
-    assert.equal(shadowCount,5);
     assert.equal(scene.size,5);
-    for(const guest of scene) assert.equal(guest.size,.55);
+    assert.deepEqual(new Set([...scene].map(g=>g.suit)),new Set(['Cosmos','Bastion','Cobre','Junco','Eclipse']));
     now=1091000;ctx.updateSocial(now);
     assert.equal(scene.size,5);
     ctx.sight={visible:()=>false};
@@ -4916,7 +4946,7 @@ test('Arma a dos manos: espera, apoyo horizontal y suelta sin girar el brazo hac
     vm.runInContext(src.slice(src.indexOf('function easePose'),src.indexOf('function applyPunchAnimation'))+
         'function frame(now,amp,phase=0){const step=.01,combat=false,recycling=false,work=0,aimHold=false,aimA=0,twist=0,striking=false,channel=false,recoil=0;'+
         'c.shoulderR={rotation:{x:0,y:0,z:0}};c.elbowR={rotation:{z:0}};'+
-        src.slice(src.indexOf('if(c.weapon && (c.twoHanded || c.cannon))'),src.indexOf('alignWeapon(c,(aimHold'))+'}',ctx);
+        src.slice(src.indexOf('if(c.weapon){',src.indexOf('const combat=aimHold')),src.indexOf('alignWeapon(c,(aimHold'))+'}',ctx);
     ctx.frame(1000,1);
     assert.equal(c.holstered,0);
     assert.ok(Math.abs(c.bladeTilt+.26+Math.PI/2)<1e-6);

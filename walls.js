@@ -49,7 +49,7 @@ function installTileEffect(tile,style,gx,gz){
     const mesh=new THREE.Mesh(vapor?new THREE.SphereGeometry(.1,6,4):new THREE.PlaneGeometry(.31,.035),
         new THREE.MeshBasicMaterial({color:vapor?0xc5eaf9:style.light,transparent:true,depthWrite:false}));
     tile.fx={mesh,style:style.name,offset:tileRandom(gx,gz)()*8};
-    animatedTiles.add(tile);
+    if(!tile.userData.preview) animatedTiles.add(tile);
     addDetail(tile,mesh);
 }
 // Dos caras perpendiculares de la misma loseta se encuentran por dentro del refugio.
@@ -105,21 +105,22 @@ function installCornerLights(tile,edges,gx,gz,height){
         addDetail(tile,tube);
         const now=performance.now()/1000;
         (tile.cornerLights??=[]).push({tube,x,z,gx,gz,base:base+height*.53,next:now+90+Math.random()*150});
-        neonTiles.add(tile);
+        if(tile.userData.preview) tube.material.color.set(visualSettings.neonColor);
+        else neonTiles.add(tile);
     }
 }
 
 // Repartir el halo hacia adentro, sin cruzar huecos ni cortar el brillo en una junta.
-function linkCornerLights(){
-    neonDirty=false;
-    for(const tile of litFloors) tile.neon.lamps.fill(0);
-    litFloors.clear();
+function linkCornerLights(preview){
+    if(!preview) neonDirty=false;
+    for(const tile of (preview?.lit || litFloors)) tile.neon.lamps.fill(0);
+    (preview?.lit || litFloors).clear();
     const links=new Map();
-    for(const source of neonTiles) for(const light of source.cornerLights){
+    for(const source of preview?.corners || neonTiles) for(const light of source.cornerLights){
         const {gx,gz,x,z,base}=light;
         light.receivers=[];
         for(let i=0;i<=1;i++) for(let j=0;j<=1;j++){
-            const at=(u,v)=>tileMeshes[(gx-x*u)+'_'+(gz-z*v)];
+            const at=(u,v)=>(preview?.meshes || tileMeshes)[(gx-x*u)+'_'+(gz-z*v)];
             const tile=i||j ? at(i,j) : source;
             if(!tile || (i && j && !at(1,0) && !at(0,1))) continue;
             if(!links.has(tile)) links.set(tile,[]);
@@ -129,7 +130,7 @@ function linkCornerLights(){
     }
     for(const [tile,list] of links){
         const {lamps}=tile.neon??=cornerShader(tile);
-        litFloors.add(tile);
+        (preview?.lit || litFloors).add(tile);
         list.sort((a,b)=>a.d-b.d).slice(0,4).forEach(({light,px,py,base},i)=>{
             lamps.set([px,py,base,0],4*i);
             light.receivers.push({lamps,index:4*i+3});
@@ -137,14 +138,14 @@ function linkCornerLights(){
     }
 }
 
-function animateCornerLights(time){
-    if(neonDirty) linkCornerLights();
-    for(const tile of litFloors){
+function animateCornerLights(time,preview){
+    if(!preview && neonDirty) linkCornerLights();
+    for(const tile of (preview?.lit || litFloors)){
         if(tile.neon.color===visualSettings.neonColor) continue;
         tile.neon.color=visualSettings.neonColor;
         tile.neon.tint.set(tile.neon.color);
     }
-    for(const tile of neonTiles){
+    for(const tile of preview?.corners || neonTiles){
         const visible=tile.visible;
         for(const light of tile.cornerLights){
             const {tube}=light;
@@ -164,14 +165,14 @@ function animateCornerLights(time){
     }
 }
 
-function animateFloorDetails(){
-    const me=players[myId];
+function animateFloorDetails(preview){
+    const me=preview?{x:1,z:1}:players[myId];
     if(!me) return;
     const time=performance.now()/1000;
-    animateCornerLights(time);
-    for(const tile of animatedTiles){
+    if(!preview) animateCornerLights(time);
+    for(const tile of preview || animatedTiles){
         const {mesh,style,offset}=tile.fx,p=tile.position;
-        mesh.visible=tile.visible && Math.hypot(me.x-p.x,me.z-p.z)<10 && (!sight || sight.visible(p));
+        mesh.visible=tile.visible && Math.hypot(me.x-p.x,me.z-p.z)<10 && (preview || !sight || sight.visible(p));
         if(!mesh.visible) continue;
         const t=(time+offset)%5/5;
         let x=0,y=.68,h=.035,opacity=.65;
@@ -191,7 +192,7 @@ function animateFloorDetails(){
             mesh.rotation.z=d>.75 && d<1.12?0:Math.PI/2;
             opacity*=Math.sin(t*Math.PI);
         }
-        mesh.position.set(x,y,terrainHeightAt(p.x+x,p.z-y)+h);
+        mesh.position.set(x,y,(preview?0:terrainHeightAt(p.x+x,p.z-y))+h);
         mesh.material.opacity=opacity;
     }
 }
@@ -262,6 +263,12 @@ function tileRandom(x,z){
     return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 }
 
+function tileFacets(shape,tile){
+    if(!tile.userData.preview) return shape.mesh();
+    const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+    material.userData.preview=true;
+    return shape.mesh(material);
+}
 function grassPatch(tile,gx,gz,palette){
     const random=tileRandom(gx,gz), blades=facets();
     const half=CELL_SIZE/2;
@@ -280,7 +287,7 @@ function grassPatch(tile,gx,gz,palette){
                 [x+dx*spread,-z-dz*spread,y+height*(.65+random()*.55)],palette[shade],palette[shade+1]);
         }
     }
-    addDetail(tile,blades.mesh());
+    addDetail(tile,tileFacets(blades,tile));
 }
 
 function installGate(tile,turn,base,height){
@@ -297,7 +304,7 @@ function installGate(tile,turn,base,height){
             band(.65,.70,.02,1.92,side*.025,0x81f4fd);
             band(.1,.58,.86,.94,side*.025,0xffb940);
         }
-        const leaf=panel.mesh();
+        const leaf=tileFacets(panel,tile);
         leaf.position[turn?'y':'x']=sign*.72;
         tile.leaves.push(leaf);
         addDetail(tile,leaf);
@@ -316,7 +323,7 @@ function installGate(tile,turn,base,height){
     }));
     icon.position.z=base+2.7;
     tile.add(icon);
-    activeGates.add(tile);
+    if(!tile.userData.preview) activeGates.add(tile);
 }
 
 // Cruzar una vez por apertura, aunque el tirador ya tenga al jugador a tiro.
@@ -387,13 +394,10 @@ function animateGates(dt){
     }
 }
 
-function updateTileWalls(tile,gx,gz,value) {
-    const edges=exposedEdges(floorTiles,gx,gz).filter(
-        e=>!globalThis.Expedition?.opening(gx,gz,e.nx,e.nz));
+function updateTileWalls(tile,gx,gz,value,tiles=floorTiles,opening=globalThis.Expedition?.opening){
+    const edges=exposedEdges(tiles,gx,gz).filter(e=>!opening?.(gx,gz,e.nx,e.nz));
     const gate=value==='t:puerta';
-    const neighbor=gate && [floorTiles[(gx-1)+'_'+gz],floorTiles[(gx+1)+'_'+gz],floorTiles[gx+'_'+(gz-1)],floorTiles[gx+'_'+(gz+1)]]
-        .find(v=>typeof v==='string' && v.startsWith('t:') && v!=='t:puerta');
-    const signature=tile.userData.appliedKey+'|'+neighbor+'|'+edges.map(e=>[e.nx,e.nz,e.left,e.right].join(',')).join(';');
+    const signature=tile.userData.appliedKey+'|'+edges.map(e=>[e.nx,e.nz,e.left,e.right].join(',')).join(';');
     if (tile.userData.wallKey===signature) return;
     tile.userData.wallKey=signature;
     clearTileDetails(tile);
@@ -401,7 +405,7 @@ function updateTileWalls(tile,gx,gz,value) {
     if(['Nexo','Muelle','Pulso','Circuito'].includes(style?.name)) installTileEffect(tile,style,gx,gz);
     if(style?.grass) grassPatch(tile,gx,gz,style.grass);
     if (!edges.length && !gate) return;
-    const height=2*((neighbor ? floorCatalog.get(neighbor.slice(2)) : style)?.wallHeight ?? .68);
+    const height=1.28; // Misma coronación para todos los acabados y puertas.
     if(value==='transparent'){
         installCornerLights(tile,edges,gx,gz,height);
         return;
@@ -507,8 +511,8 @@ function cablePaths(tiles,sources,targets){
 
 // Cada tramo comparte un sentido de circulación entre las dos medias losetas.
 const cableGrid={nodes:[],edges:new Map(),links:new Map(),signature:null,frame:0,lit:[]};
-function cableEdge(a,b,power){
-    const grid=cableGrid,key=(power==='relay'?'r':power?'p':'s')+(a<b?a+':'+b:b+':'+a);
+function cableEdge(a,b,power,grid=cableGrid){
+    const key=(power==='relay'?'r':power?'p':'s')+(a<b?a+':'+b:b+':'+a);
     if(!grid.edges.has(key)){
         const edge={a,b,power,parts:[]};
         grid.edges.set(key,edge);
@@ -640,11 +644,15 @@ const wiredTiles=new Set();
 let cableMaterial;
 let cableLayout=null;
 function refreshMachineCables(floorChanged=false){
+    buildMachineCables(items,floorTiles,tileMeshes,cableGrid,wiredTiles,floorChanged);
+}
+
+function buildMachineCables(items,floorTiles,tileMeshes,cableGrid,wiredTiles,floorChanged,preview){
     const nodes=Object.values(items).filter(m=>m.location?.type==='world' && Astra.machine(m));
     const network=nodes.filter(m=>m.utility!=='relay');
     const signature=JSON.stringify(nodes.map(m=>[m.id,m.defId,m.ownerId,m.location.x,m.location.z,m.boostTarget,m.collectInto,m.craftStation,m.location.links,m.location.tier,m.location.picking]));
     if(!floorChanged && signature===cableLayout) return;
-    cableLayout=signature;
+    if(!preview) cableLayout=signature;
     const pos=m=>[Math.floor(m.location.x/CELL_SIZE),Math.floor(m.location.z/CELL_SIZE)];
     cableGrid.states=null;
     cableGrid.nodes=nodes.map(m=>[m.id,pos(m).join('_')]);
@@ -709,7 +717,7 @@ function refreshMachineCables(floorChanged=false){
         const [gx,gz]=key.split("_").map(Number);
         for(const [dx,dz,power,adjacent] of legs){
             const relay=power==='relay';
-            const edge=cableEdge(key,(gx+dx)+'_'+(gz+dz),power);
+            const edge=cableEdge(key,(gx+dx)+'_'+(gz+dz),power,cableGrid);
             function core(draw,width,height){
                 const start=wire.count;
                 draw(width,height,relay?0xc95a45:power?0xfab142:0x28d5d8);
@@ -725,7 +733,7 @@ function refreshMachineCables(floorChanged=false){
                     const [bx,bz]=bend,r=.34;
                     function vertex(a,b){
                         const x=offset+dx*a+bx*b,z=offset+dz*a+bz*b;
-                        return [x,-z,terrainHeightAt(tile.position.x+x,tile.position.z+z)+height];
+                        return [x,-z,(preview?0:terrainHeightAt(tile.position.x+x,tile.position.z+z))+height];
                     }
                     const arc=(angle,w)=>vertex(r-(r-w)*Math.sin(angle),r-(r-w)*Math.cos(angle));
                     let left=vertex(end,-width),right=vertex(end,width);
@@ -738,7 +746,7 @@ function refreshMachineCables(floorChanged=false){
                 }
                 function point(dist,side){
                     const x=offset+dx*dist+dz*side,z=offset+dz*dist+dx*side;
-                    return [x,-z,terrainHeightAt(tile.position.x+x,tile.position.z+z)+height];
+                    return [x,-z,(preview?0:terrainHeightAt(tile.position.x+x,tile.position.z+z))+height];
                 }
                 for(let i=0;i<4;i++){
                     const a=i?end*i/4:-width,b=end*(i+1)/4;
@@ -759,7 +767,7 @@ function refreshMachineCables(floorChanged=false){
                 function loop(width,height,color){
                     function point(along,out){
                         const x=dx*along+sx*out,z=dz*along+sz*out;
-                        return [x,-z,terrainHeightAt(tile.position.x+x,tile.position.z+z)+height];
+                        return [x,-z,(preview?0:terrainHeightAt(tile.position.x+x,tile.position.z+z))+height];
                     }
                     if(!side){
                         // Sin suelo libre, mantener el enlace dentro de las bases.
@@ -790,8 +798,8 @@ function refreshMachineCables(floorChanged=false){
             strip(.043,.027,0x252932);
             core(strip,.019,.036);
         }
-        tile.cable=wire.mesh(cableMaterial);
-        if(!cableMaterial && tile.cable.material){
+        tile.cable=wire.mesh(preview || cableMaterial);
+        if(!preview && !cableMaterial && tile.cable.material){
             // Conservar la iluminación del suelo sin alterar el material de las paredes.
             cableMaterial=tile.cable.material.clone();
             cableMaterial.onBeforeCompile=sight.shadeFloor;

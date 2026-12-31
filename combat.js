@@ -465,13 +465,17 @@ function clearCastVisual(group){
     view.bar.sprite.material.dispose();
     delete group.userData.castView;
 }
+function castZoneMesh(c,heightAt){
+    const geometry=zoneGeometry(c,heightAt);
+    const zone=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff583d,transparent:true,opacity:.48,side:THREE.DoubleSide,depthWrite:false}));
+    zone.position.set(c.x,0,c.z);
+    return zone;
+}
 function showCastZone(group,c){
     if(group.userData.castView?.start===c?.start) return;
     clearCastVisual(group);
     if(!c) return;
-    const geometry=zoneGeometry(c);
-    const zone=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff583d,transparent:true,opacity:.48,side:THREE.DoubleSide,depthWrite:false}));
-    zone.position.set(c.x,0,c.z);
+    const zone=castZoneMesh(c);
     scene.add(zone);
     const bar=createHealthBar();
     bar.canvas.width=384;
@@ -485,7 +489,7 @@ function showCastZone(group,c){
     if(missile){ missile.visible=false; scene.add(missile); }
     group.userData.castView={start:c.start,zone,bar,c,last:0,missile};
 }
-function zoneGeometry(c){
+function zoneGeometry(c,heightAt=terrainHeightAt){
     const r=c.radius;
     const geometry=c.shape==='wave'
         ? new THREE.PlaneGeometry(r,r,16,16).translate(0,r/2,0)
@@ -493,7 +497,7 @@ function zoneGeometry(c){
     geometry.rotateX(Math.PI/2);
     geometry.rotateY(c.angle);
     const a=geometry.attributes.position;
-    for(let i=0;i<a.count;i++) a.setY(i,terrainHeightAt(c.x+a.getX(i),c.z+a.getZ(i))+.055);
+    for(let i=0;i<a.count;i++) a.setY(i,heightAt(c.x+a.getX(i),c.z+a.getZ(i))+.055);
     return geometry;
 }
 function animateCastBar(group){
@@ -867,19 +871,20 @@ function makeMissile(style='orb'){
     if(style==='star') root.children.slice(-4).forEach((ray,i)=>ray.rotation.z=i*Math.PI/4);
     return root;
 }
-function flyVisual(mesh,c,t){
+function flyVisual(mesh,c,t,heightAt=terrainHeightAt){
     const length=['wave','cone'].includes(c.shape)?c.radius*.72:0;
     const x=c.x+Math.sin(c.angle||0)*length,z=c.z+Math.cos(c.angle||0)*length;
     const ox=c.originX??x,oz=c.originZ??z;
     const straight=c.projectilePath==='straight';
-    const y0=terrainHeightAt(ox,oz)+1.1, y1=terrainHeightAt(x,z)+(straight?1.1:.09);
+    const y0=heightAt(ox,oz)+1.1, y1=heightAt(x,z)+(straight?1.1:.09);
     const arc=straight?0:c.shape==='circle'?2.4:.8;
     mesh.position.set(ox+(x-ox)*t,y0+(y1-y0)*t+4*arc*t*(1-t),oz+(z-oz)*t);
     mesh.lookAt(mesh.position.x+x-ox,mesh.position.y+y1-y0+4*arc*(1-2*t),mesh.position.z+z-oz);
 }
 const activeVisuals=[];
-function groundImpact(data){
-    if(!scene) return;
+function groundImpact(data,preview){
+    const target=preview?.scene || scene;
+    if(!target) return;
     if(data.impactSound && data.impactSound!=='auto' && data.impactSound!=='none') globalThis.gameAudio?.spell(data.impactSound,data.x,data.z,data.impactSoundSeconds,data.impactSoundVolume);
     if(data.impactFx==='none') return;
     const c={...data,angle:data.angle||0,radius:Math.min(40,Math.max(.5,data.radius||1))};
@@ -914,7 +919,7 @@ function groundImpact(data){
             gl_FragColor=vec4(color+(band+mark)*.33,light);
         }`
     });
-    root.add(new THREE.Mesh(zoneGeometry(c),mat));
+    root.add(new THREE.Mesh(zoneGeometry(c,preview?.heightAt),mat));
     const count=style==='embers'?32:16;
     const sparks=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}),count);
     const cursor=new THREE.Object3D(), points=[];
@@ -927,11 +932,11 @@ function groundImpact(data){
             x=side*Math.cos(c.angle)+r*Math.sin(c.angle);
             z=r*Math.cos(c.angle)-side*Math.sin(c.angle);
         }
-        points.push({x,z,y:terrainHeightAt(c.x+x,c.z+z)+.1,h:.4+Math.random()*.9});
+        points.push({x,z,y:(preview?.heightAt || terrainHeightAt)(c.x+x,c.z+z)+.1,h:.4+Math.random()*.9});
     }
     root.add(sparks);
-    scene.add(root);
-    activeVisuals.push({root,start:serverNow(),duration:style==='frost'?920:680,draw(t){
+    target.add(root);
+    (preview?.effects || activeVisuals).push({root,start:preview?.now ?? serverNow(),duration:style==='frost'?920:680,draw(t){
         mat.uniforms.t.value=t;
         sparks.material.opacity=1-t*t;
         points.forEach(({x,y,z,h},i)=>{
@@ -946,12 +951,11 @@ function groundImpact(data){
         sparks.instanceMatrix.needsUpdate=true;
     }});
 }
-function updateVisuals(){
-    const now=serverNow();
-    for(let i=activeVisuals.length-1;i>=0;i--){
-        const fx=activeVisuals[i],t=Math.max(0,(now-fx.start)/fx.duration);
+function updateVisuals(effects=activeVisuals,now=serverNow()){
+    for(let i=effects.length-1;i>=0;i--){
+        const fx=effects[i],t=Math.max(0,(now-fx.start)/fx.duration);
         if(t>=1){
-            activeVisuals.splice(i,1);
+            effects.splice(i,1);
             disposeVisual(fx.root);
             fx.finish?.();
         } else fx.draw(t);
@@ -959,13 +963,13 @@ function updateVisuals(){
 }
 // Efectos locales al lanzador. El reloj de la sala sincroniza la animación.
 const bodyTints=new WeakMap();
-function showBodyEffect(c){
-    const p=players[c.casterId], style=c.bodyFx;
+function showBodyEffect(c,preview){
+    const p=preview?.player || players[c.casterId], style=c.bodyFx;
     if(!p || !p.mesh || !Object.hasOwn(bodyStyles,style) || style==='none') return;
     const trail=style==='trail', spiral=style==='energy', sparks=style==='sparks';
     const duration=c.bodyMs || (trail?380:1400);
     const root=new THREE.Group();
-    scene.add(root);
+    (preview?.scene || scene).add(root);
     if(c.desert) root.userData.desert=true;
     const fx={root,start:c.at,duration};
     if(trail || spiral || sparks){
@@ -996,8 +1000,8 @@ function showBodyEffect(c){
             new THREE.LineSegments(geometry,new THREE.LineBasicMaterial(opts));
         root.add(shape);
         fx.draw=t=>{
-            root.visible=players[c.casterId]===p && p.health>0 && (!sight || sight.visible(p));
-            root.position.copy(p.mesh.position);
+            root.visible=!!preview || players[c.casterId]===p && p.health>0 && (!sight || sight.visible(p));
+            root.position.copy(preview?p.group.position:p.mesh.position);
             const age=t*duration/1000;
             shape.material.opacity=Math.min(1,(1-t)*4)*(.8+.17*Math.cos(age*12));
             if(trail) shape.scale.z=Math.min(1,.2+t*5,(1-t)*3);
@@ -1021,7 +1025,7 @@ function showBodyEffect(c){
             bodyTints.delete(p);
         };
     }
-    activeVisuals.push(fx);
+    (preview?.effects || activeVisuals).push(fx);
 }
 function sendSkillVisual(skill,target){
     if(!scene || !target || !players[myId]) return;
@@ -1063,13 +1067,14 @@ function chargeInfo(c){
     const skill=items[c.skillId];
     return {start:c.startsAt,end:c.endsAt,ranged:!!c.ranged,chargeSoundVolume:skill?.chargeSoundVolume??100,manualSound:skill?.chargeSoundSeconds>0 || (!!skill?.chargeSound && skill.chargeSound!=='auto'),style:skill?.chargeFx||'arcane',impactFx:skill?.impactFx||'pulse'};
 }
-function updateCastEffects(){
-    const now=serverNow();
+function updateCastEffects(preview){
+    const now=preview?.now ?? serverNow();
+    const pool=preview?.charging || charging;
     const seen=new Set();
     function draw(id,p,start,end,style='arcane',impactFx,local=false,manualSound=false,level=100){
         if(!start || end<=now || p.health<=0 || style==='none') return;
         seen.add(id);
-        let fx=charging.get(id);
+        let fx=pool.get(id);
         if(!fx || fx.userData.style!==style){
             if(fx) disposeVisual(fx);
             const geo=style==='light'?new THREE.BoxGeometry(1,1,1):new THREE.OctahedronGeometry(1);
@@ -1078,12 +1083,12 @@ function updateCastEffects(){
             fx.frustumCulled=false;
             fx.userData.style=style;
             fx.userData.cursor=new THREE.Object3D();
-            charging.set(id,fx);
-            scene.add(fx);
+            pool.set(id,fx);
+            (preview?.scene || scene).add(fx);
         }
         fx.userData.desert=!!globalThis.Expedition?.outside && local;
         fx.userData.chargeEnd=end;
-        fx.position.set(p.x,terrainHeightAt(p.x,p.z),p.z);
+        fx.position.set(p.x,(preview?.heightAt || terrainHeightAt)(p.x,p.z),p.z);
         const t=Math.max(0,(now-start)/(end-start)),sec=(now-start)/1000;
         if(!manualSound) globalThis.gameAudio?.charge(id,impactFx==='vortex'?'vortex':style,t,p.x,p.z,local,level);
         const m=fx.userData.cursor;
@@ -1105,15 +1110,18 @@ function updateCastEffects(){
         }
         fx.instanceMatrix.needsUpdate=true;
     }
-    for(const p of Object.values(players)){
+    if(preview){
+        const p=preview.player,c=p.charge;
+        if(c) draw(p.id,p,c.start,c.end,c.style,c.impactFx,false,true);
+    }else for(const p of Object.values(players)){
         const c=p.id===myId?(casting && chargeInfo(casting)):p.charge;
         if(c) draw('p'+p.id,p,c.start,c.end,c.style,c.impactFx,p.id===myId,c.manualSound,c.chargeSoundVolume);
     }
-    for(const e of Object.values(enemies)) if(e.cast) draw('e'+e.id,e,e.cast.start,e.cast.end,e.cast.chargeFx,e.cast.impactFx);
-    for(const [id,fx] of charging) if(!seen.has(id)){
-        globalThis.gameAudio?.stopCharge(id,id.startsWith('p') && now>=fx.userData.chargeEnd);
+    if(!preview) for(const e of Object.values(enemies)) if(e.cast) draw('e'+e.id,e,e.cast.start,e.cast.end,e.cast.chargeFx,e.cast.impactFx);
+    for(const [id,fx] of pool) if(!seen.has(id)){
+        if(!preview) globalThis.gameAudio?.stopCharge(id,id.startsWith('p') && now>=fx.userData.chargeEnd);
         disposeVisual(fx);
-        charging.delete(id);
+        pool.delete(id);
     }
 }
 

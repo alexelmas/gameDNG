@@ -379,7 +379,7 @@ function astraModel(id) {
                 for(const y of [.33,1.37]) drum(iron,x,y,z,.39,.16);
                 drum(brass,x,1.59,z,.15,.18);
             }
-            box(iron,0,1.47,0,1.79,.12,1.73);
+            box(iron,0,1.47,0,1.82,.12,1.73);
             for(const x of [-.41,.41]) box(brass,x,1.66,0,.21,.06,.78);
             for(const x of [-.83,.83]) box(bone,x,.87,0,.13,1.22,1.62);
             box(iron,0,.89,.79,.58,1.1,.16);
@@ -397,7 +397,7 @@ function astraModel(id) {
             for (const y of [.38,2.09]) {
                 for(const s of [-1,1]){
                     box(black,0,y,s*.82,1.69,.05,.05);
-                    box(black,s*.82,y,0,.05,.05,1.69);
+                    box(black,s*.82,y,0,.05,.05,1.59);
                 }
             }
             box(iron,0,2.34,0,1.8,.14,1.8);
@@ -428,10 +428,10 @@ function astraModel(id) {
             box(iron,0,.52,0,1.72,.64,1.56);
             box(black,0,.84,0,1.86,.14,1.68);
             for(const s of [-1,1]){
-                box(rust,s*.75,.49,.75,.18,.62,.18);
-                box(brass,s*.84,.67,0,.08,.12,1.52);
-                box(black,s*.75,1.43,-.32,.28,1.34,.48);
-                box(iron,s*.75,1.49,-.32,.32,1.08,.51);
+                box(rust,s*.75,.49,.77,.18,.54,.18);
+                box(brass,s*.87,.67,0,.08,.12,1.52);
+                box(black,s*.75,1.43,-.32,.28,1.28,.48);
+                box(iron,s*.75,1.49,-.32,.32,1.02,.51);
                 drum(brass,s*.75,1.53,-.05,.07,1.04);
                 for(const y of [1.04,1.96]) box(bone,s*.75,y,-.29,.34,.14,.62);
                 for(let i=0;i<4;i++) box(black,s*.92,1.28+i*.12,-.32,.04,.05,.31);
@@ -440,9 +440,9 @@ function astraModel(id) {
             box(rust,0,2.27,-.13,1.8,.08,.57);
             for(const y of [2.04,2.18]) drum(brass,0,y,.235,.037,1.7).rotation.z=Math.PI/2;
             parent=movingPart('cabezal');
-            box(bone,0,2.05,.19,.48,.45,.45);
-            box(black,0,2.08,.42,.33,.2,.04);
-            box(mint,0,2.08,.45,.23,.04,.025,.55);
+            box(bone,0,2.05,.21,.48,.45,.44);
+            box(black,0,2.08,.446,.33,.2,.04);
+            box(mint,0,2.08,.479,.23,.04,.025,.55);
             drum(iron,0,1.76,.17,.17,.19);
             drum(brass,0,1.58,.17,.055,.2,0,.16);
             const beam=drum(blue,0,1.32,.17,.019,.34,1);

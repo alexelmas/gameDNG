@@ -149,10 +149,10 @@ function desertRockBlocks(from,x,z,radius=.35){
     });
 }
 
-function refreshDesert(scene,me,tiles,heights){
+function refreshDesert(scene,me,tiles,heights,preview){
     if(!me) return;
-    const cx=Math.floor(me.x/CELL_SIZE),cz=Math.floor(me.z/CELL_SIZE),old=desertCache;
-    const away=!!globalThis.Expedition?.exterior;
+    const cx=Math.floor(me.x/CELL_SIZE),cz=Math.floor(me.z/CELL_SIZE),old=preview?preview.cache:desertCache;
+    const away=preview?preview.outside:!!globalThis.Expedition?.exterior;
     const aspect=typeof camera==='undefined'?2:camera?.aspect||2;
     const size=away?30:Math.min(80,Math.max(44,2*Math.ceil(15+aspect*7))),margin=away?3:6;
     if(old && old.size===size && old.scene===scene && old.tiles===tiles && old.heights===heights &&
@@ -173,7 +173,7 @@ function refreshDesert(scene,me,tiles,heights){
         const random=tileRandom(x,z);
         const edge=tiles[x+'_'+z] || tiles[(x-1)+'_'+z] || tiles[x+'_'+(z-1)] || tiles[(x-1)+'_'+(z-1)];
         const wave=Math.sin(x*.38+z*.65)+.6*Math.sin(x*.82-z*.27);
-        const y=edge?cornerHeight(x,z)-.06:-.18+.095*wave+random()*.08+crater(x,z);
+        const y=edge?(preview?0:cornerHeight(x,z))-.06:-.18+.095*wave+random()*.08+crater(x,z);
         points[k]=[x*CELL_SIZE,y,z*CELL_SIZE];
         const shade=Math.round((wave+random()-.55)*6);
         shades[k]=0x743f2e+shade*0x020101;
@@ -304,12 +304,14 @@ function refreshDesert(scene,me,tiles,heights){
     mesh.userData.desert=true;
     if(old){old.scene.remove(old.mesh);old.mesh.geometry.dispose();}
     scene.add(mesh);
-    desertCache={layer,rocks,scene,tiles,heights,mesh,cx,cz,size,left,top,stride,points};
+    const cache={layer,rocks,scene,tiles,heights,mesh,cx,cz,size,left,top,stride,points};
+    if(preview) preview.cache=cache;
+    else desertCache=cache;
 }
 
-function desertHeight(x,z){
-    if(!desertCache) return 0;
-    const {left,top,stride,points,size}=desertCache;
+function desertHeight(x,z,cache=desertCache){
+    if(!cache) return 0;
+    const {left,top,stride,points,size}=cache;
     const u=x/CELL_SIZE-left,v=z/CELL_SIZE-top,i=Math.floor(u),j=Math.floor(v);
     if(i<0 || j<0 || i>=size || j>=size) return 0;
     const k=i+j*stride,a=points[k][1],d=points[k+stride+1][1],fx=u-i,fz=v-j;

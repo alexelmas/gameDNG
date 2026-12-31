@@ -922,6 +922,93 @@ test('Reset y pago comparten la misma escritura que la ficha de la sala',async()
 });
 
 
+test('La portada conecta cada refugio al centro y reserva la escotilla exterior',()=>{
+    const ctx=vm.createContext({});
+    vm.runInContext(read('welcome.js'),ctx);
+    let count=0;
+    for(const level of [0,1,2]){
+        const {world:{tiles},instances:{items}}=ctx.welcomePlan(level);
+        assert.ok(Object.keys(tiles).length>count);
+        count=Object.keys(tiles).length;
+        if(level) assert.ok(Object.values(tiles).includes('t:puerta'));
+        const seen=new Set(['0_0']);
+        for(const key of seen){
+            const [x,z]=key.split('_').map(Number);
+            for(const k of [x+1+'_'+z,x-1+'_'+z,x+'_'+(z+1),x+'_'+(z-1)]) if(tiles[k]) seen.add(k);
+        }
+        assert.equal(seen.size,count);
+        const occupied=new Set(['0_0']);
+        for(const {location:{x,z},defId} of Object.values(items)){
+            const key=Math.floor(x/2)+'_'+Math.floor(z/2);
+            assert.equal(occupied.has(key),false);
+            occupied.add(key);
+            assert.equal(!!tiles[key],defId!=='astra-red-airlock');
+            assert.notEqual(tiles[key],'t:puerta');
+        }
+    }
+});
+
+test('La demostración sale del área antes del impacto y recupera visión con oxígeno',()=>{
+    const Astra=require('./astra.js');
+    const ctx=vm.createContext({Astra,easePose:t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}});
+    vm.runInContext(read('welcome.js'),ctx);
+    const mechanics=Astra.npcs['astra-npc-filo'].mechanics;
+    mechanics.forEach((m,i)=>{
+        const start=10.6*i+2.35;
+        const cast=ctx.welcomeDuel(start+.01,mechanics);
+        const hit=ctx.welcomeDuel(start+m.duration+.01,mechanics);
+        assert.ok(cast.warning && hit.impact);
+        assert.equal(cast.area.shape,m.shape);
+        assert.ok(Math.hypot(hit.area.x-hit.player.x,hit.area.z-hit.player.z)>m.radius);
+        assert.ok(Math.hypot(hit.enemy.x-cast.enemy.x,hit.enemy.z-cast.enemy.z)<.01);
+    });
+    assert.ok(ctx.welcomeAir(0)>ctx.welcomeAir(3));
+    assert.ok(ctx.welcomeAir(3)>ctx.welcomeAir(6));
+    assert.ok(Math.abs(ctx.welcomeAir(8)-ctx.welcomeAir(0))<.01);
+});
+
+test('El cambio de equipo preserva todas las piezas salvo la enfocada',()=>{
+    const ctx=vm.createContext({});
+    vm.runInContext(read('welcome.js'),ctx);
+    const suit=id=>['cabeza','arma','brasalete','pies'].map(armorPart=>({armorPart,armorDesign:id}));
+    const first=suit('A'),next=suit('B');
+    for(const item of next){
+        const mixed=ctx.welcomeSwap(first,next,item.armorPart);
+        assert.deepEqual(mixed.filter((p,i)=>p!==first[i]),[item]);
+    }
+});
+
+test('La portada recorre el catálogo construible y todas las familias de efectos',()=>{
+    const Astra=require('./astra.js');
+    const ctx=vm.createContext({Astra,floorCatalog:new Map([['losa',{}],['puerta',{}]])});
+    vm.runInContext(read('combat.js')+read('welcome.js'),ctx);
+    const {buildings,tiles,spawns,supplies}=ctx.welcomeCatalog();
+    const all=Object.values(Astra.catalog);
+    assert.deepEqual(Array.from(buildings,d=>d.id),all.filter(d=>Astra.machine(d)||d.containerSlots||d.decorative).map(d=>d.id));
+    assert.equal(spawns.length,all.filter(d=>d.npcId).length);
+    assert.equal(supplies.length,all.filter(d=>d.restoreHp||d.restoreEnergy||d.supply).length);
+    assert.deepEqual(Array.from(tiles),['losa','puerta']);
+    const rounds=ctx.welcomeCombat().rounds;
+    for(const [field,catalog] of Object.entries({missile:'missileNames',impactFx:'impactNames',bodyFx:'bodyStyles',style:'chargeNames'})){
+        const keys=Object.keys(vm.runInContext(catalog,ctx)).filter(k=>k!=='none');
+        assert.deepEqual(new Set(rounds.map(r=>r[field])),new Set(keys));
+    }
+});
+
+test('La bienvenida incluye cada set completo del catálogo y separa las armas sueltas',()=>{
+    const ctx=vm.createContext({});
+    vm.runInContext(read('assets/armor/catalog.js')+read('welcome.js'),ctx);
+    const designs=vm.runInContext('ARMOR_DESIGNS',ctx);
+    const sets=ctx.welcomeSets();
+    assert.ok(sets.length);
+    for(const design of designs){
+        assert.equal(sets.includes(design),!!design.parts.thighL,design.id);
+    }
+    const extra={id:'Nuevo',parts:{...sets[0].parts}};
+    designs.push(extra);
+    assert.ok(ctx.welcomeSets().includes(extra));
+});
+
 test('La bienvenida ocupa los paneles hasta elegir personaje y cancela cargas pendientes',async()=>{
     const nodes={},cancelled=[];
     let resolve,reads=0;
@@ -1136,6 +1223,34 @@ test('Quedar quieto frena al pulsar solo si está lista y cancela la mira al vol
     assert.equal(ctx.aimCone.visible||ctx.areaRing.visible,false);
 });
 
+
+test('La niebla del inicio sigue al personaje y usa sólo los obstáculos de su plano',()=>{
+    let now=0;
+    const canvas={fillRect(){},beginPath(){},lineTo(){},closePath(){},fill(){},drawImage(){}};
+    const ctx=vm.createContext({CELL_SIZE:2,tileKey:(x,z)=>x+'_'+z,
+        performance:{now:()=>now},document:{createElement:()=>({getContext:()=>canvas})},
+        THREE:{CanvasTexture:class{},Vector2:class{set(x,y){this.x=x;this.y=y;}}}});
+    vm.runInContext(read('vision.js'),ctx);
+    const tiles={'0_0':true,'1_0':true,'2_0':true,'3_0':true};
+    const boxes=[{id:'printer',left:2.4,right:3.6,top:.3,bottom:1.7}];
+    const view=ctx.createDungeonSight(16,tiles,boxes);
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <dithering_fragment>'};
+    view.shadeFloor(shader);
+    view.update({x:1,z:1});
+    assert.equal(view.visible({x:7,z:1}),false);
+    assert.equal(shader.uniforms.sightRadius.value,16);
+    now+=50;
+    view.update({x:5,z:1});
+    assert.equal(view.visible({x:7,z:1}),true);
+    assert.equal(view.visible({x:1,z:1}),false);
+    assert.equal(shader.uniforms.sightCenter.value.x,5);
+    assert.equal(shader.uniforms.sightRadius.value,16);
+    boxes.length=0;
+    view.invalidate();
+    view.update({x:5,z:1});
+    assert.equal(view.visible({x:1,z:1}),true);
+    assert.equal(view.visible({x:5,z:3}),false);
+});
 
 test('La niebla permanece al abrir Más y al pintar y se recalcula al ampliar el suelo',()=>{
     const cells=new Set(['0_0','1_0','3_0']);
@@ -3279,11 +3394,11 @@ test('El neón aparece en esquinas interiores, no en tramos rectos ni en huecos 
     assert.equal(ctx.wallCorners(edges()).length,2);
 });
 
-test('Los muros conservan la altura del acabado y actualizan los neones al editar',()=>{
+test('Los muros mantienen una altura común y actualizan los neones al editar',()=>{
     const ctx=vm.createContext({CELL_SIZE:2,floorTiles:{'0_0':'t:losa'},cornerHeight:()=>0,
         performance:{now:()=>0},tileMeshes:{},sight:null,visualSettings:{neonRange:100,neonColor:'#31edff'},
         Expedition:{opening:()=>false},
-        floorCatalog:new Map([['losa',{wallHeight:.64}]]),THREE:{
+        floorCatalog:new Map([['losa',{}],['blindaje',{wallHeight:.8}]]),THREE:{
             Color:class{set(c){this.value=c}},BoxGeometry:class{dispose(){}},
             MeshBasicMaterial:class{color={copy(){return this},lerp(){}};dispose(){}},
             BufferGeometry:class{setAttribute(k,v){this[k]=v;} setIndex(){} computeVertexNormals(){} dispose(){}},
@@ -3313,6 +3428,9 @@ test('Los muros conservan la altura del acabado y actualizan los neones al edita
     ctx.floorTiles['-1_0']=true;
     ctx.updateTileWalls(tile,0,0,'t:losa');
     assert.equal(tile.details.length,1);
+    assert.equal(Math.max(...tile.wall.geometry.position.values.filter((_,i)=>i%3===2)),1.28);
+    tile.userData.appliedKey='t:blindaje';
+    ctx.updateTileWalls(tile,0,0,'t:blindaje');
     assert.equal(Math.max(...tile.wall.geometry.position.values.filter((_,i)=>i%3===2)),1.28);
 });
 
@@ -4807,6 +4925,10 @@ test('Arma a dos manos: espera, apoyo horizontal y suelta sin girar el brazo hac
     ctx.frame(1100,1,Math.PI/4);
     assert.ok(c.elbowR.rotation.z>elbow);
     assert.ok(Math.abs(c.bladeTilt-tilt+c.elbowR.rotation.z-elbow)<1e-6);
+    c.shoulderCarry=true;
+    ctx.frame(1200,0);
+    assert.ok(Math.abs(c.bladeTilt+.26+Math.PI/2)<1e-6);
+    c.shoulderCarry=false;
     ctx.frame(2399,0);
     assert.equal(c.stow,0);
     let highest=0;

@@ -2,6 +2,21 @@
 
 ## Pendiente de publicación
 
+- La niebla de guerra de la portada sigue al personaje dentro del búnker. Las esquinas iluminan el piso, los cables muestran el flujo y las máquinas funcionan durante el recorrido. Se alternan tres diseños de refugio con pasillos y puertas.
+
+- Iria y Gael saludan en el refugio. Los visitantes muestran el indicador de misión. Los modelos de visitantes y enemigos apoyan los pies según su pose.
+
+- El recorrido usa cámara lenta y cortes de plano. La armadura cambia pieza por pieza, con detalles del casco, armas, escudos y botas. Los ataques de la exhibición corresponden al arma equipada.
+
+- Se ajustaron las superficies superpuestas de la impresora, el invernadero y la batería.
+
+- La portada muestra el refugio inicial en marcha y presenta las construcciones sin otras máquinas instaladas. Incluye recursos, componentes, reliquias, consumibles, losetas, equipo y todos los spawns, sin textos explicativos.
+
+- En el desierto, el personaje abre cajas, muestra el botín, recupera visión con una cápsula de oxígeno y esquiva los ataques de área de un mismo enemigo mientras combate.
+
+- Todos los acabados y puertas del búnker comparten la altura de la losa gris.
+
+
 - Iria espera más cerca de la escotilla para dejar libre la vista de la impresora durante el tutorial.
 
 - Iria se despide después de la primera fabricación y espera a que pulses Terminar.

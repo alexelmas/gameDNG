@@ -747,7 +747,7 @@ function armorPartById(partId) {
                 c.bladeTilt=striking?c.swingTilt:.41*amp+.64*recoil;
                 if(c.twoHanded && !recycling && !striking && !channel && !c.shotWeight){
                     const lift=easePose(c.stow/.55);
-                    const run=aimHold?0:easePose(amp/.75);
+                    const run=c.shoulderCarry?1:aimHold?0:easePose(amp/.75);
                     const reach=Math.max(run,lift);
                     const weight=1-easePose((c.stow-.55)/.45);
                     const arm=c.shoulderR.rotation,elbow=c.elbowR.rotation;

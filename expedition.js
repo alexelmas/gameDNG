@@ -2,6 +2,12 @@
 globalThis.Expedition=(()=>{
     let trip=null, hud,storm,arrow,air,filter,action,status,glow;
     let stored=[],cargoOwner,openingBox,warning;
+    function airLight(layer,oxygen,span){
+        const radius=19+45*oxygen;
+        layer.style.setProperty('--radius',span?radius*span/100+'px':radius+'vmin');
+        layer.style.setProperty('--dark',String(.86*(1-oxygen)**3));
+        return radius;
+    }
     function prepareSupply(item){
         const t=trip,oxygen=item.supply==='oxygen';
         const key=oxygen?'airUntil':'filterUntil',limit=oxygen?150:100;
@@ -365,7 +371,7 @@ globalThis.Expedition=(()=>{
         hud.hidden=false;
     }
     // Un solo lote por yacimiento, con piezas orientadas según la pendiente local.
-    function wreckage(box,rand){
+    function wreckage(box,rand,heightAt=desertHeight){
         const f=facets(),origin=box.position,angle=rand()*Math.PI*2;
         const rust=0x9b4829,metal=0x637078,white=0xc8bd9f,wood=0x60402e;
         function beam(x,z,turn,length,width,height,color,lift=0,rise=0,taper=1){
@@ -384,7 +390,7 @@ globalThis.Expedition=(()=>{
                 f.quad(base[i],base[j],top[j],top[i],i%2?0x45362f:0x473f39);
             }
         }
-        const ground=(x,z)=>desertHeight(origin.x+x,origin.z+z)-origin.y;
+        const ground=(x,z)=>heightAt(origin.x+x,origin.z+z)-origin.y;
         for(let i=0;i<12;i++){
             const a=angle+i*2.4,r=1.05+rand()*2.3,x=Math.cos(a)*r,z=Math.sin(a)*r;
             const long=.4+rand()*1.1,w=i%3?.07:.24;
@@ -688,8 +694,7 @@ globalThis.Expedition=(()=>{
         filter.value=Math.max(0,(t.filterUntil-now)/1000);
         air.value=Math.max(0,(t.airUntil-now)/1000);
         const oxygen=air.value/150;
-        const lightRadius=19+45*oxygen;
-        storm.style.setProperty('--radius',lightRadius+'vmin');
+        const lightRadius=airLight(storm,oxygen);
         if(boxes.size || t.enemyId) t.lightRadius=Math.min(innerWidth,innerHeight)*lightRadius/100;
         // El degradado de tormenta recorta cada píxel, incluso en los restos que sobresalen.
         for(const box of boxes.values()){
@@ -699,7 +704,6 @@ globalThis.Expedition=(()=>{
             box.userData.opacity=opacity;
             box.traverse(node=>{if(node.material) node.material.opacity=opacity;});
         }
-        storm.style.setProperty('--dark',String(.86*(1-oxygen)**3));
         if(!t.speedAt || now>=t.speedAt){
             t.speed=getMoveSpeedFor(myId,now);
             t.speedAt=now+500;
@@ -775,6 +779,6 @@ globalThis.Expedition=(()=>{
             if(node.textContent!==label) node.textContent=label;
         }
     }
-    return {sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
+    return {airLight,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
         loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};
 })();

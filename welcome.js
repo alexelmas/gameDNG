@@ -10,14 +10,8 @@ function setWelcomeScene(visible) {
         if (!welcomeView) return;
         clearWelcomeRunner(welcomeView);
         cancelAnimationFrame(welcomeView.frame);
-        welcomeView.dissolve?.remove();
+        welcomeView.dispose?.();
         welcomeView.renderer?.dispose();
-        welcomeView.grid?.geometry.dispose();
-        welcomeView.grid?.material.map.dispose();
-        welcomeView.grid?.material.dispose();
-        welcomeView.shadow?.dispose();
-        welcomeView.plane?.dispose();
-        welcomeView.material?.dispose();
         document.getElementById('welcome-party').classList.remove('ready');
         welcomeView = null;
         return;
@@ -79,21 +73,8 @@ async function selectWelcomeRunner(account) {
             .filter(item=>item?.armorPart && item.armorDesign);
         await Promise.all(gear.map(requestArmor));
         if(view.selection!==choice) return;
-        const runner={id:account.id,color:color||'#ffffff',group:new THREE.Group(),mesh:new THREE.Group(),
-            x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:1,health:100};
-        runner.character=buildCharacter(runner);
-        runner.mesh.add(runner.character.root);
-        runner.mesh.rotation.y=-Math.PI/2;
-        runner.mesh.scale.setScalar(1.50);
-        runner.group.add(runner.mesh);
-        for(const item of gear){
-            const part=armorPartById(item.armorPart),design=armorDesignById(item.armorDesign);
-            if(part && design) applyArmor(runner.character,part,design);
-        }
-        if(runner.character.twoHanded){
-            runner.character.gripUntil=Infinity;
-            runner.character.holstered=0;
-        }
+        const runner=welcomeHero("welcome-"+account.id,color);
+        dressWelcomeHero(runner,gear);
         view.runner=runner;
     } catch(error) {
         if(view.selection===choice){
@@ -103,62 +84,6 @@ async function selectWelcomeRunner(account) {
     }
 }
 
-function shuffledParty(definitions) {
-    const list = definitions.slice();
-    for (let i=list.length-1;i>0;i--) {
-        const j=Math.floor(Math.random()*(i+1));
-        [list[i],list[j]]=[list[j],list[i]];
-    }
-    return list;
-}
-
-async function welcomeActors(view) {
-    const snapshot = currentUser ? await db.ref('npcs').once('value').catch(()=>null) : null;
-    if (view!==welcomeView) return [];
-    const created = shuffledParty(Object.values(snapshot?.val() || {}));
-    const reserve = shuffledParty([...MONSTER_MODELS,...PERSONAJE_MODELS]
-        .filter(m=>m.animated).map(m=>({model:m.id})));
-    const seen=new Set();
-    const candidates=created.concat(reserve).filter(def=>{
-        if(!def?.model || seen.has(def.model) || !npcModelDefinition(def.model)) return false;
-        seen.add(def.model);
-        return true;
-    });
-    const actors=[];
-    while(actors.length<4 && candidates.length && view===welcomeView) {
-        const batch=candidates.splice(0,4-actors.length);
-        const results=await Promise.all(batch.map(async def=>{
-            const template=await loadModelTemplate(def.model);
-            if(!template || view!==welcomeView) return;
-            const clips=worldModelAnimations[def.model] || [];
-            const clip=clips.find(c=>c.name===def.animations?.Run) || autoNpcClip(clips,'Run');
-            if(!clip || clip.duration<=0) return;
-            const model=THREE.SkeletonUtils.clone(template);
-            const mixer=new THREE.AnimationMixer(model);
-            const action=mixer.clipAction(clip).play();
-            action.timeScale=clip.duration/(1.55+Math.random()*.45);
-            mixer.update(0);
-            const root=new THREE.Group();
-            root.add(model);
-            // Las marchas del catálogo avanzan por +Z. Ignorar el giro de aparición en el mapa.
-            root.rotation.y=def.model.includes('Fish') ? Math.PI : 0;
-            root.updateMatrixWorld(true);
-            const box=new THREE.Box3().setFromObject(root);
-            const size=box.getSize(new THREE.Vector3());
-            if(!size.y || !Number.isFinite(size.y)) return;
-            const scale=Math.min(2.55/size.y,2.45/size.x,3/size.z);
-            root.scale.setScalar(scale);
-            const center=box.getCenter(new THREE.Vector3());
-            root.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(scale);
-            action.time=clip.duration*Math.random();
-            return {root,mixer};
-        }));
-        actors.push(...results.filter(Boolean));
-    }
-    return actors;
-}
-
-// El encuadre deja libre la zona de selección sin recortar el fondo.
 function welcomeLayout(w,h) {
     const mobile=w<=700;
     const sidebar=mobile ? 0 : document.getElementById('character-sidebar').getBoundingClientRect().right;
@@ -167,256 +92,854 @@ function welcomeLayout(w,h) {
     return {center:sidebar+(space-right)/2, width:space-right, height:mobile ? h*.54 : h};
 }
 
-function welcomeBackdrop(canvas,w,h,layout) {
-    canvas.width=w;canvas.height=h;
-    const {center,width:span,height}=layout;
-    const ctx=canvas.getContext('2d'), horizon=height*.63;
-    const sky=ctx.createLinearGradient(0,0,w*.26,horizon);
-    sky.addColorStop(0,'#060d2e');
-    sky.addColorStop(.58,'#242877');
-    sky.addColorStop(1,'#6438a4');
-    ctx.fillStyle=sky;
-    ctx.fillRect(0,0,w,horizon+1);
-    const glow=ctx.createRadialGradient(center,horizon,0,center,horizon,span*.69);
-    glow.addColorStop(0,'#c7acffb0');
-    glow.addColorStop(.45,'#706aff70');
-    glow.addColorStop(1,'#3240ad00');
-    ctx.fillStyle=glow;
-    ctx.fillRect(0,0,w,horizon);
-    const floor=ctx.createLinearGradient(0,horizon,0,h);
-    floor.addColorStop(0,'#948fff');floor.addColorStop(.08,'#514fad');
-    floor.addColorStop(.48,'#21265a');floor.addColorStop(1,'#060921');
-    ctx.fillStyle=floor;
-    ctx.fillRect(0,horizon,w,h-horizon);
+function welcomeSets(){
+    return ARMOR_DESIGNS.filter(({parts})=>parts?.casco && parts.torso && parts.arma);
 }
 
-// La grilla y las sombras comparten el plano XZ y la cámara de los corredores.
-function welcomeGrid(renderer){
-    const tile=document.createElement('canvas');
-    tile.width=tile.height=128;
-    const ctx=tile.getContext('2d');
-    ctx.fillStyle='#a8c6ff';
-    ctx.fillRect(0,0,2,128);
-    ctx.fillRect(0,0,128,2);
-    const map=new THREE.CanvasTexture(tile);
-    map.wrapS=map.wrapT=THREE.RepeatWrapping;
-    map.repeat.set(70,70);
-    map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-    const grid=new THREE.Mesh(new THREE.PlaneGeometry(140,140),
-        new THREE.MeshBasicMaterial({map,transparent:true,opacity:.38,depthWrite:false}));
-    grid.rotation.x=-Math.PI/2;
-    grid.position.y=-.012;
-    grid.renderOrder=-2;
-    return grid;
+function welcomeHero(id,color='#ffffff'){
+    const player={id,color:color||'#ffffff',group:new THREE.Group(),mesh:new THREE.Group(),
+        x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0,health:100};
+    player.character=buildCharacter(player);
+    player.mesh.add(player.character.root);
+    player.mesh.rotation.y=-Math.PI/2;
+    player.group.add(player.mesh);
+    return player;
 }
 
-// Alternar lados evita que un corredor quede oculto en la proyección frontal.
-// Los desplazamientos se sortean una sola vez y nunca superan 4,4 unidades.
-function welcomeOffsets() {
-    const side=Math.random()<.5 ? -1 : 1;
-    return [0,side*(1.35+Math.random()*.3),-side*(1.6+Math.random()*.35),
-        -side*(3.95+Math.random()*.45)];
-}
-
-// Solo se alteran los materiales clonados del corredor durante su entrada.
-function startRunnerFade(runner){
-    runner.fade=new Map();
-    runner.light=new THREE.Color(0x639aff);
-    runner.mesh.traverse(node=>{
-        if(!node.isMesh) return;
-        for(const mat of [].concat(node.material)){
-            if(!mat || runner.fade.has(mat)) continue;
-            runner.fade.set(mat,{opacity:mat.opacity,transparent:mat.transparent,glow:mat.emissive?.clone()});
-            mat.transparent=true;
-            mat.opacity=0;
-        }
-    });
-}
-
-function animateRunnerEntry(runner,dt){
-    runner.entry=Math.min(1,runner.entry+dt/.92);
-    const t=runner.entry;
-    runner.group.position.z=7.1-4.8*(1-t)**3;
-    if(!runner.fade) return;
-    const fade=easePose(t/.78);
-    for(const [mat,original] of runner.fade){
-        mat.opacity=original.opacity*fade;
-        if(original.glow) mat.emissive.copy(original.glow).lerp(runner.light,.65*(1-t)**2);
-        if(t===1) mat.transparent=original.transparent;
+function dressWelcomeHero(player,gear){
+    const c=player.character;
+    clearPlayerArmor(c);
+    for(const item of gear){
+        const part=armorPartById(item.armorPart),design=armorDesignById(item.armorDesign);
+        if(part && design) applyArmor(c,part,design);
     }
-    if(t===1) runner.fade=null;
+    c.gripUntil=c.twoHanded?Infinity:0;
 }
 
-async function startWelcome(view) {
-    const sky=document.getElementById('welcome-sky');
+async function startWelcome(view){
+    const saved=currentUser?db.ref('npcs').once('value').catch(()=>null):null;
     const canvas=document.getElementById('welcome-party');
-    const initialWidth=canvas.clientWidth, initialHeight=canvas.clientHeight;
-    if(initialWidth && initialHeight) welcomeBackdrop(sky,initialWidth,initialHeight,welcomeLayout(initialWidth,initialHeight));
-    const actors=await welcomeActors(view);
-    if(view!==welcomeView) return;
-    const renderer=view.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+    const renderer=view.renderer=new THREE.WebGLRenderer({canvas,antialias:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
     renderer.outputEncoding=THREE.sRGBEncoding;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     const stage=new THREE.Scene();
-    const camera=new THREE.PerspectiveCamera(38,1,.1,60);
-    camera.position.set(0,.25,24.5);
-    camera.lookAt(0,.25,0);
-    stage.add(new THREE.HemisphereLight(0xfffaff,0x808abe,.88));
-    for(const [x,y,z,color,power] of [[-4,7,4,0xffeadf,1.15],[5,4,-4,0xcb84ff,2.1],[-6,3,-2,0x53dfff,1.65]]){
-        const light=new THREE.DirectionalLight(color,power);
-        light.position.set(x,y,z);stage.add(light);
-    }
-    const shadow=document.createElement('canvas');
-    shadow.width=shadow.height=128;
-    const ctx=shadow.getContext('2d'), gradient=ctx.createRadialGradient(64,64,0,64,64,64);
-    gradient.addColorStop(0,'#04021ce0');gradient.addColorStop(1,'#04021c00');
-    ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
-    view.shadow=new THREE.CanvasTexture(shadow);
-    view.plane=new THREE.PlaneGeometry(2.8,1.9);
-    view.material=new THREE.MeshBasicMaterial({map:view.shadow,transparent:true,depthWrite:false});
-    view.grid=welcomeGrid(renderer);
-    stage.add(view.grid);
-    const spacing=7.5;
-    const offsets=welcomeOffsets();
-    function groundShadow(){
-        const contact=new THREE.Mesh(view.plane,view.material);
-        contact.rotation.x=-Math.PI/2;
-        return contact;
-    }
-    const lanes=actors.map(({root},i)=>{
-        const lane=new THREE.Group();
-        lane.add(root,groundShadow());
-        lane.position.set(offsets[i],0,5.5-i*spacing);
-        stage.add(lane);
-        return lane;
-    });
-    const side=Math.sign(offsets[1]);
-    const formation=[-1.86,2.42,-5.15,6.08].map(x=>x*side);
-    const panelTip=document.getElementById('welcome-tip'),caption=document.getElementById('welcome-tip-text');
-    const tips=globalThis.astraTips;
-    const showcase=document.getElementById('welcome-armor');
-    const pieces=Object.values(starterGear).filter(item=>['cabeza','torso','hombros','brazos','piernas','pies'].includes(item.armorPart));
-    let nextShowcase=0,previous=[];
-    function rotateArmor(now){
-        if(now<nextShowcase) return;
-        nextShowcase=now+8500;
-        if(showcase.matches(':hover') && showcase.childElementCount) return;
-        const pool=pieces.filter(item=>!previous.includes(item));
-        previous=[];
-        showcase.replaceChildren();
-        while(pool.length && previous.length<3){
-            const [item]=pool.splice(Math.floor(Math.random()*pool.length),1);
-            previous.push(item);
-            const slot=document.createElement('div');
-            slot.className='slot';
-            showcase.append(slot);
-            appendSlotIcon(slot,item);
-            setItemTooltip(slot,item);
+    stage.background=new THREE.Color(0x211613);
+    const camera=new THREE.OrthographicCamera(-1,1,1,-1,.05,110);
+    const sun=new THREE.DirectionalLight(0xffffff,.9);
+    sun.position.set(-18,40,26);
+    sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    Object.assign(sun.shadow.camera,{left:-27,right:27,top:27,bottom:-27,far:100});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias=.024;
+    stage.add(sun,new THREE.AmbientLight(0xffffff,.55),new THREE.HemisphereLight(0xffffff,0x333344,.5));
+
+    const catalog=welcomeCatalog(),home=welcomeBunker(stage,catalog);
+    let room=home;
+    const hud=welcomeHud();
+    const tips=document.getElementById('welcome-tip');
+    tips.hidden=true;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const actors=new Map(),sets=[],weapons=[],people=[],guides=[];
+    let hero,worn;
+    async function cast(){
+        const snapshot=await saved;
+        if(view!==welcomeView) return;
+        const defs=Astra.npcCatalog(snapshot?.val() || {});
+        const npcs=Visitors.people.map(([,id])=>({model:'personaje-'+id}));
+        for(const def of [...catalog.spawns.map(s=>defs[s.npcId]),...npcs]){
+            if(view!==welcomeView) return;
+            if(!def?.model || actors.has(def.model)) continue;
+            const actor=await welcomeEnemy(view,def);
+            if(!actor) continue;
+            for(const spawn of catalog.spawns) if(defs[spawn.npcId]?.model===def.model) spawn.actor=actor;
+            actors.set(def.model,actor);
+            if(npcs.includes(def)) people.push(actor);
+            stage.add(actor.root);
         }
     }
-    let width,height,layout,shift=0,last=performance.now();
-    const started=last;
-    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const overlay=view.dissolve=document.createElement('canvas');
-    overlay.setAttribute('aria-hidden','true');
-    overlay.style.pointerEvents='none';
-    overlay.hidden=true;
-    canvas.after(overlay);
-    const blend=overlay.getContext('2d');
-    let lastShot,lastFocus,outgoing,cutAt;
-    // Durante el fundido ambos planos comparten la misma animación y el mismo reloj.
-    function dissolve(now){
-        if(!outgoing) return;
-        const t=(now-cutAt)/550;
-        if(t>=1 || reducedMotion.matches){
-            overlay.hidden=true;
-            outgoing=null;
-            return;
+    async function wardrobe(){
+        if(!await (view.template ||= loadCharacterTemplate()) || view!==welcomeView) return;
+        hero=welcomeHero('welcome-demo');
+        stage.add(hero.group);
+        for(const design of welcomeSets()){
+            if(view!==welcomeView) return;
+            const gear=ARMOR_PARTS.map(part=>({armorPart:part.id,armorDesign:design.id}));
+            const names=gear.flatMap(worldArmorPartNames).filter(name=>design.parts[name]);
+            await Promise.all(names.map(name=>loadArmorPiece(design,name)));
+            if(names.every(name=>armorNode(design.id,name))) sets.push(gear);
+            await new Promise(resolve=>setTimeout(resolve,160));
         }
-        renderer.render(stage,outgoing);
-        blend.drawImage(sky,0,0,overlay.width,overlay.height);
-        blend.drawImage(canvas,0,0);
-        overlay.style.opacity=String(1-t*t*(3-2*t));
-        overlay.hidden=false;
+        if(!sets.length || view!==welcomeView) return;
+        for(const [name,design] of [['Iria','Fenix'],['Gael','Boreal']]){
+            const suit=sets.find(gear=>gear[0].armorDesign===design);
+            if(!suit) continue;
+            const guide=welcomeHero('welcome-'+name);
+            dressWelcomeHero(guide,suit.filter(item=>item.armorPart!=='arma'));
+            guide.group.visible=false;
+            guides.push(guide);
+            stage.add(guide.group);
+        }
+        for(const id of ['Vanguardia-2','Vanguardia-5','Vanguardia-1','Vanguardia-7','Astral-10','Pulso-8']){
+            const design=armorDesignById(id);
+            if(!design || view!==welcomeView) continue;
+            const gear=sets[0].map(item=>['arma','brasalete'].includes(item.armorPart)?
+                {...item,armorDesign:id}:item);
+            const names=gear.filter(item=>item.armorDesign===id).flatMap(worldArmorPartNames);
+            await Promise.all(names.map(name=>loadArmorPiece(design,name)));
+            if(armorNode(id,'arma')) weapons.push(gear);
+        }
     }
-    function frame(now) {
+    cast().catch(error=>console.warn('NPC de bienvenida',error));
+    wardrobe().catch(error=>console.warn('Equipo de bienvenida',error));
+
+    const fx=welcomeCombat(stage,room.heightAt);
+    view.dispose=()=>{
+        hud.hide();
+        tips.hidden=false;
+        fx.clear();
+        sun.shadow.dispose?.();
+        for(const actor of [hero,...guides]){
+            if(!actor) continue;
+            clearPlayerArmor(actor.character);
+            actor.character.flashMats.forEach(mat=>mat.dispose());
+        }
+        for(const actor of actors.values()) actor.dispose();
+        if(room!==home) room.dispose();
+        home.dispose();
+    };
+
+    // Una misma toma puede cambiar de modelo varias veces. Sólo el plano general cambia de escala.
+    const shots=[
+        ['base',13],['tutorial',9],['plan',4.6,[0,1,2]],['build',.66,catalog.buildings],['resources',.88,catalog.resources],
+        ['exit',6],['scout',20],['oxygen',10],['fight',2.65*fx.rounds.length+.8],
+        ['base',13],['supply',.92,catalog.supplies],['parts',.86,catalog.parts],
+        ['tile',1.05,catalog.tiles],['npc',1.85,people],['spawn',2.35,catalog.spawns],
+        ['base',13],['relic',.9,catalog.relics],['set',.94,sets],['mix',1.13,ARMOR_PARTS],
+        ['cabeza',.84,sets],['arma',1.65,weapons],['brasalete',1.55,weapons],
+        ['pies',.94,sets],['weapon',3.55,weapons],['base',13],['exit',6],['scout',20]
+    ];
+    const duelSpawn=catalog.spawns.find(s=>s.npcId==='astra-npc-filo');
+    const mechanics=Astra.npcs[duelSpawn.npcId].mechanics;
+    let width,height,layout,last=performance.now(),clock=0,phase=0,elapsed=0,orbit=.64,previous;
+    function look(x,y,z,yaw,pitch,span){
+        const size=span*Math.max(height/layout.height,.94*height/layout.width);
+        camera.top=size/2;
+        camera.bottom=-camera.top;
+        camera.right=camera.top*width/height;
+        camera.left=-camera.right;
+        camera.updateProjectionMatrix();
+        const radius=38*Math.cos(pitch);
+        camera.position.set(x+radius*Math.sin(yaw),y+38*Math.sin(pitch),z+radius*Math.cos(yaw));
+        camera.lookAt(x,y,z);
+    }
+    function frame(now){
         if(view!==welcomeView) return;
         view.frame=requestAnimationFrame(frame);
-        const dt=Math.min((now-last)/1000,.05);
+        const dt=Math.max(0,Math.min(.1,(now-last)/1000));
         last=now;
         const w=canvas.clientWidth,h=canvas.clientHeight;
         if(!w || !h || document.hidden) return;
         if(w!==width || h!==height){
             width=w;height=h;
             renderer.setSize(w,h,false);
-            outgoing=null;
-            lastShot=undefined;
-            overlay.hidden=true;
             layout=welcomeLayout(w,h);
-            const halfHeight=Math.max(.14*h/layout.height,.218*h/layout.width);
-            camera.fov=2*Math.atan(halfHeight)*180/Math.PI;
-            camera.setViewOffset(w,h,w/2-layout.center,h/2-layout.height*.51,w,h);
-            panelTip.style.left=(layout.center-layout.width*.44)+'px';
-            panelTip.style.right=(w-layout.center-layout.width*.44)+'px';
-            welcomeBackdrop(sky,w,h,layout);
+            camera.setViewOffset(w,h,w/2-layout.center,h/2-layout.height*.53,w,h);
+            hud.resize(layout);
         }
-        const map=view.grid.material.map;
-        map.offset.y=(map.offset.y+1-dt*.84)%1;
-        shift+=((view.selection?1:0)-shift)*(1-Math.exp(-dt*6));
-        actors.forEach((actor,i)=>{
-            actor.mixer.update(dt);
-            const lane=lanes[i];
-            lane.position.set(offsets[i]+(formation[i]-offsets[i])*shift,0,5.5-i*spacing-10*shift);
-            const yaw=view.runner?Math.atan2(-lane.position.x,7.1-lane.position.z):0;
-            lane.rotation.y+=(yaw-lane.rotation.y)*(1-Math.exp(-dt*6));
-        });
         const runner=view.runner;
-        if(runner){
-            if(!runner.group.parent){
-                runner.shadow=groundShadow();
-                runner.group.add(runner.shadow);
-                stage.add(runner.group);
-                runner.entry=0;
-                startRunnerFade(runner);
-                finishWelcomeSelection(view,true);
-            }
-            if(runner.entry<1){
-                animateRunnerEntry(runner,dt);
-                runner.shadow.scale.setScalar(easePose(runner.entry));
-            }
-            // Avance virtual para compartir la zancada del juego a cámara lenta.
-            const step=dt*.48;
-            runner.z+=step*3.6;
-            updatePlayerAnimation(runner,step);
+        if(runner && !runner.group.parent){
+            stage.add(runner.group);
+            finishWelcomeSelection(view,true);
         }
-        const focus=runner?.group || lanes[0];
-        if(focus){
-            const shot=Math.floor((now-started)/4600)%3,f=((now-started)%4600)/4600;
-            if(blend && !reducedMotion.matches && lastShot!==undefined && (lastShot!==shot || lastFocus!==focus)){
-                outgoing=camera.clone();
-                cutAt=now;
-                if(overlay.width!==canvas.width) overlay.width=canvas.width;
-                if(overlay.height!==canvas.height) overlay.height=canvas.height;
+        clock+=dt;
+        if(!runner && !reduced.matches) elapsed+=dt;
+        while(elapsed>=shots[phase][1]*(shots[phase][2]?.length??1) ||
+              (!hero && ['exit','scout','oxygen','fight'].includes(shots[phase][0])) ||
+              (shots[phase][0]==='tutorial' && guides.length<2) ||
+              (shots[phase][0]==='mix' && !sets.length)){
+            phase=(phase+1)%shots.length;
+            elapsed=0;
+        }
+        const [name,duration,list]=shots[phase];
+        const shot=runner?'selected':reduced.matches?'base':name;
+        const index=Math.floor(elapsed/duration),t=elapsed%duration;
+        const entry=list?.[index];
+        const key=shot+index,changed=previous!==key;
+        previous=key;
+        if(changed){
+            fx.clear();
+            if(room!==home) room.dispose();
+            home.root.visible=shot!=='plan';
+            room=shot==='plan'?welcomeBunker(stage,catalog,welcomePlan(entry)):home;
+        }
+        const slow=['base','scout','oxygen','exit'].includes(shot);
+        const speed=movementSpeedFromBonus(0,MOVE_TUNE.moveBase);
+        const rate=shot==='base' ? .78 : slow ? .55 : 1;
+        const stepTime=dt*rate;
+        const outside=['scout','oxygen','fight'].includes(shot);
+        const small=['supply','resources','parts','relic'].includes(shot);
+        const exhibit=small || shot==='build' || shot==='spawn';
+        room.outside.visible=outside;
+        room.base.visible=!outside;
+        room.installed.visible=!exhibit;
+        room.show(exhibit?entry:null);
+
+        room.center.visible=shot!=='tile';
+        room.samples.forEach((tile,i)=>tile.visible=shot==='tile' && index===i);
+
+        animateFloorDetails(room.animated);
+        for(const actor of actors.values()) actor.root.visible=false;
+        if(hero) hero.group.visible=!runner && !exhibit && !['tile','npc'].includes(shot);
+        const p=runner || hero;
+        let x=1,z=1,y=.02,actor,enemyX=1,enemyZ=2.5,enemyY=.02,action='Idle',scale=1;
+        let gear=sets[0],duel,reward,oxygen=outside ? .76 : null;
+        if(p && changed){
+            p.syncedHandsWork=0;
+            p.standYaw=null;
+        }
+        for(const guide of guides) guide.group.visible=shot==='tutorial';
+        if(shot==='tutorial'){
+            gear=sets.find(suit=>suit[0].armorDesign==='Recluta') || gear;
+            z=1.9;
+            p.standYaw=Math.PI/2;
+            welcomeGreeting(guides,t,dt);
+            look(1,.93,.85,.51-.085*t,.38,6.8);
+        }else if(shot==='plan'){
+            look(1,.6,1,.57+t*.06,.74,[17,31,36][index]);
+        }else if(shot==='base'){
+            if(!reduced.matches){
+                orbit+=dt*.083;
+                const stop=welcomePatrol(t,speed*rate);
+                x=stop.x;z=stop.z;
+                if(p && stop.work){
+                    p.standYaw=z===-3?Math.PI/2:x<1?Math.PI:0;
+                    p.syncedHandsWork=serverNow()-stop.age*1000;
+                    p.syncedHandsWorkDur=.65;
+                }else if(p) p.standYaw=null;
             }
-            lastShot=shot;
-            lastFocus=focus;
-            const angle=[-.23+.46*f,.86+.16*f,-.98+.18*f][shot];
-            const distance=runner ? (shot?14:19) : (shot?22:29);
-            const {x,z}=focus.position;
-            const aim=runner?1.35:1.2;
-            // Mantener el horizonte en el 63 % del área de animación al cambiar de plano.
-            const rise=Math.min(.24*Math.max(.14,.218*layout.height/layout.width),(aim-.35)/distance);
-            camera.position.set(x+Math.sin(angle)*distance,aim-distance*rise,z+Math.cos(angle)*distance);
-            camera.lookAt(x,aim,z);
+            look(1,.5,1.5,orbit+(t>=6.5?1.12:0),.67,27+1.75*Math.cos(orbit*1.3));
+        }else if(shot==='build' || small){
+            look(1,small ? .48 : 1.03,1,-.54+elapsed*.065,.42,small?4.6:7.6);
+        }else if(shot==='tile'){
+            look(1,.12,1,.32+elapsed*.048,1.1,5.6);
+        }else if(shot==='npc' || shot==='spawn'){
+            const spawn=shot==='spawn';
+            actor=spawn?entry.actor:entry;
+            enemyZ=spawn?2.65:1;
+            look(1,.84,spawn?1.8:1,-.46+elapsed*.05,.39,6.1);
+            if(spawn){
+                if(changed) spawnSpawnEffect(1,0,enemyZ,stage,fx.beams,clock*1000);
+                action=t<.85?'Spawn':'Idle';
+                scale=easePose(t/.47);
+            }
+        }else if(shot==='exit'){
+            z=1+Math.min(10,t*speed*rate);
+            const step=easePose((z-9.85)/.98);
+            y=(.02+.14*easePose(z-7))*(1-step)+room.insideHeight(x,z)*step;
+            // Dos tomas alineadas con el túnel evitan que los aros tapen al superviviente.
+            if(z<8.8) look(1,.72,z,2.86+t*.045,.47,8.6);
+            else look(1,.72,z,.12+(t-4)*.08,.36,8.6);
+        }else if(shot==='scout'){
+            gear=weapons.at(-1) || gear;
+            const second=t>=9,local=second?t-9:t;
+            const distance=second?Math.hypot(5,8):Math.hypot(2,3);
+            const walk=Math.min(second?3.45:2.25,distance/(speed*rate));
+            const cut=local>=walk*.48;
+            const progress=Math.min(1,cut?1-(walk-local)*speed*rate/distance:local*speed*rate/distance);
+            x=second?-1+5*progress:1-2*progress;
+            z=second?14+8*progress:11+3*progress;
+            y=room.heightAt(x,z);
+            const opening=local-walk;
+            const box=room.chests[second?1:0];
+            room.chests.forEach((chest,i)=>{
+                const age=i===Number(second)?opening:i?-1:2;
+                chest.getObjectByName('lid').rotation.x=-1.88*easePose((age-.25)/.95);
+                chest.visible=Math.hypot(chest.position.x-x,chest.position.z-z)<13;
+            });
+            if(opening<0){
+                p.standYaw=null;
+                look(x,.54,z+.7,(second?-.95:2.44)+.08*local+(cut?1.2:0),.73,10.6);
+            }else{
+                p.standYaw=-Math.PI/2;
+                if(opening<1.65){
+                    p.syncedHandsWork=serverNow()-opening*1000;
+                    p.syncedHandsWorkDur=1.65;
+                }
+                const mid=(box.position.z+z)/2;
+                look(x,y+.43,mid,second?-1.25:1.16,.42,second?4.25:5.25);
+                if(opening>1.35) reward=second?starterGear['fenix-torso']:Astra.catalog[Astra.relics[4]];
+            }
+        }else if(shot==='oxygen'){
+            gear=weapons.at(-1) || gear;
+            oxygen=welcomeAir(t);
+            const f=Math.min(1,t*speed*rate/5);
+            x=4-3*f;z=22-4*f;
+            y=room.heightAt(x,z);
+            if(t>5.88 && t<7.45){
+                p.syncedHandsWork=serverNow()-(t-5.88)*1000;
+                p.syncedHandsWorkDur=1.57;
+            }
+            if(t>6.7 && t<9.35) reward=Astra.catalog['astra-oxygen-3'];
+            look(x,y+.64,z,1.4+.11*t,.69,9.2);
+        }else if(shot==='fight'){
+            gear=weapons.at(-1) || gear;
+            const finish=duration-.8;
+            duel=welcomeDuel(Math.min(t,finish-.01),mechanics);
+            x=duel.player.x;z=duel.player.z;y=room.heightAt(x,z);
+            enemyX=duel.enemy.x;enemyZ=duel.enemy.z;enemyY=room.heightAt(enemyX,enemyZ);
+            actor=duelSpawn.actor;
+            action=t>=finish?'Death':duel.action;
+            scale=1-easePose((t-finish-.32)/.48);
+            look((x+enemyX)/2,.58,(z+enemyZ)/2,.57+t*.24,.72,12.5);
+        }else if(shot==='weapon'){
+            gear=entry;
+            const ranged=/^(Pulso|Astral)-/.test(entry.find(item=>item.armorPart==='arma').armorDesign);
+            if(ranged) look(1,.83,2.6,1.25+.085*t,.32,6.3);
+            else look(1,.9,1,-.6+.065*elapsed,.27,4.85);
+
+        }else{
+            if(shot==='set') gear=entry;
+            if(shot==='mix' && changed){
+                const part=entry.id;
+                const donor=sets[(index*5+1)%sets.length];
+                gear=welcomeSwap(index?worn:sets[0],donor,part);
+            }
+            const detail={cabeza:[1.26,2.28,0],pies:[.21,1.62,.4],arma:[.77,2.7,.87],brasalete:[.79,2.45,-.87]}[shot];
+            if(detail && changed){
+                const base=shot==='brasalete'?weapons[0]:sets[0];
+                gear=welcomeSwap(base,entry,shot);
+            }
+            if(detail){
+                const [aim,span,side]=detail;
+                look(1,aim,1,side+(side ? .26 : .53)*Math.sin(elapsed*.12),shot==='pies' ? .32 : .14,span);
+            }else look(1,.83,1,runner ? .32 : -.53+.08*elapsed,.28,4.85);
         }
-        rotateArmor(now);
-        if(tips?.length){
-            const message=tips[Math.floor((now-started)/8500)%tips.length];
-            if(caption.textContent!==message) caption.textContent=message;
+        if(actor){
+            actor.root.visible=true;
+            actor.root.position.set(enemyX,enemyY,enemyZ);
+            actor.root.scale.setScalar(scale);
+            actor.root.rotation.y=duel?Math.atan2(x-enemyX,z-enemyZ):0;
+            actor.play(action,dt);
         }
-        dissolve(now);
+        room.doors.forEach((iris,i)=>updateIris(iris,shot==='exit'?easePose((1.7-Math.abs(z-9-(i ? .94 : -.94)))/1.04):0));
+        if(p?.group.visible){
+            if(!runner && gear && gear!==worn && (changed || !worn)){
+                dressWelcomeHero(p,gear);
+                worn=gear;
+            }
+            p.group.position.set(x,y,z);
+            p.x=x;p.z=z;
+            if(changed || Math.hypot(x-p.lastPosX,z-p.lastPosZ)>1){
+                p.lastPosX=x;p.lastPosZ=z;
+                p.mesh.rotation.y=shot==='fight'?0:-Math.PI/2;
+            }
+            p.character.shoulderCarry=shot==='weapon' && index<2 && t<1.33;
+            if(shot==='weapon') fx.attack(p,t,dt,clock*1000);
+            if(duel && t<duration-.8) fx.fire(p,duel,t,clock*1000);
+            updatePlayerAnimation(p,stepTime);
+        }
+        updateSpawnEffects(stage,fx.beams,clock*1000);
+        updateVisuals(fx.effects,clock*1000);
+        if(!outside) room.operate(now,stepTime,x,Math.min(z,7.85));
+        hud.update(camera,p,layout,oxygen,reward,shot==='oxygen');
+        hud.mark(camera,shot==='npc'?actor:null,w,h);
+        hud.chat(camera,shot==='tutorial'?guides:null,t,w,h);
         renderer.render(stage,camera);
         if(!canvas.classList.contains('ready')) canvas.classList.add('ready');
     }
     frame(last);
+}
+
+// La portada comparte la generación del mundo, pero nunca registra objetos en la partida.
+function welcomeCatalog(){
+    const items=Object.values(Astra.catalog);
+    return {
+        resources:Astra.harvests.map(id=>Astra.catalog[id]),
+        parts:[...Astra.parts,...Astra.components].map(id=>Astra.catalog[id]),
+        relics:Astra.relics.map(id=>Astra.catalog[id]),
+        buildings:items.filter(d=>Astra.machine(d) || d.decorative || d.containerSlots),
+        supplies:items.filter(d=>d.restoreHp || d.restoreEnergy || d.supply),
+        spawns:items.filter(Astra.shopSpawn).map(d=>({...d})),
+        tiles:[...floorCatalog.keys()]
+    };
+}
+
+// Coordenadas de celda relativas al centro, con un acceso despejado por el sur.
+function welcomePlan(level){
+    const tiles={},items={};
+    function room(left,top,right,bottom,style){
+        for(let z=top;z<=bottom;z++) for(let x=left;x<=right;x++)
+            tiles[x+'_'+z]='t:'+style;
+    }
+    function place(code,gx,gz,turn=0){
+        const id='sample'+Object.keys(items).length;
+        items[id]={id,defId:'astra-'+code,ownerId:'welcome',
+            location:{type:'world',x:gx*2+1,z:gz*2+1,rot:turn*Math.PI/2}};
+    }
+    const radius=level+1;
+    room(-1,-radius,1,radius,'losa');
+    room(0,-radius,0,radius,'nexo');
+    place('mod-forja',0,-radius);
+    place('red-airlock',0,radius+1);
+    if(!level){
+        place('mod-agua',-1,-1,1);
+        place('mod-brote',1,-1,-1);
+    }else{
+        for(const side of [-1,1]){
+            const wing=side*4;
+            room(wing-1,-radius,wing+1,radius,side<0?'circuito':'muelle');
+            room(2*side,0,2*side,0,'puerta');
+            for(const z of [-1,1]){
+                place(side<0?(z<0?'mod-agua':'mod-brote'):(z<0?'mod-mena':'mod-resina'),5*side,z,side<0?1:-1);
+                if(level===2){
+                    place(side<0?'caja-16':'bateria',3*side,z*2);
+                    place(side<0?'mod-brote':'mod-mena',5*side,z*3,side<0?1:-1);
+                }
+            }
+            if(level===2){
+                room(2*side,-2,2*side,-2,'puerta');
+                place('recicladora',4*side,3,2);
+                place('mod-forja',4*side,-3);
+                place('faro',side,3);
+            }
+        }
+        place('bateria',1,-radius);
+        place('caja-8',-1,-radius);
+    }
+    return {world:{tiles},instances:{items}};
+}
+
+function welcomeBunker(stage,catalog,plan){
+    const root=new THREE.Group(),base=new THREE.Group(),outside=new THREE.Group();
+    stage.add(root);
+    root.add(base,outside);
+    const shelter=plan || Dungeon.newShelter(Astra.starterMachines('welcome'));
+    const {tiles}=shelter.world;
+    const placed=Object.values(shelter.instances.items);
+    const gate=placed.find(o=>Astra.catalog[o.defId].utility==='airlock');
+    const opening=(x,z,dx,dz)=>(x+dx+.5)*CELL_SIZE===gate.location.x &&
+        (z+dz+.5)*CELL_SIZE===gate.location.z;
+    const floor=[],meshes={},boxes=[];
+    const field=createDungeonSight(VIEW_RANGE,tiles,boxes);
+    function tileAt(x,z,value,map){
+        const material=new THREE.MeshStandardMaterial({map:floorTextureById(value.slice(2)),color:0x898989,
+            roughness:1,side:THREE.DoubleSide,vertexColors:true});
+        const tile=new THREE.Mesh(new THREE.PlaneGeometry(CELL_SIZE,CELL_SIZE),material);
+        tile.position.set((x+.5)*CELL_SIZE,.01,(z+.5)*CELL_SIZE);
+        tile.rotation.x=-Math.PI/2;
+        material.onBeforeCompile=field.shadeFloor;
+        tile.receiveShadow=true;
+        tile.userData.preview=true;
+        tile.userData.appliedKey=value;
+        applyTileHeights(tile,x,z);
+        updateTileWalls(tile,x,z,value,map,opening);
+        if(tile.wall) tile.wall.castShadow=true;
+        floor.push(tile);
+        base.add(tile);
+        return tile;
+    }
+    let center;
+    for(const [key,value] of Object.entries(tiles)){
+        const [x,z]=key.split('_').map(Number);
+        const tile=tileAt(x,z,value,tiles);
+        meshes[key]=tile;
+        if(key==='0_0') center=tile;
+    }
+    const samples=plan?[]:catalog.tiles.map(id=>tileAt(0,0,'t:'+id,tiles));
+    const sand={outside:false},dunes={outside:true};
+    refreshDesert(base,{x:1,z:1},tiles,{},sand);
+    if(!plan) refreshDesert(outside,{x:1,z:19},tiles,{},dunes);
+    const heightAt=(x,z)=>desertHeight(x,z,dunes.cache);
+    const chests=plan?[]:[[-1,15],[4,23]].map(([x,z],i)=>{
+        const box=new THREE.Group(),rand=tileRandom(19+i,52);
+        box.position.set(x,heightAt(x,z),z);
+        Expedition.oldChest(box,rand);
+        Expedition.wreckage(box,rand,heightAt);
+        outside.add(box);
+        return box;
+    });
+    function build(id){
+        const model=astraModel(id);
+        model.traverse(n=>{
+            if(!n.isMesh) return;
+            n.castShadow=!n.material.transparent;
+            n.receiveShadow=true;
+            n.material.onBeforeCompile=field.shadeObject;
+        });
+        return model;
+    }
+    const lamps=[],stations=[],installed=new THREE.Group();
+    base.add(installed);
+    let doors;
+    for(const item of placed){
+        const {x,z,rot=0}=item.location;
+        const holder=new THREE.Group(),model=build(item.defId);
+        holder.add(model);
+        holder.position.set(x,.02,z);
+        holder.rotation.y=rot;
+        installed.add(holder);
+        if(item!==gate) boxes.push({id:item.id,left:x-.78,right:x+.78,top:z-.78,bottom:z+.78});
+        const animate=stationAnimator(model);
+        if(animate) stations.push(animate);
+        if(item===gate) doors=['innerDoor','outerDoor'].map(name=>model.getObjectByName(name).getObjectByName('iris'));
+        if(Astra.catalog[item.defId].decorative) lamps.push({holder,item});
+    }
+    const lighting={lit:new Set(),meshes,corners:floor.filter(tile=>tile.cornerLights)};
+    linkCornerLights(lighting);
+    const grid={edges:new Map(),links:new Map()},wired=new Set();
+    const inventory=Object.fromEntries(placed.map(m=>[m.id,{...Astra.catalog[m.defId],...m}]));
+    const cable=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+    cable.onBeforeCompile=field.shadeFloor;
+    buildMachineCables(inventory,tiles,meshes,grid,wired,true,cable);
+    const loads=grid.nodes.map(([id,key])=>({key,item:inventory[id],running:!!(inventory[id].renewable ||
+        inventory[id].craftStation || inventory[id].recycler)}));
+    const flow=cableFlow(grid,loads);
+    const obstacles=boxes.slice();
+    function operate(now,dt,x,z){
+        if(installed.visible!==!!boxes.length){
+            boxes.length=0;
+            if(installed.visible) boxes.push(...obstacles);
+            field.invalidate();
+        }
+        field.update({x,z});
+        animateCornerLights(now/1000,lighting);
+        for(const tile of wired) tile.cable.visible=installed.visible && tile.visible;
+        if(!installed.visible) return;
+        if(now>=grid.frame){
+            for(const [edge,from] of flow) paintCable(edge,from,now,false);
+            grid.frame=now+60;
+        }
+        for(const {holder,item} of lamps) Expedition.neon(holder,item,now);
+        for(const animate of stations) animate(true,dt,.65+.3*Math.sin(now*.00065));
+    }
+    const display=new THREE.Group();
+    display.position.set(1,.025,1);
+    base.add(display);
+    const models=new Map();
+    function show(def){
+        const previous=display.children[0];
+        if(previous?.name===def?.id) return;
+        if(previous) display.remove(previous);
+        if(!def) return;
+        if(!models.has(def.id)){
+            const model=build(def.id);
+            model.name=def.id;
+            models.set(def.id,model);
+        }
+        display.add(models.get(def.id));
+    }
+    function dispose(){
+        show(null);
+        for(const model of models.values()) root.add(model);
+        for(const tile of floor){
+            for(const detail of tile.details) if(detail.material.userData?.preview) detail.material.dispose();
+            clearTileDetails(tile);
+        }
+        for(const terrain of [sand,dunes]) terrain.cache?.mesh.material.userData.sand.grain.dispose();
+        field.dispose();
+        cable.dispose();
+        disposeVisual(root);
+    }
+    return {installed,operate,animated:floor.filter(tile=>tile.fx),root,base,outside,chests,doors,lamps,show,dispose,center,samples,heightAt,
+        insideHeight:(x,z)=>desertHeight(x,z,sand.cache)};
+}
+
+async function welcomeEnemy(view,def){
+    if(!def) return;
+    const template=await loadModelTemplate(def.model);
+    if(!template || view!==welcomeView) return;
+    const body=THREE.SkeletonUtils.clone(template);
+    const clips=worldModelAnimations[def.model] || [];
+    const mixer=new THREE.AnimationMixer(body);
+    // Medir la pose con los huesos aplicados. La caja del GLB incluye la postura de exportación.
+    const idle=autoNpcClip(clips,'Idle') || clips[0];
+    if(idle){
+        mixer.clipAction(idle).play();
+        mixer.update(0);
+    }
+    const root=new THREE.Group(),pivot=new THREE.Group();
+    root.add(pivot);
+    pivot.add(body);
+    const box=new THREE.Box3(),vertex=new THREE.Vector3();
+    function measurePose(){
+        // SkinnedMesh actualiza bindMatrixInverse en updateMatrixWorld.
+        root.updateMatrixWorld(true);
+        box.makeEmpty();
+        body.traverseVisible(mesh=>{
+            if(!mesh.isMesh) return;
+            mesh.castShadow=true;
+            const positions=mesh.geometry.attributes.position;
+            for(let i=0;i<positions.count;i++){
+                vertex.fromBufferAttribute(positions,i);
+                if(mesh.isSkinnedMesh) mesh.boneTransform(i,vertex);
+                box.expandByPoint(vertex.applyMatrix4(mesh.matrixWorld));
+            }
+        });
+    }
+    measurePose();
+    const size=box.getSize(new THREE.Vector3());
+    if(box.isEmpty()) return;
+    const scale=1.7/Math.max(size.y,size.x*.7,size.z*.7,.01);
+    pivot.scale.setScalar(scale);
+    pivot.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-scale);
+    pivot.position.y=-box.min.y*scale;
+    let last;
+    function play(action,dt){
+        if(action!==last){
+            const clip=clips.find(c=>c.name===def.animations?.[action]) || autoNpcClip(clips,action) || autoNpcClip(clips,'Idle') || clips[0];
+            if(clip){
+                mixer.stopAllAction();
+                const motion=mixer.clipAction(clip).reset();
+                if(action==='Death' || action==='Spawn'){
+                    motion.setLoop(THREE.LoopOnce,1);
+                    motion.clampWhenFinished=true;
+                    motion.setDuration(.78);
+                }
+                motion.play();
+            }
+            last=action;
+        }
+        mixer.update(dt);
+        // El clip de aparición puede cambiar la altura del esqueleto respecto al pivote.
+        if(action==='Spawn' && root.scale.y>.001){
+            measurePose();
+            root.position.y+=root.position.y-box.min.y;
+        }
+    }
+    return {root,height:size.y*scale,play,dispose(){
+        mixer.stopAllAction();
+        body.traverse(n=>n.skeleton?.dispose?.());
+    }};
+}
+
+function welcomeHud(){
+    const marker=document.getElementById('welcome-mission');
+    const storm=document.getElementById('welcome-storm');
+    const reward=document.getElementById('welcome-reward');
+    const gauge=document.getElementById('welcome-air');
+    let current;
+    function update(camera,player,layout,oxygen,item,using){
+        storm.hidden=oxygen==null;
+        gauge.hidden=!using;
+        reward.hidden=!item;
+        if(oxygen!=null){
+            camera.updateMatrixWorld();
+            const point=player.group.position.clone();
+            point.y+=.63;
+            point.project(camera);
+            storm.style.setProperty('--eye',((1+point.x)*50)+'% '+((1-point.y)*50)+'%');
+            Expedition.airLight(storm,oxygen,Math.min(layout.height,layout.width*1.25));
+            gauge.value=oxygen;
+            gauge.style.left=layout.center+'px';
+            gauge.style.top=layout.height*.18+'px';
+        }
+        if(!item || item===current) return;
+        current=item;
+        const slot=document.createElement('div'),tip=document.createElement('div');
+        slot.className='slot';
+        appendSlotIcon(slot,item);
+        fillTooltip(tip,'',item,using?'Oxígeno recuperado':'Objeto obtenido');
+        reward.replaceChildren(slot,tip);
+    }
+    function mark(camera,actor,w,h){
+        marker.hidden=!actor;
+        if(!actor) return;
+        camera.updateMatrixWorld();
+        const point=actor.root.position.clone();
+        point.y+=actor.height+.18;
+        point.project(camera);
+        marker.style.left=(1+point.x)*w/2+'px';
+        marker.style.top=(1-point.y)*h/2+'px';
+    }
+    const bubble=document.getElementById('welcome-chat');
+    function chat(camera,guides,t,w,h){
+        bubble.hidden=!guides;
+        if(!guides) return;
+        const i=Number(t>=4.5);
+        const line=i?'Gael · Traje aloe para las cápsulas médicas.':'Iria · ¡Hola! Te muestro cómo funciona el refugio.';
+        if(bubble.textContent!==line) bubble.textContent=line;
+        const point=guides[i].group.position.clone();
+        point.y=1.88;
+        point.project(camera);
+        const margin=Math.min(126,w*.29);
+        bubble.style.left=Math.max(margin,Math.min(w-margin,(1+point.x)*w/2))+'px';
+        bubble.style.top=Math.max(84,(1-point.y)*h/2)+'px';
+    }
+    return {update,mark,chat,resize(layout){
+        reward.style.left=layout.center+'px';
+        reward.style.top=layout.height*.74+'px';
+        reward.style.width=Math.min(398,layout.width*.94)+'px';
+    },hide(){
+        bubble.hidden=storm.hidden=reward.hidden=gauge.hidden=marker.hidden=true;
+        reward.replaceChildren();
+    }};
+}
+
+function welcomeAir(t){
+    const capsule=Astra.catalog['astra-oxygen-3'];
+    const low=.045;
+    return low+.67*(1-easePose(t/6.2))+capsule.seconds/150*easePose((t-6.7)/1.05);
+}
+
+function welcomeSwap(base,donor,part){
+    const next=donor.find(item=>item.armorPart===part);
+    return base.map(item=>item.armorPart===part?next:item);
+}
+
+function welcomeGreeting(guides,t,dt){
+    guides.forEach((guide,i)=>{
+        const x=i?2.23:-.23;
+        guide.group.position.set(x,.02,.22);
+        guide.x=guide.lastPosX=x;
+        guide.z=guide.lastPosZ=.22;
+        guide.standYaw=i?-2.12:-1.02;
+        guide.mesh.rotation.y=guide.standYaw;
+        updatePlayerAnimation(guide,dt);
+        const local=t-i*4.5;
+        const wave=easePose(local/.4)*(1-easePose((local-1.7)/.5));
+        const c=guide.character;
+        c.shoulderR.rotation.x+=wave*1.95;
+        c.elbowR.rotation.x+=wave*(.93+.48*Math.sin(local*10));
+        c.headG.rotation.z+=.06*Math.sin(t*6)*Number(local>0 && local<4.5);
+    });
+}
+
+// Los cortes omiten el tramo intermedio. La zancada usa la misma velocidad que la partida.
+function welcomePatrol(t,speed){
+    const segments=[[1,1,1,-3],[1,-3,-3,-1],[-3,-1,-3,1],[1,1,5,-1],[5,-1,5,1],[5,1,1,1]];
+    const after=t>=6.5;
+    const beat=6.5/3,local=(t%6.5)/beat;
+    const [x,z,a,b]=segments[(after?3:0)+Math.min(2,Math.floor(local))];
+    const duration=Math.hypot(a-x,b-z)/speed,age=(local%1)*beat-duration;
+    const f=Math.min(1,1+age/duration);
+    return {x:x+(a-x)*f,z:z+(b-z)*f,age,work:age>=0 && (a!==1 || b===-3)};
+}
+
+// Un combate continuo. El jugador retrocede al recibir el golpe y deja atrás el área marcada.
+function welcomeDuel(time,mechanics){
+    const period=10.6;
+    const cycle=Math.floor(time/period),t=time-cycle*period;
+    const mechanic=mechanics[cycle%mechanics.length];
+    const start=2.35,end=start+mechanic.duration;
+    const arc=2*Math.PI/3,angle=cycle*arc;
+    const point=a=>({x:1+3.85*Math.cos(a),z:19+3.85*Math.sin(a)});
+    const recoil=.19*easePose((t-1.78)/.42);
+    const escape=easePose((t-2.54)/2.24);
+    const player=point(angle+recoil+1.35*escape+(arc-1.54)*easePose((t-5.6)/4.95));
+    const close=easePose(t/1.58);
+    const chase=easePose((t-end)/(period-end));
+    const enemy=point(angle-1.18+.9*close+(arc-.9)*chase);
+    const origin=point(angle-.28),aim=point(angle+.19);
+    const center=mechanic.shape==='target'?aim:origin;
+    const area={...mechanic,...center,angle:Math.atan2(aim.x-origin.x,aim.z-origin.z),
+        originX:origin.x,originZ:origin.z,impactSound:'none'};
+    const action=t<1.5?'Run':t<start?'Punch':t<end-.35?'Idle':t<end+.33?'Punch':'Run';
+    return {player,enemy,area,action,cycle,hit:t>=1.78 && t<2.08,warning:t>=start && t<end,impact:t>=end};
+}
+
+function welcomeCombat(scene,heightAt){
+    const effects=[],beams=[],charging=new Map();
+    const preview={scene,heightAt,effects,charging};
+    const keys=names=>Object.keys(names).filter(k=>k!=='none');
+    const shots=keys(missileNames),charges=keys(chargeNames),impacts=keys(impactNames),bodies=keys(bodyStyles);
+    const rounds=Array.from({length:Math.max(shots.length,charges.length,impacts.length,bodies.length)},(_,i)=>({
+        missile:shots[i%shots.length],impactFx:impacts[i%impacts.length],
+        style:charges[i%charges.length],bodyFx:bodies[i%bodies.length]
+    }));
+    let missile,zone,origin,lastShot,lastImpact,lastHit;
+    function clear(){
+        updateVisuals(effects,Infinity);
+        updateSpawnEffects(scene,beams,Infinity);
+        for(const mesh of charging.values()) disposeVisual(mesh);
+        charging.clear();
+        if(preview.player){
+            preview.player.charge=null;
+            preview.player.syncedAim=null;
+            preview.player.standYaw=null;
+            preview.player.rangedAt=0;
+        }
+        if(missile) disposeVisual(missile);
+        if(zone) disposeVisual(zone);
+        missile=zone=origin=lastShot=lastImpact=lastHit=null;
+    }
+    function fire(player,duel,time,now){
+        const index=Math.floor(time/2.65),t=time-index*2.65;
+        const {style,impactFx,bodyFx,missile:kind}=rounds[index];
+        const {enemy,area,cycle}=duel;
+        preview.now=now;
+        preview.player=player;
+        const yaw=Math.atan2(player.z-enemy.z,enemy.x-player.x);
+        player.syncedAim={yaw};
+        player.standYaw=yaw;
+        if(duel.hit && lastHit!==cycle){
+            lastHit=cycle;
+            groundImpact({x:player.x,z:player.z,radius:.7,impactFx:'fracture',impactSound:'none'},preview);
+        }
+        if(duel.warning && !zone){
+            zone=castZoneMesh(area,heightAt);
+            scene.add(zone);
+        }
+        if(duel.impact && lastImpact!==cycle){
+            lastImpact=cycle;
+            if(zone) disposeVisual(zone);
+            zone=null;
+            groundImpact(area,preview);
+        }
+        if(lastShot!==index){
+            lastShot=index;
+            player.charge={start:now,end:now+830,style,impactFx,ranged:true};
+            // Las estelas de desplazamiento sólo acompañan un movimiento real.
+            if(bodyFx!=='trail') showBodyEffect({...enemy,originX:player.x,originZ:player.z,bodyFx,at:now,bodyMs:1150},preview);
+        }
+        if(t>=.83 && player.charge){
+            player.charge=null;
+            player.rangedAt=serverNow();
+            origin={originX:player.x,originZ:player.z};
+            missile=makeMissile(kind);
+            scene.add(missile);
+        }
+        updateCastEffects(preview);
+        if(!missile) return;
+        const target={...enemy,...origin,shape:'circle',radius:1.34,projectilePath:'straight',impactFx,impactSound:'none'};
+        flyVisual(missile,target,Math.min(1,(t-.83)/.74),heightAt);
+        if(t>=1.57){
+            disposeVisual(missile);
+            missile=null;
+            groundImpact(target,preview);
+        }
+    }
+    function attack(player,t,dt,now){
+        preview.player=player;
+        const c=player.character;
+        const strike=1.5;
+        if(!c.cannon && !c.staff){
+            if(t>=strike && t-dt<strike){
+                player.syncedPunch=serverNow();
+                player.syncedPunchDur=.88;
+                player.syncedPunchSide='R';
+            }
+            return;
+        }
+        if(t>=.64 && t<strike) player.charge={ranged:true,end:serverNow()+120};
+        if(t>=strike && t-dt<strike){
+            player.charge=null;
+            player.rangedAt=serverNow();
+            missile=makeMissile(c.cannon?'disc':'orb');
+            scene.add(missile);
+        }
+        if(!missile) return;
+        const target={x:1,z:4.4,originX:1,originZ:1,projectilePath:'straight',impactSound:'none',
+            impactFx:c.cannon?'storm':'pulse',radius:.85};
+        const f=(t-strike)/.59;
+        flyVisual(missile,target,Math.min(1,f),()=>0);
+        if(f>=1){
+            disposeVisual(missile);
+            missile=null;
+            groundImpact(target,{scene,effects,now,heightAt:()=>0});
+        }
+    }
+    return {clear,fire,attack,effects,beams,rounds};
 }

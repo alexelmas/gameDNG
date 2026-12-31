@@ -1166,6 +1166,11 @@
                     <div id="character-status" role="status"></div>
                 </div>
                 <section id="welcome-scene" hidden aria-label="Bienvenida a PBE Dungeons">
+                    <div id="welcome-mission" class="quest-marker" hidden>!</div>
+                    <div id="welcome-chat" hidden></div>
+                    <div id="welcome-storm" hidden></div>
+                    <meter id="welcome-air" aria-label="Oxígeno" min="0" max="1" low=".22" high=".55" optimum="1" hidden></meter>
+                    <div id="welcome-reward" hidden></div>
                     <aside id="welcome-releases" aria-label="Notas de versión"></aside>
                     <div id="welcome-links" aria-label="Próximamente">
                         <button disabled>Donar · Próximamente</button>
@@ -1174,7 +1179,7 @@
                     </div>
                     <div id="welcome-tip"><div id="welcome-armor" aria-label="Armaduras destacadas"></div><b>TIPS</b><span id="welcome-tip-text"></span></div>
                     <canvas id="welcome-sky"></canvas>
-                    <canvas id="welcome-party" aria-label="Grupo en marcha"></canvas>
+                    <canvas id="welcome-party" aria-label="Refugio, construcciones, criaturas y equipo"></canvas>
                 </section>
                 <section id="character-inventory">
                     <h3>EQUIPAMIENTO</h3>
@@ -15553,8 +15558,8 @@ function findTilePath(start, goal) {
         let spawnEffects = [];
 
         // Materializacion tipo abduccion: haz desde el cielo + anillo en el suelo.
-        function spawnSpawnEffect(x, y, z) {
-            if (!scene) return;
+        function spawnSpawnEffect(x, y, z, target=scene, effects=spawnEffects, now=performance.now()) {
+            if (!target) return;
             const beam = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.7, 1.1, 9, 24, 1, true),
                 new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
@@ -15562,32 +15567,31 @@ function findTilePath(start, goal) {
             beam.position.set(Number(x) || 0, (Number(y) || 0) + 4.5, Number(z) || 0);
             beam.renderOrder = 26;
             beam.raycast = function () {};
-            scene.add(beam);
+            target.add(beam);
             const ring = new THREE.Mesh(
                 new THREE.RingGeometry(0.85, 1.0, 40),
                 new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
             );
             ring.geometry.rotateX(-Math.PI / 2);
-            ring.position.set(Number(x) || 0, terrainHeightAt(Number(x) || 0, Number(z) || 0) + 0.06, Number(z) || 0);
+            ring.position.set(Number(x) || 0, (Number(y) || 0) + 0.06, Number(z) || 0);
             ring.renderOrder = 25;
             ring.raycast = function () {};
-            scene.add(ring);
-            spawnEffects.push({ beam: beam, ring: ring, born: performance.now() });
+            target.add(ring);
+            effects.push({ beam: beam, ring: ring, born: now });
         }
 
-        function updateSpawnEffects() {
-            const now = performance.now();
-            for (let i = spawnEffects.length - 1; i >= 0; i--) {
-                const e = spawnEffects[i];
+        function updateSpawnEffects(target=scene, effects=spawnEffects, now=performance.now()) {
+            for (let i = effects.length - 1; i >= 0; i--) {
+                const e = effects[i];
                 const t = (now - e.born) / 1200;
                 if (t >= 1) {
-                    scene.remove(e.beam);
-                    scene.remove(e.ring);
+                    target.remove(e.beam);
+                    target.remove(e.ring);
                     e.beam.geometry.dispose();
                     e.beam.material.dispose();
                     e.ring.geometry.dispose();
                     e.ring.material.dispose();
-                    spawnEffects.splice(i, 1);
+                    effects.splice(i, 1);
                 } else {
                     e.beam.material.opacity = (1 - t) * 0.55;
                     const bs = 1 - t * 0.6;

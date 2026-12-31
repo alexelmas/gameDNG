@@ -303,20 +303,20 @@ function commitInventory(updates, success, message='No se pudo guardar.', cost=0
 
 // Los mapas guardan la clave estable. El catálogo y el terreno usan el mismo dibujo.
 const floorCatalog = new Map([
-    ['losa',     {name:'Losa gris',  base:'#969997', wallHeight:0.64, block:[128,128]}],
+    ['losa',     {name:'Losa gris',  base:'#969997', block:[128,128]}],
     ['pradera',{name:'Pradera sintética',base:'#65ce36',grass:['#33992b','#5ad637','#91ed43','#c0f550']}],
     ['estepa',{name:'Estepa solar',base:'#99bd3e',grass:['#669829','#aaca38','#d4e650','#ffe46b']}],
     ['musgo',{name:'Musgo de reactor',base:'#28bc75',grass:['#138352','#26c575','#4be889','#a2ffad']}],
     ['puerta',{name:'Puerta de contención',base:'#36404a',gate:true}],
-    ['caliza',   {name:'Caliza',     base:'#baa98e', wallHeight:0.68, block:[64,64]}],
-    ['pizarra',  {name:'Pizarra',    base:'#606a76', wallHeight:0.6, block:[128,32], offset:true}],
-    ['adoquin',  {name:'Adoquín',    base:'#857970', wallHeight:0.65, block:[64,32], offset:true}],
-    ['basalto',  {name:'Basalto',    base:'#515356', wallHeight:0.76, block:[32,32]}],
-    ['nexo',     {name:'Nexo',       base:'#374653', wallHeight:0.72, light:'#75dce0'}],
-    ['muelle',   {name:'Muelle',     base:'#494b4e', wallHeight:0.62, light:'#f1b767'}],
-    ['pulso',    {name:'Pulso',      base:'#39384a', wallHeight:0.7, light:'#ba9cd6'}],
-    ['circuito', {name:'Circuito',   base:'#354748', wallHeight:0.66, light:'#7cd5b3'}],
-    ['blindaje', {name:'Blindaje',   base:'#515864', wallHeight:0.8, light:'#c3d6e8'}]
+    ['caliza',   {name:'Caliza',     base:'#baa98e', block:[64,64]}],
+    ['pizarra',  {name:'Pizarra',    base:'#606a76', block:[128,32], offset:true}],
+    ['adoquin',  {name:'Adoquín',    base:'#857970', block:[64,32], offset:true}],
+    ['basalto',  {name:'Basalto',    base:'#515356', block:[32,32]}],
+    ['nexo',     {name:'Nexo',       base:'#374653', light:'#75dce0'}],
+    ['muelle',   {name:'Muelle',     base:'#494b4e', light:'#f1b767'}],
+    ['pulso',    {name:'Pulso',      base:'#39384a', light:'#ba9cd6'}],
+    ['circuito', {name:'Circuito',   base:'#354748', light:'#7cd5b3'}],
+    ['blindaje', {name:'Blindaje',   base:'#515864', light:'#c3d6e8'}]
 ]);
 
 function drawFloorTile(tile) {

@@ -45,7 +45,7 @@ function traceSight(origin, range, boxes, cell, floor, count = 1024) {
     return {x,z,distances,walls,visible};
 }
 
-function createDungeonSight(baseRange) {
+function createDungeonSight(baseRange,previewTiles,previewBoxes=[]) {
     let range=baseRange;
     function setBonus(extra){
         const next=baseRange+Math.round(extra*10)/10;
@@ -97,13 +97,13 @@ function createDungeonSight(baseRange) {
     }
 
     function update(me) {
-        if(globalThis.Expedition?.exterior){field=null;dirty=true;return;}
+        if(!previewTiles && globalThis.Expedition?.exterior){field=null;dirty=true;return;}
         if (!me) { field = null; radius.value = 0; return; }
         const now = performance.now();
         if (field && !dirty && (now-last < 33 || (me.x === field.x && me.z === field.z))) return;
         last = now;
         dirty = false;
-        field = traceSight(me,range,obstacles(me),CELL_SIZE,(x,z)=>floorTiles[tileKey(x,z)]);
+        field = traceSight(me,range,previewTiles?previewBoxes:obstacles(me),CELL_SIZE,(x,z)=>(previewTiles || floorTiles)[tileKey(x,z)]);
         center.value.set(field.x,field.z);
         radius.value = range;
         const half = size/2;
@@ -154,7 +154,7 @@ function createDungeonSight(baseRange) {
             for (const node of hidden) node.visible = true;
         }
     }
-    return {update,setBonus,shadeFloor,shadeObject,visible,seen,render,invalidate(){dirty=true;}};
+    return {update,setBonus,shadeFloor,shadeObject,visible,seen,render,dispose(){texture.dispose();},invalidate(){dirty=true;}};
 }
 
 // Las colisiones de construcción solo cambian cuando se modifica el mapa.

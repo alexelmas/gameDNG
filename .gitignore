@@ -1,4 +1,5 @@
-backups/
+backups/*
+!backups/welcome-retro.js
 *.zip
 __pycache__/
 node_modules/

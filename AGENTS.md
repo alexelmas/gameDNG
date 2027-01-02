@@ -4,6 +4,8 @@ Consultar este archivo antes de hacer cualquier cambio en el proyecto.
 
 ## Principios
 
+- **Cambios locales:** cuando se pida revisar o trabajar en los cambios pendientes del juego, leer `.local/changes.json`. Elegir como máximo cinco pendientes por pedido, primero por prioridad (Alta, Media, Baja) y luego por id, salvo indicación del usuario. Verificar los resultados y marcar solo lo completado con `done: true`. Conservar las altas y ediciones del administrador, registrar lo realizado en `RELEASE.md` y resumir lo hecho y lo pendiente. No publicar ni subir la lista a Firebase.
+
 - **Registro de cambios:** anotar cada cambio del juego en `RELEASE.md` bajo «Pendiente de publicación».
 
 - **Simplicidad primero:** esto es un sandbox para experimentar conceptos. Preferir siempre la solución más simple, limpia y mantenible.

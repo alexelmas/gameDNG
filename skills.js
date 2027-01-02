@@ -10,7 +10,7 @@ globalThis.skillKit=(()=>{
             ['magicHit','Daño mágico'],...timed('magicDot','Daño mágico en el tiempo',true,0)],
         'Contagio':[['spreadCount','Objetivos adicionales'],['spreadRange','Distancia máxima (m)',4],
             ['spreadLoss','Pérdida de intensidad (%)',30,0,100]],
-        'Curación y beneficios':[['heal','Curación instantánea'],...timed('physicalResist','Resistencia física'),
+        'Curación y beneficios':[['heal','Curación instantánea'],...timed('shield','Escudo',false,0),...timed('physicalResist','Resistencia física'),
             ...timed('magicResist','Resistencia mágica'),...timed('regen','Regeneración de vida',true),
             ...timed('energyRegen','Regeneración de energía',true)],
         'Movimiento y control':[...timed('moveSpeed','Velocidad de movimiento (%)',false,-100),
@@ -163,7 +163,7 @@ globalThis.skillKit=(()=>{
         if(d.interrupt) lines.push('Interrumpe el lanzamiento del objetivo');
         return lines.join('\n');
     }
-    const benefits=['heal','physicalResist','magicResist','regen','energyRegen','moveSpeed','castSpeed'];
+    const benefits=['heal','shield','physicalResist','magicResist','regen','energyRegen','moveSpeed','castSpeed'];
     const hostile=d=>d.damage>0 || d.physicalHit>0 || d.magicHit>0 || d.physicalDot>0 || d.magicDot>0 || d.interrupt || d.silence ||
         ['physicalResist','magicResist','regen','energyRegen','moveSpeed','castSpeed'].some(k=>d[k]<0);
     const stunned=id=>getActiveEffectsFor(id,'enemy').some(e=>e.stun>0 && serverNow()<Number(e.startedAt)+Number(e.stun));
@@ -452,7 +452,20 @@ globalThis.skillKit=(()=>{
             const roll=rollPlayerDamage(myId,d[type+'Hit'],type);
             hit(p,type,roll.amount*factor,{crit:roll.crit,silent,impactSoundVolume});
         }
-        restore(p,d.heal*factor,silent,impactSoundVolume);
+        if(d.shield>0 && targetType==='player'){
+            // Una sola transacción para proteger y curar incluso con la vida al máximo.
+            const key=effectKey(myId,d.id,'shield');
+            let gain=0;
+            db.ref('players/'+p.id).transaction(cur=>{
+                if(!(cur?.health>0) || cur.revivedAt>launched) return;
+                const next=shieldChange(cur,now,0,key,d.shield*factor,d.shieldSeconds===unlimited?0:d.shieldSeconds);
+                gain=Math.min((d.heal||0)*factor,Math.max(0,(p.maxHealth||cur.health)-cur.health));
+                next.health+=gain;
+                return next;
+            },undefined,false).then(result=>{
+                if(result?.committed && gain) publishDamageNumber(p.x,(p.y||0)+.4,p.z,'+'+gain,'#7dffb0',{heal:true,silent,impactSoundVolume});
+            }).catch(error=>console.warn('No se confirmó el escudo',error));
+        }else restore(p,d.heal*factor,silent,impactSoundVolume);
         const patch={};
         if(d.cleanse && targetType==='player'){
             for(const [id,ef] of Object.entries(effects||{})){

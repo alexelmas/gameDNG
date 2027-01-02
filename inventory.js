@@ -19,7 +19,15 @@ function starterActionBar(characterId,role,catalog) {
     const spells=Object.entries(catalog)
         .filter(([,d])=>d?.kind==='skill' && d.skillRole && canUseSpell(d,player))
         .sort(([,a],[,b])=>a.unlockLevel-b.unlockLevel || a.name.localeCompare(b.name));
-    const slots=spells.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
+    // Respetar el Golpe configurado en el catálogo si ya existe.
+    const melee=spells.find(([id,d])=>id!=='astra-golpe' && (d.punch || /^golpe\b/i.test(d.name)));
+    const charge=spells.find(([id,d])=>id==='astra-carga' || d.targetMode==='charge' || /^arremetida$/i.test(d.name));
+    const preferred=role==='tanque' ? [melee?.[0] || 'astra-golpe',charge?.[0]] :
+        role==='healer' ? ['astra-pulso-vital','astra-amparo'] : [];
+    const priority=id=>preferred.includes(id)?preferred.indexOf(id):2;
+    const ordered=spells.filter(([id])=>!melee || id!=='astra-golpe')
+        .sort(([a],[b])=>priority(a)-priority(b));
+    const slots=ordered.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
     return packActionBar(characterId,slots,{});
 }
 

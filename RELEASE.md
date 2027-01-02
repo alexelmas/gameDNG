@@ -2,6 +2,8 @@
 
 ## Pendiente de publicación
 
+- Los personajes nuevos tienen al menos dos poderes asignados. El tanque empieza con Golpe en Q y Arremetida en W. El healer hace daño mágico y recupera vida al acertar Disparo vital (Q). Amparo (W) lo cura y le da un escudo temporal.
+
 - Al completar el primer Catalizador termina la fase de fabricación. Iria acompaña al jugador por la escotilla, lo ayuda a combatir en el desierto y le explica cómo controlar el oxígeno.
 - La primera expedición guiada incluye un cofre cercano, el regreso al refugio y el traslado del botín a la bolsa. Iria se despide al terminar.
 

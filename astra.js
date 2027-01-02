@@ -305,6 +305,17 @@ const Astra = (() => {
         }
         return {vision,heal};
     }
+    function initialSkill(id,name,skillRole,params){
+        catalog[id]={id,defId:id,name,kind:'skill',skillRole,creatorId:'system',category:'Combate',
+            published:true,shopListed:false,unlockLevel:1,skillVersion:2,castTime:0,energyCost:0,
+            targetMode:'target',projectileFx:'none',chargeFx:'none',impactFx:'pulse',aimAngle:90,...params};
+    }
+    initialSkill('astra-golpe','Golpe','tanque',{range:2,physicalHit:16,damage:16,
+        approach:true,meleeAnimation:true,cooldown:.7});
+    initialSkill('astra-pulso-vital','Disparo vital','healer',{range:12,magicHit:18,damage:18,
+        heal:5,projectileFx:'leaf',projectilePath:'straight',speed:18,impactFx:'bloom',cooldown:1.2});
+    initialSkill('astra-amparo','Amparo','healer',{targetMode:'self',range:1,heal:40,
+        shield:25,shieldSeconds:6,impactFx:'bloom',bodyFx:'energy',bodySeconds:6,cooldown:18});
     const id = 'astra-carga';
     catalog[id] = {id,defId:id,name:'Arremetida',kind:'skill',creatorId:'system',category:'Combate',
         skillRole:['tanque','caster','healer'],unlockLevel:1,published:true,shopListed:false,

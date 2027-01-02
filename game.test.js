@@ -6599,6 +6599,50 @@ test('Caja exterior: doble clic, cerrar, reabrir y recoger todo sin duplicar',()
     assert.ok(nodes['salvage-panel'].hidden && trip.opened.has('k'));
 });
 
+test('Cada clase empieza con dos teclas activas. Golpe va en Q y Arremetida en W',()=>{
+    const src=read('inventory.js'),{catalog}=require('./astra.js');
+    const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',
+        {barKey:k=>k,canUseSpell:(d,p)=>!d.passive && rules.spellUnlocked(d,p)});
+    const first=(role,defs=catalog)=>Object.values(starter('p',role,defs).slots).slice(0,2).map(slot=>{
+        assert.ok(!defs[slot.defId].passive && rules.spellUnlocked(defs[slot.defId],{role,level:1}));
+        return [slot.key,slot.defId];
+    });
+    assert.deepEqual(first('tanque'),[['q','astra-golpe'],['w','astra-carga']]);
+    assert.deepEqual(first('healer'),[['q','astra-pulso-vital'],['w','astra-amparo']]);
+    assert.deepEqual(first('caster').map(([key])=>key),['q','w']);
+    const custom={...catalog,hit:{...catalog['astra-golpe'],id:'hit',name:'Golpe básico'}};
+    assert.deepEqual(first('tanque',custom),[['q','hit'],['w','astra-carga']]);
+});
+
+test('Healer: el impacto cura al tirador. Amparo cura hasta el máximo y absorbe daño por seis segundos',()=>{
+    const {catalog}=require('./astra.js'),timers=[],hits=[];
+    const me={id:'me',health:30,maxHealth:70,x:0,z:0},mob={id:'mob',health:100,x:9,z:0};
+    const ctx=vm.createContext({myId:'me',players:{me},enemies:{mob},effects:{},scene:null,sight:null,
+        Expedition:{outside:true},serverNow:()=>1000,cooldowns:{},setTimeout:fn=>timers.push(fn),
+        rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:n=>n,damageEnemyById:(id,n)=>hits.push([id,n]),
+        db:{ref:path=>({set(){},transaction:async fn=>{
+            if(path==='players/me/health') me.health=fn(me.health)??me.health;
+            else {assert.equal(path,'players/me');Object.assign(me,fn(me));}
+            return {committed:false};
+        }})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const shoot=()=>ctx.skillKit.fire(catalog['astra-pulso-vital'],{attack:true,id:'mob'});
+    shoot();
+    assert.equal(me.health,30);
+    timers.shift()();
+    assert.deepEqual(hits,[['mob',18]]);
+    assert.equal(me.health,35);
+    shoot();mob.health=0;timers.shift()();
+    assert.equal(me.health,35);
+    ctx.skillKit.fire(catalog['astra-amparo'],{attack:false});
+    assert.equal(me.health,70);
+    assert.equal(me.shield,25);
+    assert.equal(ctx.shieldChange(me,6999,30).health,65);
+    assert.equal(ctx.shieldChange(me,7000,30).health,40);
+    ctx.skillKit.fire(catalog['astra-amparo'],{attack:false});
+    assert.equal(me.shield,25);
+});
+
 test('Personaje nuevo recibe en Q W E los primeros hechizos activos de su lista',()=>{
     const src=read('inventory.js');
     const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',

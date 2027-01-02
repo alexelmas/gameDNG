@@ -1831,7 +1831,7 @@
         const ROLE_DESCRIPTIONS = {
             tanque: 'Más vida y defensa; menos daño.',
             caster: 'Mucho más daño mágico; poca vida y defensa.',
-            healer: 'Resistente, con poco daño físico. La curación viene de las skills.'
+            healer: 'DPS mágico. Sus disparos le devuelven vida y Amparo lo cura y protege.'
         };
         const ROLE_STAT_FIELDS = [
             ['health', 'Vida', 1, 10000, 1],
@@ -1843,7 +1843,7 @@
         const DEFAULT_ROLE_STATS = {
             tanque: { health: 150, physicalDamage: 0, magicDamage: 0, physicalDefense: 20, magicDefense: 20 },
             caster: { health: 70, physicalDamage: 10, magicDamage: 40, physicalDefense: 0, magicDefense: 0 },
-            healer: { health: 120, physicalDamage: 5, magicDamage: 0, physicalDefense: 10, magicDefense: 15 }
+            healer: { health: 70, physicalDamage: 10, magicDamage: 40, physicalDefense: 0, magicDefense: 0 }
         };
         let ROLE_STATS = JSON.parse(JSON.stringify(DEFAULT_ROLE_STATS));
         let pendingRole = 'tanque';

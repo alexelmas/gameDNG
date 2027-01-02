@@ -183,7 +183,7 @@ const Astra = (() => {
         [16,'Caja reforzada',25,[[plate,2],[fiber,2],[coil]]],
         [32,'Caja de carga',50,[[plate,4],[servo,2],[chip],[cell]]]
     ]){
-        const id=item('caja-'+slots,name,'Cajas','Almacenamiento de '+slots+' espacios. Colocala en el suelo para guardar objetos.',
+        const id=item('caja-'+slots,name,'Cajas','Almacenamiento de '+slots+' espacios. Colócala en el suelo para guardar objetos.',
             {containerSlots:slots,price,stackable:false,gridWidth:1,published:true,shopListed:true});
         recipe(id,name+' · '+slots+' espacios',inputs,slots===8?1:slots===16?3:5);
     }
@@ -196,9 +196,9 @@ const Astra = (() => {
     }
     for(const [utility,name,lore,inputs] of [
         ['switch','Interruptor general','Enciende recolectores y reanuda trabajos propios de la sala. También permite pausarlos.',[[coil],[plate],[chip]]],
-        ['restart','Relé de autoencendido','Reanuda tus máquinas tras un corte de energía. Elegí la carga necesaria desde el módulo. Las pausas manuales se respetan.',[[coil],[chip],[cell]]],
-        ['regulator','Regulador de consumo','Cambiá la velocidad de las máquinas sin perder progreso. Ajustá entre −20 % y +20 %. Cada mejora amplía el rango y reduce el paso.',[[coil],[cell],[plate]]],
-        ['stabilizer','Estabilizador de energía','Desconecta las máquinas por etapas al bajar del 20 % de energía. Elegí hasta tres prioridades.',[[chip,3],[cell,2],[coil,3],[plate,2]]],
+        ['restart','Relé de autoencendido','Reanuda tus máquinas tras un corte de energía. Elige la carga necesaria desde el módulo. Las pausas manuales se respetan.',[[coil],[chip],[cell]]],
+        ['regulator','Regulador de consumo','Cambia la velocidad de las máquinas sin perder progreso. Ajusta entre −20 % y +20 %. Cada mejora amplía el rango y reduce el paso.',[[coil],[cell],[plate]]],
+        ['stabilizer','Estabilizador de energía','Desconecta las máquinas por etapas al bajar del 20 % de energía. Elige hasta tres prioridades.',[[chip,3],[cell,2],[coil,3],[plate,2]]],
         ['siphon','Antena de absorción','Extrae 0,18 de energía/s de un único enemigo a 6 m. Cada enemigo alimenta una sola antena.',[[core,5],[lens,4],[coil,6],[cell,4],[chip,4]]]
     ]){
         const id=item('red-'+utility,name,'Tecnología',lore,{utility,stackable:false,gridWidth:1});
@@ -219,7 +219,7 @@ const Astra = (() => {
     recipe('astra-recicladora','Recicladora de arco',[[servo,4],[plate,4],[chip,2],[valve,2]],2);
     recipe('astra-mod-forja','Impresora 3D · Forja de arco',[[core,2],[lens,3],[chip,4],[plate,5],[servo,2]],3);
     for(const [code,name,description,range,sightBonus,healing,inputs] of [
-        ['faro','Faro de ámbar','Neón regulable. Hacé clic para cambiar el color.',6,0,0,[[lens],[coil],[cell]]],
+        ['faro','Faro de ámbar','Neón regulable. Haz clic para cambiar el color.',6,0,0,[[lens],[coil],[cell]]],
         ['tubo','Tubo de suero','Regenera 3 de vida por segundo a 4 m. No se acumula.',4,0,3,[[aloe,3],[filter],[valve],[cell]]],
         ['aurora','Baliza aurora','Regenera 2 de vida por segundo a 5 m. No se acumula.',5,0,2,[[core],[lens,2],[filter,2],[cell,2],[fiber]]]
     ]){
@@ -253,7 +253,7 @@ const Astra = (() => {
             {category:'Restos raros',minLevel:1,maxLevel:30,chance:35});
     }
     for(const [code,name,description,inputs] of [
-        ['airlock','Escotilla de seguridad','Soltala en el desierto, pegada a una pared. Incluye su propia loseta exterior. Entrá a la cámara y esperá 10 segundos para explorar.',[[plate,3],[filter,2],[components[0]]]],
+        ['airlock','Escotilla de seguridad','Suéltala en el desierto, pegada a una pared. Incluye su propia loseta exterior. Entra a la cámara y espera 10 segundos para explorar.',[[plate,3],[filter,2],[components[0]]]],
         ['relay','Controlador de recolección','Coordina de dos a cuatro recolectores del mismo recurso y permite retirar a distancia.',[[coil,2],[chip,2],[components[2]]]]
     ]){
         const id=item('red-'+code,name,'Tecnología',description,{utility:code,stackable:false,noHitbox:code==='airlock',gridWidth:1});
@@ -310,6 +310,10 @@ const Astra = (() => {
             published:true,shopListed:false,unlockLevel:1,skillVersion:2,castTime:0,energyCost:0,
             targetMode:'target',projectileFx:'none',chargeFx:'none',impactFx:'pulse',aimAngle:90,...params};
     }
+    initialSkill('astra-pulso','Pulso','caster',{range:12,magicHit:18,damage:18,
+        projectileFx:'pulse',projectilePath:'straight',speed:18,cooldown:1.2});
+    initialSkill('astra-area-gelida','Área gélida','caster',{targetMode:'free',range:12,skillRadius:3,
+        magicHit:12,damage:12,moveSpeed:-30,moveSpeedSeconds:3,impactFx:'nova',cooldown:6});
     initialSkill('astra-golpe','Golpe','tanque',{range:2,physicalHit:16,damage:16,
         approach:true,meleeAnimation:true,cooldown:.7});
     initialSkill('astra-pulso-vital','Disparo vital','healer',{range:12,magicHit:18,damage:18,
@@ -405,13 +409,15 @@ const Astra = (() => {
         return Math.max(0,Math.min(capacity,Math.floor((Math.min(loc.pausedAt||now,loc.readyAt)-loc.stockAt)/loc.unitMs)));
     }
     const upgradeCost = (tier,battery=false) => battery ? 100*3**tier : 10*2**tier;
+    const regulatorCost=tier=>3*upgradeCost(tier);
     function upgrade(item,now) {
         const {tier=0,readyAt=now,startAt=readyAt-growthSeconds(item,tier)*1000}=item.location;
         if(controller(item)){
             if(!controller(item,tier+1)) return null;
             return {cost:[500,1500][tier],next:{tier:tier+1}};
         }
-        if(item.utility==='regulator' || item.battery || item.location.idle || item.location.unitMs) return {cost:upgradeCost(tier,item.battery),next:{tier:tier+1}};
+        if(item.utility==='regulator') return {cost:regulatorCost(tier),next:{tier:tier+1}};
+        if(item.battery || item.location.idle || item.location.unitMs) return {cost:upgradeCost(tier,item.battery),next:{tier:tier+1}};
         const next=cycle(item,now,tier+1);
         if (readyAt<=now) {
             // La tanda madura sigue disponible con su rendimiento original.
@@ -434,7 +440,7 @@ const Astra = (() => {
             const entry = remaining.get(id);
             const count = entry?.stackCount || 1;
             if (!entry || id in changes || !Number.isSafeInteger(amount) || amount<1 || amount>count)
-                throw Error('Revisá los objetos seleccionados.');
+                throw Error('Revisa los objetos seleccionados.');
             changes[id] = count===amount ? null : count-amount;
             if (count===amount) remaining.delete(id);
             for (let i=0;i<amount;i++) {
@@ -457,6 +463,6 @@ const Astra = (() => {
         }
         return {changes,outputs,rewards};
     }
-    return {catalog,relics,weapons,components,npcs,npcCatalog,shopSpawn,recipes,machine,starterMachines,parts,harvests,craftGroup,auraAt,craftDuration,migrateHarvest,growthSeconds,harvestAmount,cycle,capacity,controller,linkedCollectors,boostPairs,boostPartner,productionFactor,unitTime,stock,upgrade,upgradeCost,salvage};
+    return {catalog,relics,weapons,components,npcs,npcCatalog,shopSpawn,recipes,machine,starterMachines,parts,harvests,craftGroup,auraAt,craftDuration,migrateHarvest,growthSeconds,harvestAmount,cycle,capacity,controller,linkedCollectors,boostPairs,boostPartner,productionFactor,unitTime,stock,upgrade,upgradeCost,regulatorCost,salvage};
 })();
 if (typeof module!=='undefined') module.exports=Astra;

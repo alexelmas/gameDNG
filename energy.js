@@ -4,7 +4,7 @@
 //   de las máquinas de esa sala y la regeneran sus baterías (más la base).
 // La cuenta guarda el saldo al cambiar la carga. No hace falta escribir cada segundo.
 const Energy = (() => {
-    const drain=1.25;
+    const drain=.625;
     const queuedJob=key=>key.startsWith('craft_') || key.startsWith('recycle_');
     const mode=pool=>!pool?.regulator?'Normal':pool.adjustment!=null?(pool.adjustment>0?'+':'')+pool.adjustment+'%':pool.sport?'Deporte':'Eco';
     const limits=(tier=0)=>{const n=Math.min(4,Math.max(0,tier));return {max:20+10*n,step:[10,5,4,2,1][n]};};
@@ -30,7 +30,9 @@ const Energy = (() => {
         const s=state?.character?state:normalize(state,room,Date.now());
         if (!s) return 0;
         if (!room) return s.character.regen||0;
-        return production(s.rooms?.[room],s.batteries?.[room],s.rooms?.[room]?.at);
+        const pool=s.rooms?.[room];
+        if(pool?.restartAt>pool?.at) return 0;
+        return production(pool,s.batteries?.[room],pool?.at);
     }
     function usage(pool,jobs=pool?.jobs||{}){
         const keys=Object.keys(jobs);
@@ -44,10 +46,11 @@ const Energy = (() => {
         const modules=(pool.controls||0)+active.size;
         return consumption(pool)*keys.length+modules*.01;
     }
-    function advancePool(pool,now,production) {
+    function advancePool(pool,now,production,shelter=false) {
         const jobs={...(pool.jobs||{})};
         let value=num(pool.value,0),at=num(pool.at,now);
-        if(!pool.waiting && !Object.keys(jobs).length){
+        let restartAt=pool.restartAt||0;
+        if(!restartAt && !pool.waiting && !Object.keys(jobs).length){
             value=Math.max(0,Math.min(pool.max,value+production*Math.max(0,now-at)/1000));
             return {...pool,jobs,value,at:Math.max(at,now)};
         }
@@ -57,6 +60,8 @@ const Energy = (() => {
         const waiting={...pool.waiting}, outages={...pool.outages};
         const target=pool.autoStart ? pool.max*pool.autoStart.percent/100 : 0;
         while(true){
+            // Durante el apagón tampoco cargan las baterías ni las antenas.
+            if(restartAt>at && now>at) at=Math.min(now,restartAt);
             for(const [key,end] of Object.entries(jobs)) if(!(end>at)) delete jobs[key];
             if(target>0 && value>=target){
                 for(const [key,stop] of Object.entries(waiting)){
@@ -86,6 +91,10 @@ const Energy = (() => {
             at=until;
             if(at===recharge) value=target;
             if(at===cut){
+                if(shelter && reserve===0){
+                    value=0;
+                    restartAt=at+4000;
+                }
                 const order=pool.priority||[];
                 const rank=key=>order.findIndex(id=>['grow_'+id,'craft_'+id,'recycle_'+id].includes(key));
                 const weight=k=>rank(k)<0?4:rank(k);
@@ -106,6 +115,8 @@ const Energy = (() => {
             }
         }
         const next={...pool,value,at,jobs};
+        if(restartAt>at) next.restartAt=restartAt;
+        else delete next.restartAt;
         if(Object.keys(waiting).length) next.waiting=waiting;
         else delete next.waiting;
         if(Object.keys(outages).length) next.outages=outages;
@@ -126,10 +137,11 @@ const Energy = (() => {
             rooms[room]={value:s.character.max,at:now,max:s.character.max,regen:s.character.regen,jobs:{}};
         const next={...s,character:advancePool(s.character,now,s.character.regen||0),rooms:{},batteries};
         for(const [id,pool] of Object.entries(rooms)){
+            const shelter=typeof Dungeon!=='undefined' && Dungeon.isLobby(id);
             let p=pool;
             if(pool.linkUntil>pool.at && pool.linkUntil<now)
-                p=advancePool(pool,pool.linkUntil,production(pool,batteries[id],pool.at));
-            next.rooms[id]=advancePool(p,now,production(p,batteries[id],p.at));
+                p=advancePool(pool,pool.linkUntil,production(pool,batteries[id],pool.at),shelter);
+            next.rooms[id]=advancePool(p,now,production(p,batteries[id],p.at),shelter);
         }
         return next;
     }
@@ -166,8 +178,42 @@ const Energy = (() => {
 })();
 
 let powerState=null, powerOwner=null, powerRef=null, roomPowerReady=false;
-let nextPowerFrame=0, lastEnergySent='';
+let nextPowerFrame=0, lastEnergySent='', deficitRoom=null;
 let legacyPowerRoom=null;
+let lightCharge=1, lightingRoom=null, restoringSince=null;
+function updateShelterCharge(room,pool){
+    const wasOn=lightCharge>0;
+    lightCharge=pool.max>0?Math.min(1,Math.max(0,pool.value/pool.max)):1;
+    const on=lightCharge>0;
+    if(lightingRoom!==room || globalThis.Expedition?.active || typeof Dungeon==='undefined' || !Dungeon.isLobby(room)){
+        restoringSince=null;
+    }else if(on!==wasOn){
+        restoringSince=on?performance.now():null;
+        globalThis.gameAudio?.play(on?'powerOn':'powerOff');
+    }
+    lightingRoom=room;
+}
+// Dos intentos breves del relé antes de recuperar la luz de manera progresiva.
+function shelterFade(now){
+    if(!Dungeon.isLobby(activeDungeonId) || globalThis.Expedition?.exterior) return 1;
+    if(lightCharge===0) return 0;
+    if(restoringSince===null) return 1;
+    const ms=now-restoringSince;
+    if(ms<950){
+        const pulse=ms<290?ms/200:(ms-305)/230;
+        return pulse>=0 && pulse<1 ? .68*Math.sin(Math.PI*pulse)**2 : 0;
+    }
+    const t=Math.min(1,(ms-950)/1200);
+    if(t===1) restoringSince=null;
+    return t*t*(3-2*t);
+}
+function shelterLightsOn(){
+    return lightCharge>0 || !Dungeon.isLobby(activeDungeonId);
+}
+function shelterAmbient(){
+    if(!Dungeon.isLobby(activeDungeonId) || globalThis.Expedition?.exterior) return 1;
+    return lightCharge;
+}
 function currentRoomPower(){
     return powerState?.rooms?.[activeDungeonId];
 }
@@ -178,6 +224,9 @@ function connectEnergy(legacyRoom=null){
     powerState=null;
     roomPowerReady=false;
     lastEnergySent='';
+    deficitRoom=null;
+    lightCharge=1;
+    lightingRoom=restoringSince=null;
     powerRef=db.ref('playerInventoryState/'+owner+'/energy');
     powerRef.on('value',snap=>{
         if(owner!==myId) return;
@@ -254,7 +303,7 @@ function checkRoomPower(now,force=false){
         const message=pool.stabilizer && Object.values(pool.outages).some(o=>o.at) && pool.value>0 ?
             'El estabilizador pausó una máquina para conservar energía.' : pool.waiting ? 'Sin energía. Reencendido al '+pool.autoStart.percent+' %.' :
             pool.autoStart ? 'Se reanudó la producción automática.' : 'Se agotó la energía. Las máquinas quedaron en pausa.';
-        showToast(message,'info');
+        if(!globalThis.Expedition?.active) showToast(message,'info',true);
     },()=>showToast('No se pudo guardar la pausa por falta de energía.')).finally(()=>{
         savingOutage=false;
     });
@@ -365,6 +414,7 @@ function updateEnergy(){
     const s=Energy.advance(powerState,now,room,legacyPowerRoom), me=players[myId];
     trackPassiveEnergy(me,s.character,now);
     const roomPool=s.rooms[room];
+    updateShelterCharge(room,roomPool);
     // Barra del personaje: bolsillo de spells. Contador junto al dinero: sala actual.
     const energy=Math.floor(s.character.value), maxEnergy=s.character.max;
     me.energy=energy;
@@ -373,6 +423,9 @@ function updateEnergy(){
     updateHealthBar(me);
     const key=energy+'/'+maxEnergy;
     const rate=Energy.generation(s,room)-Energy.usage(roomPool);
+    const deficit=rate < -1e-9 && Dungeon.isLobby(room);
+    if(deficit && deficitRoom!==room && !globalThis.Expedition?.active) showToast('Déficit de energía en el refugio. El consumo supera la generación.', 'info',true);
+    deficitRoom=deficit?room:null;
     const label=(roomPool.regulator?Energy.percent(roomPool)+'% ':'')+'⚡ '+(roomPool.value>0 && roomPool.value<1?'<1':Math.floor(roomPool.value))+'/'+roomPool.max+'  '+(rate>=0?'+':'')+Number(rate.toFixed(2))+'/s';
     const hud=document.getElementById('energy-count');
     if(hud.textContent!==label) hud.textContent=label;

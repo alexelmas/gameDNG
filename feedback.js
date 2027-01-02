@@ -26,7 +26,7 @@
         form.reset();
         const verified = rawDb && firebase.auth().currentUser?.emailVerified;
         submit.disabled = input.disabled = !verified;
-        status.textContent = verified ? '' : 'Iniciá sesión con un correo verificado para publicar.';
+        status.textContent = verified ? '' : 'Inicia sesión con un correo verificado para publicar.';
         board.showModal();
         list.scrollTop = 0;
         list.textContent = 'Cargando…';
@@ -55,7 +55,7 @@
             list.scrollTop = 0;
             status.textContent = 'Publicado.';
         } catch {
-            if (feed === current) status.textContent = 'No se pudo publicar. Intentá de nuevo.';
+            if (feed === current) status.textContent = 'No se pudo publicar. Intenta de nuevo.';
         } finally {
             if (feed === current) input.disabled = submit.disabled = false;
         }

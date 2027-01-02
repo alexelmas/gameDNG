@@ -138,15 +138,16 @@ function stormLayer({grain,wind,exposure}){
 
 // Probar el recorrido entero para que un paso largo no atraviese la roca.
 function desertRockBlocks(from,x,z,radius=.35){
-    if(!desertCache) return false;
     const dx=x-from.x,dz=z-from.z,length2=dx*dx+dz*dz;
-    return desertCache.rocks.some(rock=>{
-        const u=from.x-rock.x,v=from.z-rock.z;
+    function intersects(center,size){
+        const u=from.x-center.x,v=from.z-center.z;
         const dot=u*dx+v*dz;
         if(dot>=0) return false; // Permitir salir si el jugador ya estaba dentro.
         const t=Math.min(1,-dot/length2);
-        return (u+t*dx)**2+(v+t*dz)**2<(rock.radius+radius)**2;
-    });
+        return (u+t*dx)**2+(v+t*dz)**2<(size+radius)**2;
+    }
+    if(desertCache?.rocks.some(rock=>intersects(rock,rock.radius))) return true;
+    return globalThis.Expedition?.chestBlocks?.(intersects) || false;
 }
 
 function refreshDesert(scene,me,tiles,heights,preview){

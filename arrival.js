@@ -18,25 +18,25 @@ const Arrival=(()=>{
         ['Patrulla · Fénix','Iria','Sí. Te dejamos cuatro recolectores y una impresora. Ya puedes ponerlos en marcha.',5,0,'close'],
         ['Patrulla · Boreal','Gael','Mi hermana trajo el primer brote de aloe. Hoy lo usamos para fabricar cápsulas médicas.',5.5,1,'close'],
         ['Taller','Iria','El condensador te da agua. La perforadora y el biorreactor producen la mena y la resina que necesita el taller.',7,0],
-        ['Cultivo','Gael','Con más losetas podrás instalar otras máquinas. Guarda recursos para mejorar tu armadura.',5.5,1],
+        ['Cultivo','Gael','En el invernadero puedes cultivar aloe. Combínalo con agua para fabricar un catalizador.',5.5,1],
         ['Mi refugio','Iria','Yo me quedo contigo, {nombre}. Te enseñaré a usar el equipo. Empecemos por el agua.',5,0]
     ];
     const firstRecipe='plano-astra-red-catalizador';
     const guide=[
-        ['mod-agua','Caminá hasta el condensador con el clic derecho y seleccionalo con el izquierdo.'],
-        ['mod-agua','Pulsá RECOLECTAR para poner en marcha el condensador.','¡Muy bien! El condensador ya está produciendo agua.'],
-        ['mod-agua','Esperá la primera unidad de agua.','¡Perfecto! Ya tenés agua en la bolsa.'],
-        ['mod-forja','Seleccioná la impresora entre las lámparas para consultar las recetas.','Acá podés ver los materiales de cada receta.'],
-        ['bag-toggle','Abrí Bolsa (C) para revisar tus materiales.','Acá se guardan los recursos que retirás.','bag-panel'],
-        ['floor-toggle','Abrí Losetas (M) para ver cómo ampliar el refugio.','Con estas losetas podés ampliar el refugio.','floor-panel'],
-        ['equip-toggle','Abrí Equipamiento (V) para revisar tu armadura.','Acá también podés consultar tus estadísticas.','equip-panel'],
-        ['mod-brote','Seleccioná el invernadero de cuarzo. Vamos a cultivar dos brotes de aloe.'],
-        ['mod-brote','Pulsá RECOLECTAR en el invernadero. Necesitamos dos brotes de aloe.','El invernadero está produciendo aloe.'],
-        ['mod-brote','Esperá a que estén listos los dos brotes de aloe.','¡Ya tenés los dos brotes de aloe en la bolsa!'],
-        ['mod-forja','Volvé a la impresora. Con el agua y los dos brotes de aloe vamos a fabricar un Catalizador orgánico.','¡Fabricaste tu primer Catalizador orgánico!'],
-        [null,'¡Primer objeto listo! Ahora vamos a salir juntos. Acercate a la escotilla y hacé clic para entrar.'],
-        [null,'Abrí Bolsa (C). Te muestro cómo guardar lo que trajimos.'],
-        [null,'¡Botín a salvo! Ya podés explorar por tu cuenta. Tengo que irme, pero volveré cuando haya una misión para vos. ¡Nos vemos pronto!']
+        ['mod-agua','Camina hasta el condensador con el clic derecho y selecciónalo con el izquierdo.'],
+        ['mod-agua','Pulsa RECOLECTAR para poner en marcha el condensador.','¡Muy bien! El condensador ya está produciendo agua.'],
+        ['mod-agua','Espera la primera unidad de agua.','¡Perfecto! Ya tienes agua en la bolsa.'],
+        ['mod-forja','Selecciona la impresora entre las lámparas para consultar las recetas.','Aquí puedes ver los materiales de cada receta.'],
+        ['bag-toggle','Abre Bolsa (C) para revisar tus materiales.','Aquí se guardan los recursos que retiras.','bag-panel'],
+        null, // El antiguo paso 5 se omite sin cambiar las partidas guardadas.
+        ['equip-toggle','Abre Equipamiento (V) para revisar tu armadura.','Aquí también puedes consultar tus estadísticas.','equip-panel'],
+        ['mod-brote','Selecciona el invernadero de cuarzo. Vamos a cultivar dos brotes de aloe.'],
+        ['mod-brote','Pulsa RECOLECTAR en el invernadero. Necesitamos dos brotes de aloe.','El invernadero está produciendo aloe.'],
+        ['mod-brote','Espera a que estén listos los dos brotes de aloe.','¡Ya tienes los dos brotes de aloe en la bolsa!'],
+        ['mod-forja','Vuelve a la impresora. Con el agua y los dos brotes de aloe vamos a fabricar un Catalizador orgánico.','¡Fabricaste tu primer Catalizador orgánico!'],
+        [null,'¡Primer objeto listo! Ahora vamos a salir juntos. Acércate a la escotilla y haz clic para entrar.'],
+        [null,'Abre Bolsa (C). Te muestro cómo guardar lo que trajimos.'],
+        [null,'¡Botín a salvo! Ya puedes explorar por tu cuenta. Tengo que irme, pero volveré cuando haya una misión para ti. ¡Nos vemos pronto!']
     ];
     let confirmed,continueGuide,typed,letters;
     let fullLine,minimized,firstGuide,reducedMotion,notice;
@@ -72,6 +72,30 @@ const Arrival=(()=>{
         const gate=Object.values(items).find(m=>m.utility==='airlock' && m.ownerId===myId &&
             m.location?.type==='world' && m.location.x===1 && m.location.z===9);
         return gate && worldItemMeshes[gate.id];
+    }
+    function visitGuide(){
+        if(ui) return !film && index===guide.length ? 'skip' : 'wait';
+        return localStorage.getItem(key(myId))==='done' ? 'ready' : 'skip';
+    }
+    async function radioPortrait(){
+        const design=armorDesignById('Fenix');
+        const [ready]=await Promise.all([loadCharacterTemplate(),loadSuit(design)]);
+        if(!ready) return '';
+        // El retrato se dibuja una sola vez, sin añadir a Iria al refugio.
+        const stage=new THREE.Scene(),rig=survivor({},design);
+        try{
+            const light=new THREE.DirectionalLight(0xffddb1,1.55);
+            light.position.set(4,4,3);
+            const rim=new THREE.DirectionalLight(0x75ffe0,2);
+            rim.position.set(-2,2,-3);
+            stage.add(rig.root,light,rim,new THREE.HemisphereLight(0xe4fffb,0x76675b,1.45));
+            const center=new THREE.Box3().setFromObject(rig.headG).getCenter(new THREE.Vector3());
+            const lens=new THREE.OrthographicCamera(-.39,.39,.39,-.39,.01,12);
+            center.y-=.08;
+            lens.position.set(4,center.y+.28,1.2);
+            lens.lookAt(center);
+            return renderPortrait(stage,lens,216,216);
+        }finally{disposeActor({character:rig});}
     }
     function canReplay(){
         return !film && gameReady && activeDungeonId===Dungeon.lobby(myId) && !Expedition.active &&
@@ -293,7 +317,7 @@ const Arrival=(()=>{
         typeLine(bubble.querySelector('p'),step ? (confirmed && step[2]) || step[1] : '');
     }
     function explain(i){
-        index=Math.min(guide.length,Math.max(0,i));
+        index=i===5 ? 6 : Math.min(guide.length,Math.max(0,i));
         elapsed=0;
         const quiet=index===guide.length;
         if(index>=fieldStep){
@@ -309,7 +333,7 @@ const Arrival=(()=>{
             setWindowVisible(index===6?'floor-panel':'equip-panel',false);
             syncMenuButtons();
         }
-        if(index===fieldStep || guide[index]?.[0]==='floor-toggle'){
+        if(index===fieldStep || index===6){
             setWindowVisible('craft-panel',false);
             setWindowVisible('bag-panel',false);
             manualRecycleOpen=false;
@@ -385,8 +409,8 @@ const Arrival=(()=>{
         }
         if(stored>0 && have+stored>=need){
             if(index!==base+2) explain(base+2);
-            sayOnce(water?'¡Ya hay agua! Pulsá RETIRAR. El condensador puede seguir funcionando.':
-                '¡El aloe está listo! Pulsá RETIRAR para guardarlo en la bolsa.',true);
+            sayOnce(water?'¡Ya hay agua! Pulsa RETIRAR. El condensador puede seguir funcionando.':
+                '¡El aloe está listo! Pulsa RETIRAR para guardarlo en la bolsa.',true);
             highlightTarget(machine.id,collect);
             return;
         }
@@ -398,10 +422,10 @@ const Arrival=(()=>{
             }else{
                 if(index!==base+2) explain(base+2);
                 if(machine.location.pausedAt) {
-                    sayOnce('La máquina está en pausa. Reanudala para seguir.');
+                    sayOnce('La máquina está en pausa. Reanúdala para seguir.');
                     highlightTarget(machine.id,collect);
                 }else if(!water){
-                    sayOnce(have+stored===1?'Ya hay un brote. Esperá el segundo para poder fabricar.':guide[index][1]);
+                    sayOnce(have+stored===1?'Ya hay un brote. Espera el segundo para poder fabricar.':guide[index][1]);
                 }
             }
             return;
@@ -423,7 +447,7 @@ const Arrival=(()=>{
         const machine=Object.values(items).find(m=>m.ownerId===myId && m.defId==='astra-'+target && m.location?.type==='world');
         if(!machine){
             highlightTarget();
-            sayOnce('Para seguir, volvé a instalar la máquina en tu refugio.');
+            sayOnce('Para seguir, vuelve a instalar la máquina en tu refugio.');
             return;
         }
         const controls=byId('world-item-controls');
@@ -444,8 +468,8 @@ const Arrival=(()=>{
         }
         if(index===10 && open){
             const printing=Object.values(instances).some(o=>o.ownerId===myId && o.location?.work?.recipeId===firstRecipe);
-            sayOnce(printing?'La impresora está trabajando. Esperá a que termine.':
-                'Elegí Catalizador orgánico y pulsá FABRICAR. Usá un agua y dos brotes de aloe.');
+            sayOnce(printing?'La impresora está trabajando. Espera a que termine.':
+                'Elige Catalizador orgánico y pulsa FABRICAR. Necesitas una unidad de agua y dos brotes de aloe.');
             highlightTarget(undefined,printing?undefined:byId('craft-submit'));
         }else{
             if(index===10) sayOnce(guide[index][1]);
@@ -493,7 +517,7 @@ const Arrival=(()=>{
         if(index===fieldStep && !Expedition.cargoCount){
             const gate=hatch();
             highlightTarget(gate?.id);
-            sayOnce(gate?guide[fieldStep][1]:'Instalá una escotilla en el borde del refugio para que podamos salir.',true);
+            sayOnce(gate?guide[fieldStep][1]:'Instala una escotilla en el borde del refugio para que podamos salir.',true);
         }else if(index!==farewellStep){
             if(Expedition.cargoCount===0 && !tradingNow){
                 minimized=false;
@@ -502,8 +526,8 @@ const Arrival=(()=>{
                 const bag=byId('bag-panel');
                 const slot=byId('expedition-slots').firstElementChild;
                 highlightTarget(undefined,bag.hidden?byId('bag-toggle'):slot);
-                sayOnce(bag.hidden?'Abrí Bolsa (C). Te muestro cómo guardar lo que trajimos.':
-                    'En EXPEDICIÓN, hacé clic en cada objeto para pasarlo a tu bolsa.',true);
+                sayOnce(bag.hidden?'Abre Bolsa (C). Te muestro cómo guardar lo que trajimos.':
+                    'En EXPEDICIÓN, haz clic en cada objeto para pasarlo a tu bolsa.',true);
             }
         }
     }
@@ -562,7 +586,7 @@ const Arrival=(()=>{
             if(!bubble.hidden){
                 const u=(now-t.entered-Expedition.crossing)/(t.until-t.entered-Expedition.crossing);
                 sayOnce(u<.52?'La esclusa se despresuriza para que el aire contaminado no entre al refugio.':
-                    'Afuera voy con vos. Si algo se acerca, te cubro. ¡Peleamos juntos!',true);
+                    'Te acompañaré al exterior. Si algo se acerca, te cubro. ¡Peleamos juntos!',true);
                 conversation(me,dz,-dx,true,u);
             }
             return;
@@ -576,28 +600,28 @@ const Arrival=(()=>{
         if(fighting && !lesson.retreat){
             goal=enemy;stop=.85;
             defend(enemy,now);
-            sayOnce('¡Un gólem! Atacalo conmigo. Salí de su área cuando prepare un golpe.',true);
+            sayOnce('¡Un gólem! Atácalo conmigo. Sal de su área cuando prepare un golpe.',true);
         }else if(returning){
             if(fighting) defend(enemy,now);
             const near=gap(me,t.out)<=2.6;
-            sayOnce(lesson.retreat?'¡Nos queda poco oxígeno! Volvamos ya. Seguí la flecha hasta la escotilla.':
-                near?'Entrá a la escotilla. Voy detrás de vos.':'¡Lo tenemos! Seguime de vuelta al refugio.',true);
+            sayOnce(lesson.retreat?'¡Nos queda poco oxígeno! Regresemos ahora. Sigue la flecha hasta la escotilla.':
+                near?'Entra a la escotilla. Voy detrás de ti.':'¡Lo tenemos! Sígueme de regreso al refugio.',true);
             if(gap(iria,me)<3.4){goal=t.exit;stop=.45;speed=2.55;}
             else if(gap(iria,me)<5) goal=iria;
         }else if(since<0){
-            sayOnce('Mantenete cerca. Si aparece algo, te voy a proteger.',true);
+            sayOnce('Mantente cerca. Si aparece algo, te voy a proteger.',true);
         }else if(since<8){
             sayOnce(since<2.6?'¡Muy bien! Lo vencimos juntos.':
-                'Mirá la barra de oxígeno. Se agota mientras estamos afuera. Te aviso cuando toque volver.',true);
+                'Mira la barra de oxígeno. Se agota mientras estamos afuera. Te avisaré cuando sea hora de volver.',true);
         }else if(chest){
             const near=gap(me,chest)<=2.6;
             if(t.viewing){
-                sayOnce('Pulsá Recoger todo para llevarte el botín.',true);
+                sayOnce('Pulsa Recoger todo para llevarte el botín.',true);
                 button=byId('salvage-all');
             }else if(near){
-                sayOnce(lesson.chest.userData?.unlocked?'Volvé a abrir la caja para retirar el botín.':'¡Acá está! Pulsá Abrir caja.',true);
+                sayOnce(lesson.chest.userData?.unlocked?'Vuelve a abrir la caja para retirar el botín.':'¡Aquí está! Pulsa Abrir caja.',true);
                 button=byId('expedition-action');
-            }else sayOnce('Encontré un cofre. ¡Seguime!',true);
+            }else sayOnce('Encontré un cofre. ¡Sígueme!',true);
             if(gap(iria,me)<3.4){goal=chest;stop=1.15;speed=2.55;}
             else if(gap(iria,me)<5) goal=iria;
         }else sayOnce('Caminemos un poco más para buscar un cofre.',true);
@@ -717,7 +741,7 @@ const Arrival=(()=>{
     function actorFor(player,design,j){
         const character=survivor(player,design),mesh=new THREE.Group();
         mesh.add(character.root);
-        return {id:'arrival-'+j,mesh,character,runPhase:0,runAmp:0};
+        return {id:'arrival-'+j,npc:true,mesh,character,runPhase:0,runAmp:0};
     }
     function disposeActor({character:rig}){
         clearPlayerArmor(rig);
@@ -995,5 +1019,5 @@ const Arrival=(()=>{
     function printerRecipe(){
         return guidingPrinter() && index!==4 && !confirmed ? firstRecipe : null;
     }
-    return {register,start,render,canReplay,replay,updateGuide,powerLost,guided,printerRecipe,guidingPrinter,fieldReady,backWithLoot,get shot(){return shot;}};
+    return {register,start,render,canReplay,replay,updateGuide,powerLost,guided,printerRecipe,guidingPrinter,fieldReady,backWithLoot,visitGuide,radioPortrait,get shot(){return shot;}};
 })();

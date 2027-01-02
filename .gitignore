@@ -4,3 +4,4 @@ backups/*
 __pycache__/
 node_modules/
 .github-token
+.local/

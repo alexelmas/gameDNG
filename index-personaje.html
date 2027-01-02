@@ -312,7 +312,7 @@
             const user = await new Promise(resolve => {
                 const stop = firebase.auth().onAuthStateChanged(value => { stop(); resolve(value); });
             });
-            if (!user) throw Error('Iniciá sesión en el juego antes de abrir la vista previa.');
+            if (!user) throw Error('Inicia sesión en el juego antes de abrir la vista previa.');
             const tunePromise = once(db.ref('meta/tune')).catch(() => ({}));
             const roleStatsPromise = once(db.ref('meta/roleStats')).catch(() => ({}));
             const [players, catalog, instances, tuneData, roleStatsData] = await Promise.all([

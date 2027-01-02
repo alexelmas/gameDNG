@@ -51,7 +51,7 @@ function controllerUpgradeLabel(item){
 }
 function improveMachine() {
     const item=items[selectedWorldItemId];
-    if (!item || !(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item?.utility==='regulator' && (item.location.tier||0)<4)) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acercate a tu módulo.');
+    if (!item || !(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item?.utility==='regulator' && (item.location.tier||0)<4)) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acércate a tu módulo.');
     const {cost,next}=Astra.upgrade(item,serverNow());
     if (item.location.claimUntil>serverNow()) return;
     const updates={};
@@ -132,6 +132,31 @@ function ownMachines(){
 
 // Cambiar la escala del reloj alrededor de ahora (o del instante de pausa).
 // Así se conservan la fracción producida y las unidades que esperan en el depósito.
+// Agrupar los pasos rápidos para recalcular los relojes una sola vez por ajuste.
+let pendingRegulation=null;
+function regulatorValue(id,pool){
+    if(pendingRegulation?.id===id && pendingRegulation.room===activeDungeonId) return pendingRegulation.value;
+    return pool?.regulator===id?Energy.percent(pool):0;
+}
+function stepRegulator(id,direction){
+    const panel=items[id],room=activeDungeonId;
+    if(panel?.utility!=='regulator' || panel.ownerId!==myId) return;
+    const current=regulatorValue(id,currentRoomPower());
+    const value=direction===0?0:Energy.adjust(current,direction,Energy.limits(panel.location.tier));
+    if(value===current) return;
+    if(pendingRegulation) clearTimeout(pendingRegulation.timer);
+    const change=pendingRegulation={id,room,value};
+    function apply(){
+        if(change!==pendingRegulation) return;
+        if(room===activeDungeonId && (tradingNow || savingOutage)){
+            change.timer=setTimeout(apply,100);
+            return;
+        }
+        pendingRegulation=null;
+        if(room===activeDungeonId && items[id]?.ownerId===myId) regulateMachines(id,value);
+    }
+    change.timer=setTimeout(apply,220);
+}
 function regulateMachines(id,mode){
     const panel=items[id],room=activeDungeonId;
     if(panel?.utility!=='regulator' || panel.ownerId!==myId || panel.location?.type!=='world' ||
@@ -164,7 +189,7 @@ function regulateMachines(id,mode){
         if(loc.type==='world' && loc.unitMs && !loc.idle && (loc.operator||record.ownerId)===myId){
             const pivot=loc.pausedAt||now;
             if(loc.readyAt<=pivot) continue;
-            if(loc.claimUntil>now) return showToast('Esperá a que termine la recolección.');
+            if(loc.claimUntil>now) return showToast('Espera a que termine la recolección.');
             if(!loc.guidedGrowth) scaleGrowth(updates,pool,record.id,loc,pivot,ratio);
         }else if(loc.pending && work && !work.manual && record.ownerId===myId &&
             (work.kind==='craft' || work.kind==='recycle')){
@@ -392,7 +417,7 @@ function tickStationJobs(now){
             if(job.kind==='craft' && deliverCraftDestination(output,job)) continue;
             if(globalThis.Expedition?.active) continue;
             showToast(({craft:'Item listo en la mesa para recolectar.',recycle:'Materiales listos para recolectar.',
-                harvest:'Cosecha lista para recolectar.'})[job.kind],'ready');
+                harvest:'Cosecha lista para recolectar.'})[job.kind],'ready',true);
         }
         scheduleRenderUI();
     }
@@ -526,21 +551,21 @@ async function harvestMachine(item) {
             else {
                 let slot=-1;
                 for(let s=0;s<10;s++) if(!occupied.has(s)) { slot=s; break; }
-                if (slot<0) { showToast('La recolectora está llena: pasá la cosecha a la mochila primero.'); return; }
+                if (slot<0) { showToast('La recolectora está llena: pasa la cosecha a la mochila primero.'); return; }
                 placePending(slot,count);
             }
         } else {
             for(let i=0;i<count;i++) {
                 let slot=-1;
                 for(let s=0;s<10;s++) if(!occupied.has(s)) { slot=s; break; }
-                if (slot<0) { showToast('La recolectora está llena: pasá la cosecha a la mochila primero.'); return; }
+                if (slot<0) { showToast('La recolectora está llena: pasa la cosecha a la mochila primero.'); return; }
                 occupied.add(slot);
                 placePending(slot,1);
             }
         }
         commitInventory(updates,()=>{
             if(work) globalThis.gameAudio?.play('start');
-            else if(!globalThis.Expedition?.active) showToast('Cosecha lista para recolectar.', 'ready');
+            else if(!globalThis.Expedition?.active) showToast('Cosecha lista para recolectar.', 'ready',true);
         });
     } catch(error) { showToast('No se pudo recolectar. '+error.message); }
 }
@@ -622,7 +647,7 @@ function renderManualRecycle(now){
         button.style.removeProperty('--progress');
         button.textContent=stationOutputReady(id,now)?'RETIRAR RECICLAJE MANUAL':
             recycleInputs(id).length?'RECUPERAR OBJETO ANTERIOR':
-            manualRecycleOpen?'SELECCIONÁ UN ÍTEM A RECICLAR':'RECICLAR A MANO';
+            manualRecycleOpen?'SELECCIONA UN ÍTEM A RECICLAR':'RECICLAR A MANO';
         return;
     }
     const fraction=Math.max(0,Math.min(1,((job.pausedAt||now)-job.start)/job.duration));
@@ -669,7 +694,7 @@ function toggleManualRecycle(){
 function recycleByHand(id){
     const machineId=manualRecycler().id;
     if(!manualRecycleOpen || tradingNow || stationJobs.has(machineId) || recycleContents(machineId).length) return;
-    if(!recycleCandidate(id)) return showToast('Elegí un objeto reciclable sin contenido.');
+    if(!recycleCandidate(id)) return showToast('Elige un objeto reciclable sin contenido.');
     manualRecycleOpen=false;
     const start=serverNow(),inputs=[{id,amount:1,slot:slotOf(items[id]),defId:items[id].defId}];
     return finishRecycling(machineId,inputs,{kind:'recycle',manual:true,start,end:start+30000,inputs});
@@ -730,7 +755,7 @@ function recycleInputs(machineId) {
         .map(entry=>({id:entry.id,amount:recycleStoredAmount(entry)}));
 }
 const recycleCapacity=10;
-const recycleFull='Recicladora llena. Retirá materiales.';
+const recycleFull='Recicladora llena. Retira materiales.';
 function recyclerReservations(id){
     // containerContents solo devuelve lo terminado. Contar también lo que sigue en proceso.
     return Object.values(instances).filter(o=>o.location?.containerId===id && o.location.pending);
@@ -758,10 +783,10 @@ function storeInRecycler(machineId,slot,source,amount) {
     const machine=recyclerFor(machineId);
     if (!machine?.recycler || machine.manual || machine.location?.type!=='world') return false;
     if(tradingNow || !atMachine(machine) || !Number.isInteger(slot) || slot<0 || slot>=recycleCapacity) return false;
-    if(!recycleCandidate(source.id,true)){showToast('Elegí un objeto de tu mochila o cofre cercano.');return false;}
+    if(!recycleCandidate(source.id,true)){showToast('Elige un objeto de tu mochila o cofre cercano.');return false;}
     const job=stationJobs.get(machineId);
     if(job && (job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
-        showToast('Reanudá la recicladora.');return false;
+        showToast('Reanuda la recicladora.');return false;
     }
     if(recyclerReservations(machineId).length>=recycleCapacity){showToast(recycleFull);return false;}
     const contents=recycleContents(machineId);
@@ -875,10 +900,10 @@ function recycleBatch() {
     const machine=recyclerFor(recycleMachine);
     if(!machine?.manual && recycleJob && !recycleJob.manual) return showToast('Ya hay un reciclaje en curso.');
     if (!machine?.recycler || (!machine.manual && (!atMachine(machine) || worldItemStatus(machine).busy)))
-        return showToast('Acercate a la recicladora.');
+        return showToast('Acércate a la recicladora.');
     const inputs=recycleInputs(machine.id);
     if(!inputs.length){
-        if(recyclePending(machine.id).length) showToast('Recolectá los materiales de la recicladora primero.');
+        if(recyclePending(machine.id).length) showToast('Recolecta los materiales de la recicladora primero.');
         return;
     }
     return startRecycleLot(machine,inputs,serverNow());

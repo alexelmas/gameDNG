@@ -46,7 +46,7 @@ function noSkillTarget(skill,ally) {
     const target = players[ally];
     if (!target || target.health <= 0) return showToast('El objetivo ya no está disponible.');
     if (distanceXZ(players[myId],target) > skill.range) return showToast('Aliado fuera de alcance ('+skill.range+' m).');
-    showToast(ally === myId ? 'Ya tenés la vida completa. Seleccioná a un aliado herido.' : 'El aliado ya tiene la vida completa.');
+    showToast(ally === myId ? 'Ya tienes la vida completa. Selecciona a un aliado herido.' : 'El aliado ya tiene la vida completa.');
 }
 
 function beginTargetCast(skill, point) {
@@ -218,7 +218,7 @@ function rollLootRule(rule,random=Math.random){
 }
 
 function lootRuleSummary(rule){
-    return (rule.category||'Elegí categoría')+' · Nv. '+rule.minLevel+'–'+rule.maxLevel+' · '+rule.chance+'%';
+    return (rule.category||'Elige categoría')+' · Nv. '+rule.minLevel+'–'+rule.maxLevel+' · '+rule.chance+'%';
 }
 
 function addCategoryLootRow(saved){
@@ -242,7 +242,7 @@ function addCategoryLootRow(saved){
         const rule=row.readRule();
         card.querySelector('summary').textContent=lootRuleSummary(rule);
         const pool=lootRulePool(rule);
-        row.querySelector('small').textContent=rule.minLevel>rule.maxLevel ? 'Revisá el rango de niveles.' :
+        row.querySelector('small').textContent=rule.minLevel>rule.maxLevel ? 'Revisa el rango de niveles.' :
             pool.length ? 'Se sortea 1 de '+pool.length+' ítems. Nivel 0 incluye ítems sin requisito.' :
             'Sin coincidencias. Esta regla no dará botín.';
     }
@@ -1173,7 +1173,7 @@ function chargeDistance(me,target,id) {
 function prepareRush(skill,arenaId) {
     const id=globalThis.arenaMode ? arenaId : lockedTargetId ? (lockedTargetType==='enemy'?lockedTargetId:null) : selectedEnemyId;
     const me=players[myId], target=globalThis.arenaMode ? (arenaMode.canHit(id) && players[id]) : enemies[id];
-    if (!target || target.health<=0 || (sight && !sight.visible(target))) return showToast('Seleccioná un enemigo visible.');
+    if (!target || target.health<=0 || (sight && !sight.visible(target))) return showToast('Selecciona un enemigo visible.');
     if (chargeDistance(me,target,id)>skill.range) return showToast('Enemigo fuera de alcance.');
     const delay=skill.castTime*1000*(1-getCastSpeedBonus()/100);
     if (!delay) return startRush(skill,id);

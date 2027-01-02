@@ -22,9 +22,13 @@ function starterActionBar(characterId,role,catalog) {
     // Respetar el Golpe configurado en el catálogo si ya existe.
     const melee=spells.find(([id,d])=>id!=='astra-golpe' && (d.punch || /^golpe\b/i.test(d.name)));
     const charge=spells.find(([id,d])=>id==='astra-carga' || d.targetMode==='charge' || /^arremetida$/i.test(d.name));
-    const preferred=role==='tanque' ? [melee?.[0] || 'astra-golpe',charge?.[0]] :
+    // Usar primero los hechizos del catálogo del administrador si están habilitados.
+    const named=(name,fallback)=>spells.find(([id,d])=>id!==fallback &&
+        d.name.trim().localeCompare(name,'es',{sensitivity:'base'})===0)?.[0] || fallback;
+    const preferred=role==='caster' ? [named('Pulso','astra-pulso'),named('Área gélida','astra-area-gelida'),'astra-liberacion'] :
+        role==='tanque' ? [melee?.[0] || 'astra-golpe',charge?.[0]] :
         role==='healer' ? ['astra-pulso-vital','astra-amparo'] : [];
-    const priority=id=>preferred.includes(id)?preferred.indexOf(id):2;
+    const priority=id=>preferred.includes(id)?preferred.indexOf(id):preferred.length;
     const ordered=spells.filter(([id])=>!melee || id!=='astra-golpe')
         .sort(([a],[b])=>priority(a)-priority(b));
     const slots=ordered.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
@@ -442,7 +446,7 @@ function makeUniversalBagSlot(slot, record) {
                 !document.getElementById('recycler-panel').hidden) return quickRecycle(items[record.id]);
             if (isCapsule(def)) {
                 if (window._gameStarted && myId===universalBagOwnerId) return useCapsule(record.id);
-                return showToast('Usá la cápsula en la mochila dentro del juego.');
+                return showToast('Usa la cápsula en la mochila dentro del juego.');
             }
             const compatibleSlots = equipCellsForPart(def.armorPart);
             if (!compatibleSlots.length) {
@@ -605,7 +609,7 @@ function renderStartShop() {
     if (msg) {
         if (!pendingDungeonAccount) msg.textContent = 'Selecciona un personaje para usar el shop.';
         else if (universalBagOwnerId !== pendingDungeonAccount.id) msg.textContent = 'Cargando la mochila del personaje...';
-        else msg.textContent = 'Clic o arrastrá a la mochila para comprar.';
+        else msg.textContent = 'Clic o arrastra a la mochila para comprar.';
     }
     list.forEach((item, index) => {
         const cell = document.createElement('div');
@@ -734,11 +738,14 @@ async function capturePiece(item,design,side,preview=false){
     const size=bounds.translate(group.position).applyMatrix4(camera.matrixWorldInverse).getSize(new THREE.Vector3());
     camera.zoom=1.85*radius/Math.max(size.x/aspect,size.y);
     camera.updateProjectionMatrix();
+    return renderPortrait(stage,camera,width,height);
+}
+function renderPortrait(stage,camera,width,height){
     if(!portraitRenderer){
         portraitRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
         portraitRenderer.outputEncoding=THREE.sRGBEncoding;
     }
-    if(portraitRenderer.domElement.width!==width) portraitRenderer.setSize(width,height);
+    if(portraitRenderer.domElement.width!==width || portraitRenderer.domElement.height!==height) portraitRenderer.setSize(width,height);
     portraitRenderer.render(stage,camera);
     return portraitRenderer.domElement.toDataURL();
 }
@@ -835,7 +842,7 @@ function renderConsumables(){
                 bindingSlot=ACTION_SLOT_COUNT+i;
                 renderActionBar();
             };
-        }else cell.title='Arrastrá una cápsula desde la mochila';
+        }else cell.title='Arrastra una cápsula desde la mochila';
         if(actionLocked){cell.ondragstart=e=>e.preventDefault();continue;}
         cell.ondragover=e=>e.preventDefault();
         cell.ondrop=e=>{

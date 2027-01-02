@@ -151,7 +151,7 @@ globalThis.skillKit=(()=>{
             'Desactivar · '+Dungeon.passiveStops[d.passiveStop||'natural']);
         if(d.targetMode==='target' && d.approach) lines.push('Se acerca hasta estar en rango.');
         if(d.targetMode==='target' && hostile(d) && benefits.some(key=>d[key]>0))
-            lines.push('Los beneficios se aplican a vos al impactar.');
+            lines.push('Los beneficios se te aplican al impactar.');
         for(const [key,label] of fields){
             if(!d[key] || /Seconds$|Tick$/.test(key)) continue;
             if(['speed','opacity','aimAngle'].includes(key) || key.startsWith('dash')&&!d.travel ||
@@ -334,7 +334,7 @@ globalThis.skillKit=(()=>{
             }
             const picked=pool.find(p=>p.id===preferred && distanceXZ(me,p)<=d.range) ||
                 Dungeon.nearby(pool.filter(p=>p.id!==myId && dir && isTargetInCone(p,me,dir,d.range,AIM_ANGLE,players[p.id]?'player':'enemy',p.id)),me,d.range,1)[0];
-            if(!picked) return showToast('Elegí un objetivo en alcance.');
+            if(!picked) return showToast('Elige un objetivo en alcance.');
             plan.id=picked.id;
         }
         launch(d,plan);

@@ -3,7 +3,7 @@ const Visitors=(()=>{
     const people=[
         ['Vega','Cosmos','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
         ['Bruno','Bastion','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
-        ['Tano','Cobre','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
+        ['Tano','Cobre','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por aquí!']],
         ['Alba','Junco','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
         ['Luz','Eclipse','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
@@ -21,8 +21,8 @@ const Visitors=(()=>{
         [['Riego por goteo','agua','resina'],['Semillero','brote','agua'],['Invernadero sellado','resina','brote']],
         [['Radio de campaña','bobina','chip'],['Mapa de las dunas','fibra','lente'],['Motor de regreso','nucleo','servo']]
     ];
-    function mission(index,done,level,points,defs){
-        const route=routes[index], [title,a,b]=route[done%route.length];
+    function mission(index,done,level,points,defs,offset=0){
+        const route=routes[index], [title,a,b]=route[(done+offset)%route.length];
         const difficulty=rank(points)+Math.floor(done/3)+Math.floor((level-1)/5);
         const need=[a,b].map((part,i)=>({
             id:'astra-'+part,qty:Math.min(40,(i?1:2)+Math.floor(difficulty/(i?3:2))+
@@ -111,12 +111,92 @@ if(typeof document!=='undefined') (()=>{
     const activeList=make('div','visit-clock',journal);
     journal.open=false;
     input.hidden=clock.hidden=remaining.hidden=shop.hidden=journal.hidden=true;
-    input.maxLength=120;input.placeholder='Mensaje a la sala · Enter para enviar';
+    input.maxLength=1008;input.placeholder='Mensaje a la sala · Enter para enviar';
     input.autocomplete='off';
     const bubbles=new Map(),point=new THREE.Vector3();
     const guests=new Map();
     let hovered=null,visitorRing=null,layout='';
     let room='',chat,selected,plans,key,previous=0,second=0,lastSent=0;
+    let intro,radioKey,announced;
+    function closeIntro(){
+        if(!intro) return;
+        intro.panel.remove();
+        intro.root.parent?.remove(intro.root);
+        intro.actor.dispose();
+        intro=null;
+    }
+    function startIntro(me){
+        const safe=nearestSafeNpcPoint({x:me.x+1.6,z:me.z+1},.32);
+        if(!safe) return;
+        const actor=visitorActor('Fenix');
+        if(!actor) return;
+        const root=actor.root;
+        root.position.set(safe.x,terrainHeightAt(safe.x,safe.z),safe.z);
+        scene.add(root);
+        const messages=[
+            'Pronto llegarán visitantes al refugio. Quienes tengan un signo de exclamación amarillo te pedirán materiales.',
+            'Habla con ellos y pulsa «Aceptar misión». Sigue el encargo en Misiones y vuelve con los materiales para entregarlos.',
+            'Recibirás créditos, reputación y experiencia si aún puedes subir de nivel. Algunos encargos también dan armas o armaduras.',
+            'Las entregas y las compras mejoran tu reputación con cada visitante. Así podrás acceder a nuevas y mejores ofertas. ¡Hasta pronto!'
+        ];
+        const panel=make('div','visit-intro');
+        const button=make('button','quest-marker',panel);
+        button.textContent='!';
+        button.setAttribute('aria-label','Hablar con Iria');
+        const bubble=make('div','room-bubble',panel);
+        make('strong','',bubble).textContent='Iria';
+        const line=make('p','',bubble);
+        const next=make('button','',bubble);
+        let page=Math.min(messages.length,Number(localStorage.getItem(radioKey))||0);
+        intro={root,actor,panel,button};
+        function show(){
+            button.hidden=page>0;
+            bubble.hidden=!page;
+            line.textContent=messages[page-1]||'';
+            next.textContent=page===messages.length?'Entendido':'Siguiente';
+        }
+        button.onclick=next.onclick=()=>{
+            if(intro?.panel!==panel || panel.hidden) return;
+            if(page<messages.length){
+                localStorage.setItem(radioKey,String(++page));
+                show();
+                return;
+            }
+            localStorage.setItem(radioKey,'done');
+            announced=true;
+            closeIntro();
+            Visitors.spread(plans,serverNow()+3000);
+            save();
+            second=0;
+        };
+        show();
+        globalThis.gameAudio?.play('ready');
+    }
+    function waitForIntro(me,now){
+        if(announced) return false;
+        const stage=Arrival.visitGuide();
+        if(stage==='skip' || Object.keys(visitorMissions).length || Object.keys(visitorReputation).length){
+            closeIntro();
+            announced=true;
+            return false;
+        }
+        if(!intro && stage==='ready' && !Expedition.active && me.health>0 && plans.some(plan=>plan.at<=now+30000) && Expedition.visitorGates().length) startIntro(me);
+        return true;
+    }
+    function drawIntro(me,dt){
+        const {root,actor,panel}=intro;
+        const p=root.position;
+        root.visible=Arrival.visitGuide()==='ready' && !Expedition.active && me.health>0;
+        panel.hidden=!root.visible || !!document.querySelector('dialog[open]');
+        if(panel.hidden) return;
+        root.rotation.y=Math.atan2(me.x-p.x,me.z-p.z);
+        actor.play('Idle',dt);
+        point.set(p.x,p.y+1.7,p.z).project(camera);
+        panel.hidden=Math.abs(point.z)>1 || Math.abs(point.x)>1 || Math.abs(point.y)>1 || !!(sight && !sight.visible(p));
+        const half=panel.offsetWidth/2+8;
+        panel.style.left=Math.max(half,Math.min(innerWidth-half,(point.x+1)*innerWidth/2))+'px';
+        panel.style.top=Math.max(panel.offsetHeight+8,(1-point.y)*innerHeight/2)+'px';
+    }
     function say(id,text,at){
         if(typeof text!=='string' || !Number.isFinite(at) || Math.abs(serverNow()-at)>6000) return;
         const el=bubbles.get(id)?.el || make('div','room-bubble');
@@ -129,13 +209,24 @@ if(typeof document!=='undefined') (()=>{
     }
     function hideInput(){input.value='';input.hidden=true;input.blur();}
     window.addEventListener('keydown',e=>{
-        if(!room || e.isComposing) return;
+        if(!room || e.isComposing || intro?.panel.contains(e.target) || e.target.closest?.('#local-changes')) return;
         if(!input.hidden){
             e.stopImmediatePropagation();
             if(e.key==='Escape'){e.preventDefault();hideInput();}
             if(e.key!=='Enter' || e.repeat) return;
             e.preventDefault();
-            const text=input.value.trim(),at=serverNow();
+            const raw=input.value.trim();
+            if(/^\/change(?:\s|$)/i.test(raw)){
+                hideInput();
+                if(!isAdmin) return showToast('Solo para administradores.');
+                LocalChanges.run(raw.slice(7).trim()).catch(error=>{
+                    showToast(error.message);
+                    if(room && isAdmin && input.hidden){input.value=raw;input.hidden=false;input.focus();}
+                });
+                return;
+            }
+            if(raw.length>120) return showToast('El mensaje de sala admite hasta 120 caracteres.');
+            const text=raw,at=serverNow();
             if(text && at-lastSent<850) return;
             hideInput();
             if(!text) return;
@@ -166,7 +257,7 @@ if(typeof document!=='undefined') (()=>{
     }
     function finish(v,expired=false){
         if(!guests.has(v.id)) return;
-        if(tradingNow && !expired) return showToast('Esperá a que termine el intercambio.');
+        if(tradingNow && !expired) return showToast('Espera a que termine el intercambio.');
         const now=serverNow();
         plans[v.index]=Visitors.schedule(now,v.index);
         Visitors.spread(plans,now);
@@ -178,10 +269,11 @@ if(typeof document!=='undefined') (()=>{
         v.next=v.talk=Infinity;
         delete npcPathCache[v.id];
         v.goal=null;
-        say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuidá esas plantas!','¡Hasta pronto!'][v.index],now);
+        say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuida esas plantas!','¡Hasta pronto!'][v.index],now);
         second=0;
     }
     function setRoom(id,now){
+        closeIntro();
         if(chat){chat.off('child_added',receive);chat.off('child_changed',receive);}
         chat=null;room=id;for(const v of guests.values()) leave(v);
         hideInput();clock.hidden=remaining.hidden=journal.hidden=true;
@@ -195,6 +287,9 @@ if(typeof document!=='undefined') (()=>{
         let saved;
         try{saved=JSON.parse(localStorage.getItem(key));}catch{}
         plans=Visitors.schedules(now,saved);
+        radioKey=key+'.radio';
+        announced=typeof Arrival==='undefined' || activeDungeonId!==Dungeon.lobby(myId) ||
+            localStorage.getItem(radioKey)==='done' || plans.some(p=>p.until);
         save();
         second=0;
     }
@@ -227,7 +322,7 @@ if(typeof document!=='undefined') (()=>{
             if(stack) updates['instances/items/'+stack.id+'/stackCount']=(stack.stackCount||1)+1;
             else{
                 const slot=free??freeBagSlots(1)[0];
-                if(slot==null) return showToast('Necesitás espacio en la mochila.');
+                if(slot==null) return showToast('Necesitas espacio en la mochila.');
                 const made=makeCraftInstance(give,{type:'inventory'},slot,false);
                 updates['instances/items/'+made.id]=made.data;
             }
@@ -260,7 +355,7 @@ if(typeof document!=='undefined') (()=>{
     function missionCard(v,plan,points){
         const name=v.info[0],state=visitorMissions[name]||{},done=state.done||0;
         if(state.lastVisit===plan.at) return;
-        const task=state.active || Visitors.mission(v.index,done,players[myId].level||1,points,defs);
+        const task=state.active || Visitors.mission(v.index,done,players[myId].level||1,points,defs,state.offset);
         if(task.need.some(req=>!defs[req.id])) return;
         const card=make('div','visit-mission',shop);
         make('strong','',card).textContent=(state.active?'En curso · ':'! Misión · ')+task.title;
@@ -273,17 +368,24 @@ if(typeof document!=='undefined') (()=>{
             prize.append(craftSquare(task.armor));
             make('span','',prize).textContent=defs[task.armor]?.name;
         }
+        const decline=make('button','visit-decline',card);
+        decline.textContent='No me interesa';
         const button=make('button','',card);
         button.textContent=state.active?'Entregar materiales':'Aceptar misión';
-        button.onclick=()=>{
+        decline.onclick=()=>respond(true);
+        button.onclick=()=>respond(false);
+        function respond(reject){
             if(tradingNow || !playerReady || shop.hidden || selected!==v || v.leaving || plans?.[v.index]!==plan) return;
             const current=visitorMissions[name]||{};
             if((current.done||0)!==done || !!current.active!==!!state.active || current.lastVisit===plan.at) return openShop(v);
             const owner=myId,path='playerInventoryState/'+owner+'/',updates={};
-            const next=state.active?{done:done+1,lastVisit:plan.at}:{done,active:task};
+            const offset=state.offset||0;
+            const deliver=!reject && !!state.active;
+            const next=reject?{done,lastVisit:plan.at,offset:(offset+1)%Visitors.routes[v.index].length}:
+                deliver?{done:done+1,offset,lastVisit:plan.at}:{done,offset,active:task};
             updates[path+'visitorMissions/'+name]=next;
             let reward;
-            if(state.active){
+            if(deliver){
                 if(!exchangeItems(updates,task.need,task.armor)) return;
                 reward=Dungeon.gainXp(players[owner],task.xp);
                 if(reward) Object.assign(updates,progressPatch(reward.next));
@@ -292,12 +394,13 @@ if(typeof document!=='undefined') (()=>{
             commitInventory(updates,()=>{
                 if(myId!==owner) return;
                 visitorMissions[name]=next;
-                if(state.active) visitorReputation[name]=updates[path+'visitorReputation/'+name];
+                if(deliver) visitorReputation[name]=updates[path+'visitorReputation/'+name];
                 second=0;
                 if(v===selected && !shop.hidden) openShop(v);
-                const paid=state.active?' · '+task.credits+' CR'+(reward?' · '+reward.gained+' XP':''):'';
-                showToast((state.active?'Misión completada':'Misión aceptada')+paid,'ready');
-            },'No se pudo guardar la misión.',state.active?-task.credits:0);
+                if(reject) return say(v.id,'Está bien. La próxima vez te traeré otro encargo.',serverNow());
+                const paid=deliver?' · '+task.credits+' CR'+(reward?' · '+reward.gained+' XP':''):'';
+                showToast((deliver?'Misión completada':'Misión aceptada')+paid,'ready');
+            },'No se pudo guardar la misión.',deliver?-task.credits:0);
         };
     }
     const readyMissions=new Set();
@@ -325,7 +428,7 @@ if(typeof document!=='undefined') (()=>{
             // Mantener los slots accesibles al mouse aunque falten materiales.
             btn.setAttribute('aria-disabled',String(have<o.qty));
             btn.notice.hidden=have>=o.qty;
-            btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tenés '+defs[o.take].name;
+            btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tienes '+defs[o.take].name;
         }
     }
     function openShop(v){
@@ -347,12 +450,13 @@ if(typeof document!=='undefined') (()=>{
         make('strong','',shop).textContent=v.info[0]+' · '+v.info[2];
         make('span','visit-reputation',shop).textContent='Reputación · Nv '+(rank+1)+' · '+
             (points-Visitors.threshold(rank))+'/'+(Visitors.threshold(rank+1)-Visitors.threshold(rank))+' para subir';
+        make('small','visit-reputation',shop).textContent='Compras e intercambios +1 · Misiones +2. Sube tu reputación para desbloquear nuevas y mejores ofertas.';
         missionCard(v,plan,points);
         if(!offers.length) make('p','',shop).textContent='Ofertas agotadas.';
         if(offers.length){
             const headings=make('div','visit-headings',shop);
-            make('span','',headings).textContent='Entregás';
-            make('span','',headings).textContent='Recibís';
+            make('span','',headings).textContent='Entregas';
+            make('span','',headings).textContent='Recibes';
         }
         for(const o of offers){
             const btn=make('button','visit-offer',shop);
@@ -398,7 +502,7 @@ if(typeof document!=='undefined') (()=>{
     function spots(me,visitor){
         const places=[];
         const world=Object.values(items).filter(m=>m.location?.type==='world' && !m.location.picking);
-        const tech=world.filter(m=>Astra.machine(m));
+        const tech=world.filter(m=>m.utility!=='airlock' && Astra.machine(m));
         const spawns=world.filter(m=>m.npcId);
         const distance=(p,x,z)=>Math.hypot(p.location.x-x,p.location.z-z);
         for(const key of Object.keys(floorTiles)){
@@ -477,24 +581,24 @@ if(typeof document!=='undefined') (()=>{
     }
     function tour(v,me,now){
         const pos=v.root.position;
-        const places=spots(me,v);
+        const places=spots(me,v).filter(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>.6);
         const nearby=places.filter(p=>p.machine && p.near<=CELL_SIZE*1.3 && Math.hypot(p.x-pos.x,p.z-pos.z)<=CELL_SIZE*2 &&
             !npcLineBlocked(pos,p,.32));
-        const stop=nearby[Math.floor(Math.random()*nearby.length)] || places.find(p=>!npcLineBlocked(pos,p,.32) || npcPath(pos,p,.32)?.length);
+        const choices=nearby.length?nearby:places;
+        if(!choices.length){v.next=now+3000;return;}
+        const start=Math.floor(Math.random()*choices.length);
+        const stop=choices.slice(start).concat(choices.slice(0,start)).find(p=>!npcLineBlocked(pos,p,.32) || npcPath(pos,p,.32)?.length);
         v.next=now+30000+Math.random()*30000;
-        if(!stop) return;
+        if(!stop){v.next=now+3000;return;}
         v.machine=stop.machine?.id;
-        v.goal=null;
-        if(Math.hypot(stop.x-pos.x,stop.z-pos.z)>.3){
-            v.goal=stop;
-        }
+        v.goal=stop;
         delete npcPathCache[v.id];
     }
     function observation(m){
         if(m.craftStation) return '¡Con esta impresora podría fabricar repuestos para mi nave!';
         if(m.recycler) return 'Me vendría bien una recicladora así en el taller.';
         if(m.battery) return 'Esta batería genera '+(1+(m.location.tier||0))+' de energía por segundo.';
-        if(m.renewable) return 'Mirá cómo funciona el módulo de '+(defs[m.collectInto]?.name||'recolección')+'…';
+        if(m.renewable) return 'Mira cómo funciona el módulo de '+(defs[m.collectInto]?.name||'recolección')+'…';
         return 'Qué buena instalación. ¿Cómo conectaron '+m.name+'?';
     }
     function walk(v,me,now,dt){
@@ -546,7 +650,7 @@ if(typeof document!=='undefined') (()=>{
         animateVisitor(v,moving,dt);
     }
     function animateVisitor(v,moving,dt){
-        v.actor.play(moving?'Run':'Idle',dt);
+        v.actor.play(moving?'Walk':'Idle',dt);
     }
     globalThis.updateSocial=now=>{
         const me=players[myId],id=playerReady && me && activeDungeonId && !isStartScreenOpen()?activeDungeonId+'/'+myId:'';
@@ -571,25 +675,27 @@ if(typeof document!=='undefined') (()=>{
                 layout=current;
                 for(const v of guests.values()) if(!v.leaving) v.next=now;
             }
+            const waiting=waitForIntro(me,now);
             for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
                 const id='@'+plan.index,name=Visitors.people[plan.index][0];
-                if(now>=plan.at && !guests.has(id)) arrive(now,plan,id);
+                if(!waiting && now>=plan.at && !guests.has(id)) arrive(now,plan,id);
                 const v=guests.get(id);
                 if(v && !v.transit && !v.leaving && now>=plan.until && !(tradingNow && selected===v)) finish(v,true);
                 if(v?.transit) here.push(name+(v.leaving?' · Saliendo':' · Entrando')+' · '+duration(v.transit.ends-now));
                 else if(v?.leaving && v.retry && !v.goal) here.push(name+' · Esperando escotilla');
                 else if(v) here.push(name+(v.leaving?' · Despidiéndose':' · '+duration(plan.until-now)));
-                else rows.push(name+(plan.at>now?' · '+duration(plan.at-now):' · Esperando escotilla'));
+                else rows.push(name+(waiting && plan.at<=now?' · En espera':plan.at>now?' · '+duration(plan.at-now):' · Esperando escotilla'));
             }
             clock.hidden=!!globalThis.Expedition?.active || !rows.length;
             remaining.hidden=!!globalThis.Expedition?.active || !here.length;
             clock.textContent='Próximas visitas\n'+rows.join('\n');
             remaining.textContent='Tiempo de visita\n'+here.join('\n');
         }
+        if(intro) drawIntro(me,dt);
         for(const v of guests.values()){
             walk(v,me,now,dt);
             if(!guests.has(v.id)) continue;
-            if(v.transit){v.marker.hidden=true;continue;}
+            if(v.transit || Expedition.active){v.marker.hidden=true;continue;}
             const state=visitorMissions[v.info[0]],p=v.root.position;
             const ready=state?.active && readyMissions.has(v.info[0]);
             const offered=!state?.active && state?.lastVisit!==plans[v.index].at;
@@ -609,7 +715,7 @@ if(typeof document!=='undefined') (()=>{
             const p=guests.get(key)?.root.position||players[key];
             if(!p || now>=b.until){b.el.remove();bubbles.delete(key);continue;}
             point.set(p.x,(p.y||0)+(guests.has(key)?1.94:(p.healthBar?.sprite?.position.y??1.6)+.4),p.z).project(camera);
-            b.el.hidden=!!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
+            b.el.hidden=!!(Expedition.active && guests.has(key)) || !!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
             b.el.style.left=(point.x+1)*innerWidth/2+'px';b.el.style.top=(1-point.y)*innerHeight/2+'px';
         }
     };

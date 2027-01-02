@@ -61,7 +61,7 @@ globalThis.Expedition=(()=>{
             };
             slots.append(slot);
         }
-        panel.querySelector('small').textContent=list.length+'/10 · '+(trip?'Volvé con vida':'Clic para retirar');
+        panel.querySelector('small').textContent=list.length+'/10 · '+(trip?'Vuelve con vida':'Clic para retirar');
     }
     function withdraw(index,id){
         if(trip || tradingNow || cargoOwner!==myId || stored[index]?.id!==id || !defs[id]) return;
@@ -189,23 +189,80 @@ globalThis.Expedition=(()=>{
             };
             el.append(select);
         }
-        if(links.length<2) el.append('Vinculá dos recolectores del mismo recurso para iniciar.');
+        if(links.length<2) el.append('Vincula dos recolectores del mismo recurso para iniciar.');
     }
-    function neon(mesh,item,now){
+    function haloTexture(){
         if(!glow){
             const c=document.createElement('canvas');c.width=c.height=64;
             const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32);
             g.addColorStop(0,'white');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
             glow=new THREE.CanvasTexture(c);
         }
+        return glow;
+    }
+    // Un halo en los pilotos y un reflejo en el suelo, sin sumar luces dinámicas
+    // al shader de cada objeto. Los materiales ya son propios de esta máquina.
+    function stationGlow(root,powered,opacity){
+        if(!root.lighting){
+            const emitters=new Map(),sources=[];
+            root.traverse(node=>{
+                if(!node.isMesh) return;
+                const m=node.material;
+                if(!m?.emissiveIntensity || !m.emissive?.getHex()) return;
+                if(!emitters.has(m)) sources.push(node);
+                emitters.set(m,m.emissiveIntensity);
+            });
+            const halos=[];
+            root.lighting={emitters,halos};
+            if(!sources.length) return;
+            const score=node=>node.name==='baliza'?10:node.name==='luzRecolectora'?9:node.material.emissiveIntensity;
+            sources.sort((a,b)=>score(b)-score(a));
+            for(const node of sources.slice(0,2)){
+                const style={map:haloTexture(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false};
+                const halo=new THREE.Sprite(new THREE.SpriteMaterial(style));
+                halo.scale.setScalar(1.38);
+                halo.raycast=()=>{};
+                halo.userData.stationGlow=true;
+                node.add(halo);
+                halos.push({mesh:halo,source:node.material,strength:.53});
+                if(halos.length===1){
+                    const pool=new THREE.Mesh(new THREE.PlaneGeometry(3.5,3.5),new THREE.MeshBasicMaterial(style));
+                    pool.rotation.x=-Math.PI/2;
+                    pool.position.y=.035;
+                    pool.raycast=()=>{};
+                    pool.userData.stationGlow=true;
+                    root.add(pool);
+                    halos.push({mesh:pool,source:node.material,strength:.38});
+                }
+            }
+        }
+        const {emitters,halos}=root.lighting;
+        for(const [material,base] of emitters) material.emissiveIntensity=powered?base:0;
+        for(const {mesh,source,strength} of halos){
+            mesh.visible=powered;
+            if(!powered) continue;
+            mesh.material.color.copy(source.emissive);
+            mesh.material.opacity=strength*opacity;
+        }
+    }
+    function neon(mesh,item,now,preview=false){
         if(!mesh.neon){
+            haloTexture();
             const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,blending:THREE.AdditiveBlending,depthWrite:false}));
             sprite.raycast=()=>{};
             sprite.scale.setScalar(3.3);sprite.position.y=.95;
             mesh.add(sprite);mesh.neon=sprite;
+            mesh.lampMaterials=new Map();
+            mesh.traverse(node=>{
+                const m=node.material;
+                if(m?.emissiveIntensity>0) mesh.lampMaterials.set(m,m.emissiveIntensity);
+            });
         }
         mesh.neon.material.color.setHex(colors[item.location.neon||0]);
-        mesh.neon.material.opacity=.65+.14*Math.sin(now*.001);
+        const powered=preview || shelterLightsOn();
+        mesh.neon.visible=powered;
+        mesh.neon.material.opacity=.65;
+        for(const [material,base] of mesh.lampMaterials) material.emissiveIntensity=powered?base:0;
         mesh.children[0].rotation.y=now*.00016;
     }
     function interact(m){
@@ -217,16 +274,16 @@ globalThis.Expedition=(()=>{
         const l=m.location,home=edge(l.x,l.z),out={x:l.x,z:l.z};
         if(casting || players[myId].rush) return true;
         if(!home){
-            showToast('Mové la escotilla a un cuadrado exterior junto a una pared.');
+            showToast('Mueve la escotilla a un cuadrado exterior junto a una pared.');
             return true;
         }
         if(!Dungeon.isLobby(activeDungeonId) || worldItemStatus(m).busy){
-            showToast('Usá una escotilla terminada del borde de tu refugio.');
+            showToast('Usa una escotilla terminada del borde de tu refugio.');
             return true;
         }
         if(visitorBusy(m.id)) return true;
         if(cargoOwner===myId && stored.length){
-            showToast('Retirá el botín de la expedición anterior.');
+            showToast('Retira el botín de la expedición anterior.');
             return true;
         }
         dismissWorldControls();
@@ -234,7 +291,7 @@ globalThis.Expedition=(()=>{
         const landing=blockedByHitbox(home.x,home.z,.35)?{x:me.x,z:me.z}:home;
         const exit={x:2*out.x-home.x,z:2*out.z-home.z};
         if(floorTiles[cell(exit)]){
-            showToast('Dejá libre la salida del túnel.');
+            showToast('Deja libre la salida del túnel.');
             return true;
         }
         const lesson=typeof Arrival!=='undefined' && Arrival.fieldReady() ? {} : null;
@@ -359,6 +416,8 @@ globalThis.Expedition=(()=>{
         refreshDesert(scene,players[myId],floorTiles,floorHeights);
     }
     function initHud(){
+        const toast=document.getElementById('toast');
+        if(toast?.shelter) toast.hidden=true;
         if(!hud){
             storm=document.createElement('div');storm.id='sandstorm';
             hud=document.createElement('div');hud.id='expedition';
@@ -461,6 +520,12 @@ globalThis.Expedition=(()=>{
         if(!t.rolls.has(key)) t.rolls.set(key,rollSalvage(tileRandom(t.seed+t.rolls.size,719)));
         return t.rolls.get(key);
     }
+    function chestBlocks(intersects){
+        if(trip?.outside) for(const box of boxes.values()){
+            if(intersects(box.position,.57)) return true;
+        }
+        return false;
+    }
     function oldChest(box,rand){
         box.rotation.y=rand()*Math.PI*2;
         box.rotation.z=(rand()-.5)*.1;
@@ -487,9 +552,12 @@ globalThis.Expedition=(()=>{
         }
     }
     function wreckSite(x,z,seed){
+        // Desplazar la cuadrícula completa por salida conserva la separación entre cajas.
+        const shift=tileRandom(seed,917);
+        const dx=32*shift()-16,dz=32*shift()-16;
         const rand=tileRandom(x+seed,z-seed);
         if(rand()>.74) return;
-        return {x:x*32+10+rand()*12,z:z*32+10+rand()*12,rand};
+        return {x:x*32+10+rand()*12+dx,z:z*32+10+rand()*12+dz,rand};
     }
     // El barrido de 16 m se actualiza cada 2 m. Ocultar antes de entrar o salir del barrido.
     function salvageOpacity(distance){
@@ -498,7 +566,7 @@ globalThis.Expedition=(()=>{
     }
     // Una caja alcanzable desde el combate, con la misma apertura y botín que las demás.
     function placeLessonChest(t,me){
-        const bearing=Math.atan2(t.exit.z-t.out.z,t.exit.x-t.out.x);
+        const bearing=Math.atan2(t.exit.z-t.out.z,t.exit.x-t.out.x)+(tileRandom(t.seed,732)()-.5)*Math.PI;
         for(const range of [6,4,2.8]) for(let i=0;i<24;i++){
             const angle=bearing+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12;
             const x=me.x+range*Math.cos(angle),z=me.z+range*Math.sin(angle);
@@ -563,7 +631,7 @@ globalThis.Expedition=(()=>{
         let box=hit.object;
         while(box && !box.userData.key) box=box.parent;
         if(!box) return true;
-        if(distance(players[myId],box.position)>2.6) showToast('Acercate a la caja.');
+        if(distance(players[myId],box.position)>2.6) showToast('Acércate a la caja.');
         else inspect(box);
         return true;
     }
@@ -744,7 +812,7 @@ globalThis.Expedition=(()=>{
         const speed=t.speed;
         const margin=Math.floor(air.value-5-d*1.25/Math.max(.01,speed));
         if(t.lesson && margin<=25) t.lesson.retreat=true;
-        warning.textContent=filter.value<=0?'Filtro roto · Perdés vida':margin<=10?'Oxígeno bajo':'';
+        warning.textContent=filter.value<=0?'Filtro roto · Pierdes vida':margin<=10?'Oxígeno bajo':'';
         warning.style.color=margin<=10?'#ff826a':'#ffe3ae';
         if(air.value<=0){
             action.hidden=true;
@@ -813,7 +881,7 @@ globalThis.Expedition=(()=>{
             if(node.textContent!==label) node.textContent=label;
         }
     }
-    return {airLight,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
+    return {airLight,stationGlow,chestBlocks,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
         get guidedTrip(){return trip?.lesson ? trip : null;},
         get cargoCount(){return cargoOwner===myId ? stored.length : null;},
         loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};

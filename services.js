@@ -111,7 +111,7 @@ async function tradeWithShop(defId) {
     } catch (error) {
         const msg = document.getElementById('start-shop-msg');
         if (change) await loadUniversalBag(owner, false);
-        msg.textContent = change ? 'No se guardó el intercambio. Revisá el saldo.' : error.message;
+        msg.textContent = change ? 'No se guardó el intercambio. Revisa el saldo.' : error.message;
         showToast(msg.textContent);
     } finally {
         if (change) pendingShopItems.delete(change.id);
@@ -183,7 +183,7 @@ function applySections(reset = true) {
 function saveCategoryOptions() {
     const selected = document.getElementById('item-category').value;
     const name = (selected === '__new' ? document.getElementById('item-category-new').value : selected).trim().slice(0,30);
-    if (!name || !isAdmin) return showToast('Elegí una categoría.');
+    if (!name || !isAdmin) return showToast('Elige una categoría.');
     const fields = Object.fromEntries(categoryFields().map(field => [field.dataset.section, field.checked]));
     return db.ref('meta/itemCategories/' + accountKeyFor(name)).set({ name, fields }).then(() => true)
         .catch(error => { showToast('No se guardó la categoría. ' + error.message); return false; });
@@ -403,7 +403,7 @@ function syncTileOwnership() {
     buy.textContent='Comprar · '+Dungeon.settings.tilePrice+' CR';
     document.getElementById('tile-selection').textContent=tile
         ? tile.name+' · '+(owned?'Adquirida':'Sin comprar')+(canEditFloor()?'':' · Solo lectura')
-        : canEditFloor()?'Elegí una loseta':'Solo lectura en este mapa';
+        : canEditFloor()?'Elige una loseta':'Solo lectura en este mapa';
 }
 
 function selectFloorTile(id) {
@@ -436,7 +436,7 @@ async function buyFloorTile() {
         if(!result.snapshot.val()?.floorDesigns?.[id]) return showToast('Créditos insuficientes.');
         if(inspectedTile===id) selectFloorTile(id);
     } catch {
-        showToast('No se pudo confirmar la compra. Revisá el catálogo.');
+        showToast('No se pudo confirmar la compra. Revisa el catálogo.');
     } finally { tradingNow=button.disabled=false; }
 }
 
@@ -492,7 +492,7 @@ function initFloorLibrary(baseLimit) {
 
 async function saveFloorBrush(keys, updates, erase) {
     if (tradingNow || !canEditFloor() || walletOwner !== myId) { lastPaintKey = null; return; }
-    if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elegí una loseta adquirida.');
+    if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elige una loseta adquirida.');
     for (const key of new Set(keys)) {
         const path = 'world/tiles/' + key;
         const old = floorTiles[key];
@@ -514,7 +514,7 @@ async function saveFloorBrush(keys, updates, erase) {
         await db.ref().update(updates);
         globalThis.gameAudio?.play(erase ? 'drop' : 'build');
     }
-    catch { lastPaintKey = null; showToast('No se guardó el suelo. Reintentá.'); }
+    catch { lastPaintKey = null; showToast('No se guardó el suelo. Reintenta.'); }
     finally { tradingNow = false; }
 }
 
@@ -562,7 +562,7 @@ function waitForCraft(recipe,zone,slot,destination=null,copies=1){
     if(!stationId || tradingNow) return false;
     const job=stationJobs.get(stationId);
     if(job && (job.kind!=='craft' || job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
-        showToast('Reanudá la impresora antes de agregar trabajos.');
+        showToast('Reanuda la impresora antes de agregar trabajos.');
         return false;
     }
     const start=Math.max(serverNow(),job?.queueEnd || job?.end || 0);
@@ -608,7 +608,7 @@ function loadSpellFields(skill={}){
     passive.checked=!!skill.passive;
     const previous=field('spell-legacy');
     previous.hidden=!skill.passiveStat;
-    previous.textContent=skill.passiveStat ? 'Bonificación anterior · '+spellStats[skill.passiveStat]+' '+skill.passiveValue+'. Revisá los efectos y su duración antes de guardar como habilidad automática.' : '';
+    previous.textContent=skill.passiveStat ? 'Bonificación anterior · '+spellStats[skill.passiveStat]+' '+skill.passiveValue+'. Revisa los efectos y su duración antes de guardar como habilidad automática.' : '';
     field('spell-level').value=skill.unlockLevel||1;
     field('spell-publish').checked=!skill.skillRole || skill.published!==false;
     function sync(){
@@ -652,7 +652,7 @@ function togglePassive(d){
         else next[d.id]=true;
         return next;
     }).then(result=>{
-        if(!result.committed) showToast('Solo podés activar tres pasivas.');
+        if(!result.committed) showToast('Solo puedes activar tres pasivas.');
     }).catch(()=>showToast('No se guardaron las pasivas.'));
 }
 function spellDescription(d){
@@ -685,7 +685,7 @@ function renderSpells(){
                 const slots=actionBarSlots();
                 const prior=slots.findIndex(e=>e?.itemId==='spell_'+myId+'_'+d.id);
                 const slot=prior>=0?prior:slots.findIndex(e=>!e);
-                if(slot<0) return showToast('Barra llena. Arrastrá el spell al espacio que quieras reemplazar.');
+                if(slot<0) return showToast('Barra llena. Arrastra el spell al espacio que quieras reemplazar.');
                 copyShopSkillToAction(d.id,slot);
             };
             row.draggable=true;

@@ -771,7 +771,7 @@ function welcomeBunker(stage,catalog,plan){
             for(const [edge,from] of flow) paintCable(edge,from,now,false);
             grid.frame=now+60;
         }
-        for(const {holder,item} of lamps) Expedition.neon(holder,item,now);
+        for(const {holder,item} of lamps) Expedition.neon(holder,item,now,true);
         for(const animate of stations) animate(true,dt,.65+.3*Math.sin(now*.00065));
     }
     const display=new THREE.Group();
@@ -923,7 +923,7 @@ function welcomeHud(){
         bubble.hidden=!guides;
         if(!guides) return;
         const i=Number(t>=3);
-        const line=i?'Gael · Cada misión revela qué pasó en la superficie.':'Iria · Tengo una misión para vos. Buscá las pistas del refugio.';
+        const line=i?'Gael · Cada misión revela qué pasó en la superficie.':'Iria · Tengo una misión para ti. Busca las pistas del refugio.';
         if(bubble.textContent!==line) bubble.textContent=line;
         const point=guides[i].group.position.clone();
         point.y=1.88;

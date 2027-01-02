@@ -181,7 +181,7 @@ function visitorActor(id){
     }
     if(!visitorSuits.get(id) && (!characterTemplate || !Object.keys(design.parts).every(name=>armorNode(id,name)))) return;
     const root=new THREE.Group(),mesh=new THREE.Group();
-    const p={id:'visitor-'+id,mesh,health:100,x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0};
+    const p={id:'visitor-'+id,npc:true,mesh,health:100,x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0};
     const rig=p.character=buildCharacter(p);
     for(const part of ARMOR_PARTS) applyArmor(rig,part,design);
     mesh.add(rig.root);
@@ -190,7 +190,7 @@ function visitorActor(id){
     enableShadows(root);
     return {root,rig,height:1.55,play(action,dt){
         // La raíz ya sigue el rumbo del recorrido. El rig avanza por su eje local.
-        if(action==='Run') p.z+=dt*1.1;
+        if(action==='Walk' || action==='Run') p.z+=dt*(action==='Walk'?1.1:3);
         updatePlayerAnimation(p,dt);
     },dispose(){
         clearPlayerArmor(rig);
@@ -520,6 +520,22 @@ function armorPartById(partId) {
             const m1=(next[k]-b[k])*delta>0 ? duration*(next[k]-a[k])/(next[0]-a[0]) : 0;
             return a[k]+delta*easePose(t)+t*(1-t)*((1-t)*m0-t*m1);
         }
+        // Caminata sin fase aérea. El pie de apoyo recorre la mitad de la zancada
+        // a velocidad constante y el otro vuelve por delante con la suela nivelada.
+        function poseWalkingLeg(hip,knee,shoe,phase,amp,height,stance){
+            const cycle=(phase/(2*Math.PI))%1;
+            const swing=cycle<.5;
+            const progress=swing?easePose(cycle*2):2-2*cycle;
+            const x=stance*(1-amp)+amp*.42*(progress-.5);
+            const lift=swing?.085*Math.sin(phase)**2*amp:0;
+            const down=height-.15-lift;
+            const reach=Math.min(.799,Math.hypot(x,down));
+            const bend=Math.acos(Math.max(-1,(reach*reach-.46*.46-.34*.34)/(2*.46*.34)));
+            const upper=Math.atan2(x,down)+Math.atan2(.34*Math.sin(bend),.46+.34*Math.cos(bend));
+            hip.rotation.z=upper;
+            knee.rotation.z=-bend;
+            shoe.rotation.z=bend-upper;
+        }
         function poseLeg(hip,knee,shoe,phase,amp,height,stance,reverse=0) {
             const cycle=(phase/(2*Math.PI))%1;
             const x=stance*(1-amp)+amp*Math.max(-.31,Math.min(.31,(.75-cycle)*2.65));
@@ -677,10 +693,13 @@ function armorPartById(partId) {
 
             // El ciclo sigue el desplazamiento real, limitado ante saltos de red.
             const reverse=amp*p.backWeight;
+            const walking=(p.npc || p.isEnemy) && speed<2.1;
+            const walkAmp=Math.min(1,amp*2.85/1.1);
             const strideLength=Math.max(.85,Math.min(2.15,t.strideDist*.72))*(1-.23*reverse);
-            p.runPhase=(p.runPhase+Math.min(dist/strideLength,step*4.2)*.84*Math.PI)%(2*Math.PI);
+            const advance=walking?Math.min(dist/.84,step*2.5)*2*Math.PI:Math.min(dist/strideLength,step*4.2)*.84*Math.PI;
+            p.runPhase=(p.runPhase+advance)%(2*Math.PI);
             // Ralentizar el gesto en el punto más alto sin frenar el apoyo del pie.
-            const phase=p.runPhase-(1-reverse)*(.15*Math.sin(2*p.runPhase)+.075*Math.sin(4*p.runPhase));
+            const phase=walking?p.runPhase:p.runPhase-(1-reverse)*(.15*Math.sin(2*p.runPhase)+.075*Math.sin(4*p.runPhase));
             const reach=Math.cos(phase),sway=Math.sin(phase);
             const pulse=channel?Math.sin(elapsed*5):0;
             const lift=channel?easePose(elapsed/Math.min(.26,buffDur*.38))*(1-easePose((elapsed-buffDur+.24)/.24)):0;
@@ -694,7 +713,8 @@ function armorPartById(partId) {
             const workTime=(now-workStart)/1000;
             const work=workStart?easePose(workTime/.13)*easePose((workDur-workTime)/.17)*(1-spell):0;
             // Impulso al extender la zancada y compresión al apoyar el pie.
-            const height=.929+idle*.006*breathe+amp*(.093-.17*sway*sway)-reverse*(.128-.123*sway*sway)
+            const bounce=walking?walkAmp*(-.018+.022*sway*sway):amp*(.093-.17*sway*sway)-reverse*(.128-.123*sway*sway);
+            const height=.929+idle*.006*breathe+bounce
                 -.112*brake-.16*rise-.043*work-.065*p.dashWeight-.025*spell*(1-open);
             c.pelvisG.position.y=height;
             c.pelvisG.position.z=.022*amp*sway+.01*idle*Math.sin(p.idlePhase*.85);
@@ -706,8 +726,9 @@ function armorPartById(partId) {
             const stance=.045+(p.brakeFront||1)*.17*brake+.034*aimA;
             c.hipL.position.z=t.hipSpread+.025*idle;
             c.hipR.position.z=-c.hipL.position.z;
-            poseLeg(c.hipL,c.kneeL,c.shoeL,phase,amp,height,stance,reverse);
-            poseLeg(c.hipR,c.kneeR,c.shoeR,phase+Math.PI,amp,height,-stance,reverse);
+            const leg=walking?poseWalkingLeg:poseLeg;
+            leg(c.hipL,c.kneeL,c.shoeL,phase,walking?walkAmp:amp,height,stance,reverse);
+            leg(c.hipR,c.kneeR,c.shoeR,phase+Math.PI,walking?walkAmp:amp,height,-stance,reverse);
 
             const aimBase=Number.isFinite(p.aimYaw)?p.aimYaw:p.mesh.rotation.y;
             const fullAim=angleDelta(aimBase,p.mesh.rotation.y);

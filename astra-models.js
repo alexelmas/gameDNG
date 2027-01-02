@@ -366,6 +366,9 @@ function astraModel(id) {
         lamp.name='baliza';
         drum(black,x,height+.445,z,.135,.035);
         drum(0xff1010,x,height+.47,z,.105,.024,1).name='piloto';
+        if(['mod-brote','mod-agua','mod-resina','mod-mena'].includes(code)){
+            box(mint,0,.095,.987,.74,.065,.022,.85).name='luzRecolectora';
+        }
         if(code==='bateria'){
             // Cuatro celdas blindadas, bornes de cobre y un indicador de carga frontal.
             for(const x of [-.41,.41]) for(const z of [-.38,.38]){

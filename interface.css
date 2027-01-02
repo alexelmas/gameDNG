@@ -1035,3 +1035,23 @@ button.arrival-target,#expedition-slots .slot.arrival-target {outline:2px solid 
 #arrival.arrival-guide .below:not(.quiet){max-width:min(92vw,520px)}
 body.iria-printing #inventory-panels :is(#craft-panel,#bag-panel) {max-height:var(--iria-printer-height,55dvh);overflow:auto}
 #friends-panel #dashboard-toggle{margin-left:auto;font:600 11px monospace;padding:5px 9px}
+
+#local-changes{box-sizing:border-box;margin:auto;inset:0;width:min(630px,94vw);height:min(720px,90dvh);padding:18px;color:#f5f5f5;background:#141414;border:1px solid #777;font:14px/1.4 system-ui;text-align:left;user-select:text}
+#local-changes[open]{display:flex;flex-direction:column;gap:12px}
+#local-changes::backdrop{background:#000a}
+#local-changes :is(header,nav,footer){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#local-changes header{justify-content:space-between;font-size:18px}
+#local-changes nav button{flex:1}
+#local-changes section{overflow:auto;overscroll-behavior:contain;flex:1}
+#local-changes form{border-top:1px solid #555;padding:12px 4px}
+#local-changes footer strong{margin-right:auto;color:#bbb}
+#local-changes :is(button,select,textarea){background:#242424;color:white;font:inherit;border:1px solid #666;border-radius:0;padding:6px 9px;cursor:pointer}
+#local-changes textarea{width:100%;box-sizing:border-box;cursor:text;resize:vertical;margin-bottom:5px}
+#local-changes button:is(:hover,[aria-pressed=true]){background:#eee;color:#111}
+#local-changes output{min-height:20px}
+.visit-intro{position:fixed;transform:translate(-50%,-100%);z-index:20;width:max-content}
+.visit-intro .quest-marker,.visit-intro .room-bubble{position:relative;transform:none;pointer-events:auto}
+.visit-intro .quest-marker{background:none;border:none;color:#76e3ff;font-size:38px;cursor:pointer;padding:0 12px;text-shadow:0 2px 4px #002e48}
+.visit-intro .room-bubble{max-width:min(295px,84vw)}
+.visit-intro p{margin:5px 0}
+.visit-intro .room-bubble button{background:#382745;color:white;border:none;padding:5px 12px;cursor:pointer}

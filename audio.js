@@ -167,6 +167,8 @@ globalThis.gameAudio = (() => {
         xp:[['sine',587,587,.28,.045],['noise',1200,3800,.2,.09]],
         level:[...[147,220,294,440,587].map((f,i)=>['triangle',f,f,1.3,.095,i*.075])],
         build:[['noise',2700,900,.16,.25],['impact',1.2,1.2,.4,.28],['sine',146,55,.33,.22]],
+        powerOff:[['powerOff',1,1,1.12,.58],['sine',134,32,1.08,.18,.06],['noise',1850,85,.81,.12,.09]],
+        powerOn:[['powerOn',1,1,.65,.47],['noise',490,2600,.32,.14,.93],['sine',49,118,1.18,.14,.95],['triangle',95,213,.84,.05,.96]],
         gateOpen:[['noise',400,3200,.36,.12],['sine',95,165,.22,.04]],
         gateClose:[['noise',2700,260,.36,.12],['sine',130,55,.14,.045,.21]],
         start:[['noise',140,1600,.47,.3],['sine',62,113,.45,.17],['noise',2400,480,.12,.19,.16]],
@@ -447,7 +449,8 @@ globalThis.gameAudio = (() => {
             noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.6),ctx.sampleRate);
             const data=noise.getChannelData(0);
             for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
-            for(const [name,pcm,rate] of [['impact',globalThis.astraImpactPCM,24000],['soul',globalThis.astraSoulPCM,16000],['breath',globalThis.astraBreathPCM,16000]]){
+            for(const [name,pcm,rate] of [['impact',globalThis.astraImpactPCM,24000],['soul',globalThis.astraSoulPCM,16000],['breath',globalThis.astraBreathPCM,16000],
+                ['powerOff',globalThis.astraPowerOffPCM,24000],['powerOn',globalThis.astraPowerOnPCM,24000]]){
                 if(!pcm) continue;
                 const bytes=Uint8Array.from(atob(pcm),c=>c.charCodeAt(0));
                 const raw=new Int16Array(bytes.buffer);
@@ -544,11 +547,11 @@ globalThis.gameAudio = (() => {
         if(!pos) return;
         const loudness=pos.gain*Math.min(1,level/100);
         last.set(name,t);
-        const pitch=['gold','heal','level','ready','xp','pickup'].includes(name) ? 1 : .94+Math.random()*.12;
+        const pitch=['gold','heal','level','ready','xp','pickup','powerOff','powerOn'].includes(name) ? 1 : .94+Math.random()*.12;
         for(const [type,from,to,duration,amp,delay=0] of layers){
             const start=t+delay, end=start+duration, gain=ctx.createGain();
             let src, tone;
-            const sample=type==='impact' || type==='soul' || type==='breath';
+            const sample=type==='impact' || type==='soul' || type==='breath' || type==='powerOff' || type==='powerOn';
             if(sample){
                 if(!samples[type]) continue;
                 src=tone=ctx.createBufferSource();
@@ -611,7 +614,7 @@ globalThis.gameAudio = (() => {
         }else stride=0;
 
         const nearby=[];
-        if(listener) for(const id in meshes){
+        if(listener && (typeof shelterLightsOn==='undefined' || shelterLightsOn())) for(const id in meshes){
             const item=items[id],loc=item?.location;
             if(!loc || loc.picking || loc.pausedAt || loc.type!=='world') continue;
             const growing=item.renewable && !loc.idle && now>=(loc.startAt||0) && now<loc.readyAt;

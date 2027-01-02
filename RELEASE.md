@@ -2,6 +2,37 @@
 
 ## Pendiente de publicación
 
+- Los cables se oscurecen con la sala y conservan los colores del flujo eléctrico.
+- Las cuatro recolectoras tienen luz frontal y mantienen sus indicadores en espera y al completar la cosecha. Se apagan al pausarlas o al cortarse la energía.
+- El recuadro blanco y la vista previa al mover un edificio excluyen los efectos de luz. Se respetan los límites de cada modelo y las cajas configuradas en el editor.
+
+- Los DPS nuevos empiezan con Pulso en Q, Área gélida en W y Liberación en E. Se priorizan los hechizos disponibles del catálogo y se incluyen versiones básicas de respaldo.
+- Las cajas del exterior cambian de posición en cada salida y conservan su ubicación durante la misma expedición.
+- Los NPC bípedos caminan con pasos cortos y apoyan el pie trasero sin ejecutar la animación de carrera. Los modelos con animación de caminata la usan a baja velocidad.
+- «No me interesa» permite rechazar o cancelar un encargo. El visitante sigue disponible para comerciar y ofrece una misión distinta en la próxima visita.
+- Las descripciones de objetos ya no muestran precios. Se mantiene el bloqueo de venta en la tienda y se conservan los intercambios con visitantes.
+- La luz ambiente, la luz direccional y la niebla del refugio se oscurecen con la reserva hasta llegar a negro. Las esquinas y los faros siguen encendidos hasta el corte total.
+- Los pilotos de las máquinas encendidas proyectan halos de su color y un reflejo sobre el suelo. Se apagan al detenerse la máquina.
+- El corte de energía tiene sonido de desconexión. Tras cuatro segundos se reanuda la generación. Cuando vuelve la carga, se oye el relé, las luces parpadean dos veces y se encienden gradualmente según la reserva disponible.
+- El resaltado de edificios al pasar el cursor tiene la mitad de opacidad y destaca los bordes.
+- El círculo de destino también se ve al hacer clic en el exterior.
+- Los avisos de producción y energía del refugio y los mensajes de visitantes se ocultan durante las expediciones.
+- Los avisos normales y de error aparecen 50 píxeles más abajo.
+
+- Los trabajos de recolección, fabricación y reciclaje consumen la mitad de energía y mantienen su duración. Los módulos conservan su coste fijo.
+- Las cuatro mejoras del regulador de consumo cuestan 30, 60, 120 y 240 CR.
+- El regulador agrupa los clics rápidos y muestra el ajuste elegido mientras se guarda. En el nivel máximo se puede bajar hasta −60 % de a un punto.
+- El refugio avisa una vez cuando el consumo supera la generación. El aviso no aparece durante las expediciones.
+- Las cajas del exterior, incluida la del tutorial de Iria, bloquean el paso incluso en desplazamientos largos.
+
+- Los administradores pueden usar `/change mensaje` desde el juego publicado por HTTPS. El navegador pide elegir el archivo local `.local/changes.json` y autorizar la escritura. Las tareas quedan en ese archivo, sin servidor local, chat público ni Firebase.
+- El panel de `/change` separa pendientes y realizados. Permite editar el texto, cambiar la prioridad, completar tareas y reabrirlas.
+- Antes de la primera visita, Iria aparece en el refugio con una exclamación celeste para explicar los encargos y las recompensas. La visita espera a que termine la conversación.
+- Los visitantes buscan puntos accesibles distintos de su posición y dejan de elegir la escotilla como máquina de interés.
+- La tienda de los visitantes explica los puntos de reputación por intercambio y misión y cómo se desbloquean nuevas y mejores ofertas.
+
+- El tutorial pasa de Bolsa a Equipamiento sin detenerse en Losetas. Al seleccionar una máquina fuera de alcance, aparece el aviso rojo «Tienes que acercarte más». Los diálogos, menús y avisos usan español neutro.
+
 - Los personajes nuevos tienen al menos dos poderes asignados. El tanque empieza con Golpe en Q y Arremetida en W. El healer hace daño mágico y recupera vida al acertar Disparo vital (Q). Amparo (W) lo cura y le da un escudo temporal.
 
 - Al completar el primer Catalizador termina la fase de fabricación. Iria acompaña al jugador por la escotilla, lo ayuda a combatir en el desierto y le explica cómo controlar el oxígeno.

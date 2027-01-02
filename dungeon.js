@@ -71,7 +71,7 @@ const Dungeon = (() => {
             return '';
         }
         if(item.armorPart || ['Recursos','Componentes de reciclaje'].includes(item.category)) return '';
-        return 'En mazmorras solo podés soltar armaduras y recursos o colocar spawns propios.';
+        return 'En mazmorras solo puedes soltar armaduras y recursos o colocar spawns propios.';
     }
     const price = def => Number.isSafeInteger(def.price) && def.price > 0 ? def.price : settings.price;
     const saleMessage = 'Los ítems no pueden venderse. Lo que tienes que hacer es reciclarlos.';

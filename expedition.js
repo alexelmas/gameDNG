@@ -200,6 +200,22 @@ globalThis.Expedition=(()=>{
         }
         return glow;
     }
+    // Dar espesor al brillo hacia la cámara sin desplazar su centro en pantalla.
+    // Se conserva el test de profundidad frente a obstáculos más cercanos.
+    function haloMaterial(Material,reach){
+        const material=new Material({map:haloTexture(),transparent:true,
+            blending:THREE.AdditiveBlending,depthWrite:false});
+        material.onBeforeCompile=shader=>{
+            shader.uniforms.haloReach={value:reach};
+            shader.vertexShader='uniform float haloReach;\n'+shader.vertexShader.replace(
+                '#include <logdepthbuf_vertex>',
+                `
+                vec4 front = projectionMatrix * vec4(mvPosition.xy, min(-0.1, mvPosition.z + haloReach), 1.0);
+                gl_Position.z = front.z * gl_Position.w / front.w;
+                #include <logdepthbuf_vertex>`);
+        };
+        return material;
+    }
     // Un halo en los pilotos y un reflejo en el suelo, sin sumar luces dinámicas
     // al shader de cada objeto. Los materiales ya son propios de esta máquina.
     function stationGlow(root,powered,opacity){
@@ -218,15 +234,19 @@ globalThis.Expedition=(()=>{
             const score=node=>node.name==='baliza'?10:node.name==='luzRecolectora'?9:node.material.emissiveIntensity;
             sources.sort((a,b)=>score(b)-score(a));
             for(const node of sources.slice(0,2)){
-                const style={map:haloTexture(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false};
-                const halo=new THREE.Sprite(new THREE.SpriteMaterial(style));
+                const halo=new THREE.Sprite(haloMaterial(THREE.SpriteMaterial,.78));
+                // Al agrupar piezas por material, su pivote queda en el suelo.
+                if(node.geometry){
+                    if(!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+                    node.geometry.boundingBox.getCenter(halo.position);
+                }
                 halo.scale.setScalar(1.38);
                 halo.raycast=()=>{};
                 halo.userData.stationGlow=true;
                 node.add(halo);
-                halos.push({mesh:halo,source:node.material,strength:.53});
+                halos.push({mesh:halo,source:node.material,strength:.29});
                 if(halos.length===1){
-                    const pool=new THREE.Mesh(new THREE.PlaneGeometry(3.5,3.5),new THREE.MeshBasicMaterial(style));
+                    const pool=new THREE.Mesh(new THREE.PlaneGeometry(3.5,3.5),haloMaterial(THREE.MeshBasicMaterial,.12));
                     pool.rotation.x=-Math.PI/2;
                     pool.position.y=.035;
                     pool.raycast=()=>{};
@@ -237,20 +257,27 @@ globalThis.Expedition=(()=>{
             }
         }
         const {emitters,halos}=root.lighting;
-        for(const [material,base] of emitters) material.emissiveIntensity=powered?base:0;
+        const switched=root.lighting.powered!==powered;
+        if(switched){
+            root.lighting.powered=powered;
+            for(const [material,base] of emitters) material.emissiveIntensity=powered?base:0;
+        }
+        if(!switched && (!powered || root.lighting.opacity===opacity)) return;
+        root.lighting.opacity=opacity;
         for(const {mesh,source,strength} of halos){
             mesh.visible=powered;
             if(!powered) continue;
-            mesh.material.color.copy(source.emissive);
+            // El animador cambia este mismo Color al cambiar el estado del piloto.
+            mesh.material.color=source.emissive;
             mesh.material.opacity=strength*opacity;
         }
     }
     function neon(mesh,item,now,preview=false){
         if(!mesh.neon){
-            haloTexture();
-            const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,blending:THREE.AdditiveBlending,depthWrite:false}));
+            const sprite=new THREE.Sprite(haloMaterial(THREE.SpriteMaterial,1.15));
             sprite.raycast=()=>{};
-            sprite.scale.setScalar(3.3);sprite.position.y=.95;
+            sprite.scale.setScalar(3.3);
+            sprite.position.y=item.defId==='astra-faro'?1.6:item.defId==='astra-aurora'?1.8:1.03;
             mesh.add(sprite);mesh.neon=sprite;
             mesh.lampMaterials=new Map();
             mesh.traverse(node=>{
@@ -258,11 +285,18 @@ globalThis.Expedition=(()=>{
                 if(m?.emissiveIntensity>0) mesh.lampMaterials.set(m,m.emissiveIntensity);
             });
         }
-        mesh.neon.material.color.setHex(colors[item.location.neon||0]);
+        const tint=colors[item.location.neon||0];
+        if(mesh.neon.tint!==tint){
+            mesh.neon.tint=tint;
+            mesh.neon.material.color.setHex(tint);
+        }
         const powered=preview || shelterLightsOn();
-        mesh.neon.visible=powered;
-        mesh.neon.material.opacity=.65;
-        for(const [material,base] of mesh.lampMaterials) material.emissiveIntensity=powered?base:0;
+        if(mesh.neon.powered!==powered){
+            mesh.neon.powered=powered;
+            mesh.neon.visible=powered;
+            mesh.neon.material.opacity=.4;
+            for(const [material,base] of mesh.lampMaterials) material.emissiveIntensity=powered?base:0;
+        }
         mesh.children[0].rotation.y=now*.00016;
     }
     function interact(m){

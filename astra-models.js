@@ -1,15 +1,57 @@
+// Una textura compartida por forma. La misma máscara modula la luz reflejada
+// y la emisión para conservar el relieve incluso con la sala a oscuras.
+const machineFinishes=new Map();
+function machineFinish(shape){
+    if(machineFinishes.has(shape)) return machineFinishes.get(shape);
+    const size=64, pixels=new Uint8Array(size*size*4);
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+        const u=(x+.5)/size,v=(y+.5)/size;
+        const angle=2*Math.PI*u;
+        const face=.5+.5*Math.cos(angle*2-.6);
+        const shine=Math.pow(.5+.5*Math.cos(angle*3+.4),28);
+        const edge=Math.min(1,Math.min(v,1-v)*7);
+        const grain=(((x*37+y*73+x*y*17)%101)/100-.5)*.045;
+        let light;
+        if(shape==='tube'){
+            light=(.31+.37*face+.31*shine)*(.62+.38*edge);
+        }else if(shape==='coil'){
+            // En un toro, la segunda coordenada rodea el grosor del alambre.
+            const arc=.5+.5*Math.cos(2*Math.PI*(v-.72));
+            light=(.28+.57*arc+.14*shine)*(.65+.35*face);
+        }else{
+            light=(.42+.28*v+.19*Math.exp(-120*(u-.3)**2))*(.74+.26*edge);
+        }
+        const i=(y*size+x)*4;
+        pixels[i]=pixels[i+1]=pixels[i+2]=Math.round(255*Math.min(1,light+grain));
+        pixels[i+3]=255;
+    }
+    const texture=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);
+    texture.magFilter=THREE.LinearFilter;
+    texture.minFilter=THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps=true;
+    texture.needsUpdate=true;
+    machineFinishes.set(shape,texture);
+    return texture;
+}
+
 // Unidades del mundo. Las estaciones ocupan una celda de dos metros.
 function astraModel(id) {
     const code = id.slice(6), root = new THREE.Group();
     const iron=0x26343e, black=0x0c1219, bone=0xb3b29e, brass=0xab5728, rust=0x82321f;
     const mint=0x25dfa9, red=0xe70d29, amber=0xff8b12, blue=0x159aea;
     const materials=new Map();
+    const equipment=code.startsWith('red-') || code.startsWith('mod-') ||
+        ['bateria','recicladora','faro','tubo','aurora'].includes(code);
     let parent=root;
     function mesh(geometry,color,x,y,z,glow=0,opacity=1) {
-        const key=[color,glow,opacity].join('/');
+        const finish=equipment && glow ? (geometry.type==='CylinderGeometry'?'tube':
+            geometry.type==='TorusGeometry'?'coil':'panel') : null;
+        const key=[color,glow,opacity,finish].join('/');
         if (!materials.has(key)) materials.set(key,new THREE.MeshStandardMaterial({
             color,roughness:glow?.28:.57,metalness:glow?.12:.46,emissive:glow?color:0,
-            emissiveIntensity:glow,transparent:opacity<1,opacity,depthWrite:opacity===1
+            map:finish?machineFinish(finish):null,emissiveMap:finish?machineFinish(finish):null,
+            emissiveIntensity:finish?Math.min(glow,.86):glow,
+            transparent:opacity<1,opacity,depthWrite:opacity===1
         }));
         const obj=new THREE.Mesh(geometry,materials.get(key));
         obj.position.set(x,y,z);
@@ -574,21 +616,30 @@ function astraModel(id) {
             if(n===2) box(bone,0,.42,.26,.12,.32,.05,.5);
         }
     }
-    if(code.startsWith('mod-') || code==='recicladora' || code==='bateria') batchStation(root);
+    if(equipment) batchStation(root);
     return root;
 }
 
-// Un dibujo por material en cada parte rígida. Los nodos animados conservan su pivote.
+// Las piezas opacas sin emisión comparten el mismo acabado de astraModel.
+// Agrupar sus colores por vértice conserva los pivotes animados y los pilotos.
 function batchStation(parent){
     const batches=new Map();
     for(const child of parent.children){
         if(child.isGroup) batchStation(child);
         if(!child.isMesh || child.name || child.material.transparent) continue;
-        if(!batches.has(child.material)) batches.set(child.material,[]);
-        batches.get(child.material).push(child);
+        const m=child.material;
+        const key=m.emissiveIntensity || m.wireframe || m.vertexColors || m.side!==THREE.FrontSide ? m : null;
+        if(!batches.has(key)) batches.set(key,[]);
+        batches.get(key).push(child);
     }
-    for(const [material,meshes] of batches){
+    for(const [key,meshes] of batches){
         if(meshes.length<2) continue;
+        const material=key || meshes[0].material.clone();
+        const colors=key ? null : [];
+        if(colors){
+            material.color.setHex(0xffffff);
+            material.vertexColors=true;
+        }
         const result=new THREE.BufferGeometry();
         const positions=[], normals=[], uv=[], indices=[];
         for(const mesh of meshes){
@@ -600,6 +651,10 @@ function batchStation(parent){
             positions.push(...position.array);
             normals.push(...normal.array);
             uv.push(...tex.array);
+            if(colors){
+                const {r,g,b}=mesh.material.color;
+                for(let i=0;i<position.count;i++) colors.push(r,g,b);
+            }
             for(let i=0;i<(geo.index?.count??position.count);i++)
                 indices.push(offset+(geo.index?geo.index.getX(i):i));
             parent.remove(mesh);
@@ -607,6 +662,7 @@ function batchStation(parent){
         result.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
         result.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
         result.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+        if(colors) result.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
         result.setIndex(indices);
         parent.add(new THREE.Mesh(result,material));
     }

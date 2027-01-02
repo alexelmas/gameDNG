@@ -2,6 +2,12 @@
 
 ## Pendiente de publicación
 
+- Las máquinas y lámparas combinan las piezas fijas de distintos colores para reducir las llamadas de dibujo. Los halos solo se actualizan cuando cambia la energía, el color o la opacidad.
+
+- Los tubos, bobinas y paneles luminosos del refugio tienen textura, sombras y reflejos. Se suavizó el halo para que no tape el detalle del material.
+
+- Los halos de las máquinas y lámparas se centran en sus emisores y ganan profundidad para evitar cortes en el piso y las carcasas.
+
 - Los cables se oscurecen con la sala y conservan los colores del flujo eléctrico.
 - Las cuatro recolectoras tienen luz frontal y mantienen sus indicadores en espera y al completar la cosecha. Se apagan al pausarlas o al cortarse la energía.
 - El recuadro blanco y la vista previa al mover un edificio excluyen los efectos de luz. Se respetan los límites de cada modelo y las cajas configuradas en el editor.

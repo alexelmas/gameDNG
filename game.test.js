@@ -7060,14 +7060,26 @@ test('Pilotos: los halos siguen el color de cada máquina y se apagan al detener
     const a=station(),b=station();
     api.stationGlow(a,true,1);api.stationGlow(b,false,1);
     assert.equal(a.lighting.halos.length,2);
+    for(const {mesh} of a.lighting.halos){
+        const shader={uniforms:{},vertexShader:'#include <logdepthbuf_vertex>'};
+        mesh.material.onBeforeCompile(shader);
+        assert.equal(shader.uniforms.haloReach.value,mesh instanceof Mesh ? .12 : .78);
+        assert.match(shader.vertexShader,/gl_Position\.z = front\.z/);
+        assert.ok(shader.vertexShader.includes('#include <logdepthbuf_vertex>'));
+    }
     assert.equal(a.led.material.emissiveIntensity,.75);
     assert.equal(b.led.material.emissiveIntensity,0);
-    assert.ok(a.lighting.halos.every(h=>h.mesh.visible && h.mesh.material.color.hex===0x00ff32));
+    assert.ok(a.lighting.halos.every(h=>h.mesh.visible && h.mesh.material.color.getHex()===0x00ff32));
+    a.led.material.emissive.getHex=()=>0xff1010;
+    api.stationGlow(a,true,1);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.color.getHex()===0xff1010));
+    api.stationGlow(a,true,.5);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.opacity===h.strength*.5));
     api.stationGlow(a,false,1);
     assert.ok(a.lighting.halos.every(h=>!h.mesh.visible));
     a.led.material.emissive.getHex=()=>0x0a91ff;
     api.stationGlow(a,true,1);
-    assert.ok(a.lighting.halos.every(h=>h.mesh.material.color.hex===0x0a91ff));
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.color.getHex()===0x0a91ff));
     assert.equal(a.led.material.emissiveIntensity,.75);
     assert.equal(a.lighting.halos.length,2);
 });
@@ -7082,7 +7094,8 @@ test('Lámpara: al volver la carga recupera el halo y la emisión sin alterar la
     const lamp={children:[{rotation:{}}],add(){},traverse(fn){fn({material});}};
     function draw(charge,preview=false){
         vm.runInContext('lightCharge='+charge,ctx);
-        ctx.Expedition.neon(lamp,{location:{}},2000,preview);
+        ctx.Expedition.neon(lamp,{defId:'astra-faro',location:{}},2000,preview);
+        assert.equal(lamp.neon.position.y,1.6);
         return [lamp.neon.visible,material.emissiveIntensity,lamp.neon.material.opacity];
     }
     const full=draw(1);
@@ -7188,4 +7201,58 @@ test('La luz de las recolectoras se mantiene en espera, salvo pausa, retiro o ap
             assert.equal(lit,power && !loc.pausedAt && !loc.picking);
         }
     }
+});
+
+test('Las carcasas se agrupan por vértices sin mezclar los pilotos ni los pivotes',()=>{
+    class BufferGeometry{
+        attributes={};
+        setAttribute(key,attr){this.attributes[key]=attr;}
+        setIndex(indices){this.indices=indices;}
+    }
+    class Mesh{
+        isMesh=true;
+        constructor(geometry,material){Object.assign(this,{geometry,material});}
+        updateMatrix(){}
+    }
+    const THREE={BufferGeometry,Mesh,FrontSide:0,Float32BufferAttribute:class{constructor(array){this.array=array;}}};
+    const ctx=vm.createContext({THREE});
+    vm.runInContext(read('astra-models.js'),ctx);
+    const geo={applyMatrix4(){return this;},attributes:{
+        position:{count:3,array:[0,0,0,1,0,0,0,1,0]},normal:{array:[]},uv:{array:[]}}};
+    const part=(r,g,b)=>new Mesh(geo,{color:{r,g,b},side:0,clone:()=>({color:{setHex(){}}})});
+    const led=part(0,1,0),pivot=part(0,0,1);
+    led.material.emissiveIntensity=.5;
+    pivot.name='aguja';
+    const group={children:[part(1,0,0),part(0,1,0),led,pivot],
+        remove(m){this.children.splice(this.children.indexOf(m),1);},add(m){this.children.push(m);}};
+    ctx.batchStation(group);
+    const merged=group.children[2];
+    assert.deepEqual(group.children,[led,pivot,merged]);
+    assert.ok(merged.material.vertexColors);
+    assert.deepEqual([...merged.geometry.attributes.color.array],[1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0,1,0]);
+    assert.deepEqual([...merged.geometry.indices],[0,1,2,3,4,5]);
+});
+
+test('Los emisores conservan contraste y comparten textura según la superficie',()=>{
+    class DataTexture{constructor(data,width,height){this.image={data,width,height};}}
+    class Group{children=[];add(child){this.children.push(child);}}
+    class Mesh{constructor(geometry,material){Object.assign(this,{geometry,material});}position={set(){}};rotation={};}
+    const THREE={DataTexture,Group,Mesh,MeshStandardMaterial:class{constructor(opts){Object.assign(this,opts);}}};
+    for(const type of ['CylinderGeometry','BoxGeometry','TorusGeometry']) THREE[type]=class{type=type;};
+    const ctx=vm.createContext({THREE,Astra});
+    vm.runInContext(read('astra-models.js'),ctx);
+    const lamp=ctx.astraModel('astra-faro'),coil=ctx.astraModel('astra-red-frio');
+    const tubes=lamp.children.filter(n=>n.material.emissiveIntensity);
+    const rings=coil.children.filter(n=>n.geometry.type==='TorusGeometry');
+    assert.equal(rings.length,6);
+    assert.equal(tubes.length,2);
+    assert.equal(tubes[0].material.map,tubes[1].material.map);
+    assert.notEqual(tubes[0].material.map,rings[0].material.map);
+    for(const {material:m} of [...rings,...tubes]){
+        assert.equal(m.map,m.emissiveMap);
+        assert.ok(m.emissiveIntensity>0 && m.emissiveIntensity<1);
+        const values=m.map.image.data.filter((_,i)=>i%4===0);
+        assert.ok(Math.max(...values)-Math.min(...values)>100);
+    }
+    assert.equal(lamp.children[0].material.map,null);
 });

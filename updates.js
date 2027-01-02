@@ -1,5 +1,18 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.7.0',changes:[
+        'Nueva portada · Recorré seis diseños de refugio, mirá las máquinas en marcha y descubrí cómo sobrevivir en el desierto. Al elegir tu personaje, la cámara gira a su alrededor.',
+        'Llegada al refugio · Iria y Gael te acompañan hasta la escotilla. Durante la primera guía, cada unidad que recolectás o fabricás tarda 10 segundos.',
+        'Ayuda de Iria · La X minimiza la explicación. Pulsá el signo de interrogación para retomar el mismo paso.',
+        'Equipamiento · Los visitantes tienen conjuntos propios. Vanguardia estrena escudos angulares y tu personaje guarda el arma al descansar o trabajar.',
+        'Música · Umbral acompaña la portada y sigue sonando cuando elegís un personaje.',
+        'Pantalla · Si usás movimiento reducido, podés reproducir la animación desde la portada. Se conservan tus preferencias de calidad visual.'
+    ],fixes:[
+        'En línea, los cambios de armadura se ven aunque los datos de los objetos lleguen tarde.',
+        'Las descargas de modelos se reintentan si se interrumpen. La introducción espera a que estén listos.',
+        'Se ajustaron las sombras, el apoyo de los pies y la postura al disparar. Las lámparas ya no muestran aros en el suelo y la impresora mueve el cabezal de lado a lado.',
+        'La ventana de versiones conserva el borde inferior y las esquinas redondeadas al desplazarte por las notas.'
+    ]},
     {version:'1.6.2',changes:[
         'Neón de esquina - Las esquinas interiores de las paredes reciben una luz celeste que se atenúa de a ratos. En Calidad visual podés ajustar su color y alcance (0 % la apaga).',
         'Supervivencia en el exterior - La curación automática se pausa afuera; seguís pudiendo usar cápsulas. Hay oxígeno y filtros de aire (30/60/100 s) imprimibles y usables desde mochila, barra rápida o bolsa. Límite: 150 s de oxígeno y 100 de filtro.',
@@ -169,5 +182,5 @@ function renderWelcomeReleases(panel){
     }
 }
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
-    renderWelcomeReleases(document.getElementById('welcome-releases'));
+    renderWelcomeReleases(document.getElementById('release-list'));
 });

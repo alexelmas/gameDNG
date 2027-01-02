@@ -159,7 +159,7 @@ function requestModel(id) {
         updateWorldItemMeshes();
         updateEnemyMeshes();
     }
-    if (model.url) loader.load(model.url, ready, undefined, fail);
+    if (model.url) loadGameModel(loader,model.url).then(ready,fail);
     else loader.parse(base64ToArrayBuffer(model.glb), '', ready, fail);
     return true;
 }

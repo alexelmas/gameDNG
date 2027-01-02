@@ -309,11 +309,6 @@ function astraModel(id) {
                 drum(iron,0,1.98,0,.39,.2,0,.14);
             }
         }
-        for(const r of [.55,.75,.95]){
-            const halo=ring(tint,0,.023,0,r,.014,.85);
-            halo.rotation.x=Math.PI/2;
-            halo.userData.floorHalo=true;
-        }
     }else if(/^(med|energia|oxygen|filter)-/.test(code)){
         const energy=code.startsWith('energia-'), oxygen=code.startsWith('oxygen-'), filter=code.startsWith('filter-');
         const liquid=oxygen?0x6ad6ff:filter?mint:energy?0xffc422:red;
@@ -445,9 +440,6 @@ function astraModel(id) {
             box(mint,0,2.08,.479,.23,.04,.025,.55);
             drum(iron,0,1.76,.17,.17,.19);
             drum(brass,0,1.58,.17,.055,.2,0,.16);
-            const beam=drum(blue,0,1.32,.17,.019,.34,1);
-            beam.name='plasma';
-            beam.visible=false;
             parent=root;
             drum(brass,0,.94,.14,.65,.08);
             drum(black,0,1,.14,.57,.08);
@@ -665,7 +657,6 @@ function stationAnimator(piece) {
                 light.material.color.setHex(color);
                 light.material.emissive.setHex(color);
             }
-            if(parts.plasma) parts.plasma.visible=active;
         } else if (!active) return;
         t=active?t+dt:0;
         if(parts.carga0) for(let i=0;i<5;i++) parts['carga'+i].visible=!active || i<=t*3%6;
@@ -693,9 +684,7 @@ function stationAnimator(piece) {
         }
         if (parts.cabezal) {
             parts.cabezal.position.x=.18*Math.sin(5*t);
-            parts.cabezal.position.y=.032*(Math.cos(8*t)-1);
             parts.pieza.rotation.y=2.7*t;
-            parts.plasma.material.emissiveIntensity=1+.4*Math.sin(24*t);
         }
     };
 }

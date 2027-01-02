@@ -1,6 +1,25 @@
 // Modelo articulado en espacio local, mirando a +X.
 
 
+// Los GLB web son autocontenidos. Cada descarga tiene su propio plazo.
+async function loadGameModel(loader,url){
+    for(let attempt=0; ;attempt++){
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),20000);
+        try{
+            const response=await fetch(url,{signal:controller.signal,cache:attempt?'reload':'default'});
+            if(!response.ok) throw new Error('HTTP '+response.status+' al cargar '+url);
+            const data=await response.arrayBuffer();
+            return await new Promise((resolve,reject)=>loader.parse(data,'',resolve,reject));
+        }catch(error){
+            if(attempt>=2) throw error;
+        }finally{
+            clearTimeout(timer);
+        }
+        await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    }
+}
+
 function loadCharacterFromBase64(onLoad, onError) {
     try {
     const binary = atob(SURVIVOR_BASE64);
@@ -56,7 +75,7 @@ function loadCharacterTemplate() {
         };
         // En file:// el navegador bloquea leer el .glb del disco: se carga el incrustado.
         if (window.location.protocol === 'file:') fallback();
-    else new THREE.GLTFLoader().load('assets/survivor.glb', onLoad, undefined, fallback);
+    else loadGameModel(new THREE.GLTFLoader(),'assets/survivor.glb').then(onLoad,fallback);
     });
 }
 
@@ -169,7 +188,7 @@ function visitorActor(id){
     mesh.rotation.y=-Math.PI/2;
     root.add(mesh);
     enableShadows(root);
-    return {root,height:1.55,play(action,dt){
+    return {root,rig,height:1.55,play(action,dt){
         // La raíz ya sigue el rumbo del recorrido. El rig avanza por su eje local.
         if(action==='Run') p.z+=dt*1.1;
         updatePlayerAnimation(p,dt);
@@ -208,7 +227,24 @@ function armorPartById(partId) {
             return !!(item && item.armorPart);
         }
 
+        // Solo se comparte la apariencia, sin datos de inventario ni atributos.
+        function outfitSignature(list){
+            return list.map(item=>item.armorDesign+':'+item.armorPart).sort().join('|');
+        }
+
+        function readOutfit(signature){
+            const parts=new Map();
+            for(const pair of signature.split('|',ARMOR_PARTS.length)){
+                const [armorDesign,armorPart]=pair.split(':');
+                if(armorPartById(armorPart) && armorDesignById(armorDesign))
+                    parts.set(armorPart,{armorDesign,armorPart});
+            }
+            return [...parts.values()];
+        }
+
         function equippedArmorFor(playerId) {
+            const outfit=players[playerId]?.outfit;
+            if(playerId!==myId && typeof outfit==='string') return readOutfit(outfit);
             return Object.values(items).filter((item) =>
                 item.ownerId === playerId &&
                 item.equipped &&
@@ -310,7 +346,7 @@ function armorPartById(partId) {
         function refreshPlayerArmor(p) {
             if (!p || !p.character) return;
             const list = equippedArmorFor(p.id);
-            const signature = list.map((item) => item.armorDesign + ':' + item.armorPart).sort().join('|');
+            const signature = outfitSignature(list);
             if (p.armorSignature === signature) return;
             p.armorSignature = signature;
             clearPlayerArmor(p.character);
@@ -821,9 +857,12 @@ function loadArmorPiece(design, name) {
             templates[name] = gltf.scene;
             resolve();
         };
-        if (design.urls) loader.load(source, loaded, undefined, reject);
+        if (design.urls) loadGameModel(loader,source).then(loaded,reject);
         else loader.parse(base64ToArrayBuffer(source), '', loaded, reject);
-    }).catch(error => console.warn('Pieza no disponible', key, error));
+    }).catch(error => {
+        armorRequests.delete(key);
+        console.warn('Pieza no disponible',key,error);
+    });
     armorRequests.set(key, task);
     return task;
 }
@@ -834,9 +873,11 @@ function requestArmor(item) {
     const key = item.armorDesign + '/' + item.armorPart;
     if (!design) return;
     if (requestedSlots.has(key)) return requestedSlots.get(key);
-    const ready = Promise.all(worldArmorPartNames(item).map(name => loadArmorPiece(design, name))).then(() => {
+    const names=worldArmorPartNames(item).filter(name=>design.parts[name]);
+    const ready = Promise.all(names.map(name => loadArmorPiece(design, name))).then(() => {
         refreshAllArmor(true);
         updateWorldItemMeshes();
+        if(names.some(name=>!armorNode(design.id,name))) requestedSlots.delete(key);
     });
     requestedSlots.set(key,ready);
     return ready;

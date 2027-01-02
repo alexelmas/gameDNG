@@ -990,19 +990,40 @@ test('El cambio de equipo preserva todas las piezas salvo la enfocada',()=>{
 
 test('La portada recorre el catálogo construible y todas las familias de efectos',()=>{
     const Astra=require('./astra.js');
-    const ctx=vm.createContext({Astra,floorCatalog:new Map([['losa',{}],['puerta',{}]])});
+    const ctx=vm.createContext({Astra,floorCatalog:new Map([['losa',{}],['puerta',{gate:true}]])});
     vm.runInContext(read('combat.js')+read('welcome.js'),ctx);
     const {buildings,tiles,spawns,supplies}=ctx.welcomeCatalog();
     const all=Object.values(Astra.catalog);
     assert.deepEqual(Array.from(buildings,d=>d.id),all.filter(d=>Astra.machine(d)||d.containerSlots||d.decorative).map(d=>d.id));
     assert.equal(spawns.length,all.filter(d=>d.npcId).length);
     assert.equal(supplies.length,all.filter(d=>d.restoreHp||d.restoreEnergy||d.supply).length);
-    assert.deepEqual(Array.from(tiles),['losa','puerta']);
+    assert.deepEqual(Array.from(tiles),['losa']);
     const rounds=ctx.welcomeCombat().rounds;
     for(const [field,catalog] of Object.entries({missile:'missileNames',impactFx:'impactNames',bodyFx:'bodyStyles',style:'chargeNames'})){
         const keys=Object.keys(vm.runInContext(catalog,ctx)).filter(k=>k!=='none');
         assert.deepEqual(new Set(rounds.map(r=>r[field])),new Set(keys));
     }
+});
+
+test('Montaje de portada: una salida, un cofre y tiempos reales por escena',()=>{
+    const ctx=vm.createContext({Astra:require('./astra.js'),ARMOR_PARTS:[],floorCatalog:new Map()});
+    vm.runInContext(read('welcome.js'),ctx);
+    const catalog=ctx.welcomeCatalog(),speed=vm.runInContext('welcomeSpeed',ctx);
+    const shots=ctx.welcomeShots(catalog,[],[],[],[],[],['filo','hielo','abismo']);
+    const count=name=>shots.filter(([id])=>id===name).length;
+    const seconds=name=>shots.find(([id])=>id===name)[1]/speed;
+    for(const name of ['base','exit','scout','supply','resources','weapon']) assert.equal(count(name),1);
+    for(const name of ['parts','relic']) assert.equal(count(name),0);
+    const plans=shots.filter(([name])=>name==='plan');
+    assert.equal(plans.length,2);
+    assert.ok(plans.every(([,time,list])=>time/speed===2 && list.length===3));
+    assert.equal(seconds('fight'),4);
+    assert.ok(Math.abs(seconds('build')*catalog.buildings.length-4)<1e-8);
+    for(const [name,time] of Object.entries({mix:1.13,cabeza:.84,arma:1.65,ascent:.74,weapon:3.55}))
+        assert.equal(seconds(name),time/2/speed);
+    const {x,z}=vm.runInContext('welcomeChest',ctx);
+    const arena=vm.runInContext('welcomeArena',ctx);
+    assert.ok(Math.hypot(x-arena.x,z-arena.z)-arena.radius>2);
 });
 
 test('La bienvenida incluye cada set completo del catálogo y separa las armas sueltas',()=>{
@@ -2328,13 +2349,14 @@ test('La luz, la broca y el cabezal vuelven al reposo al detenerse la estación'
         const color=()=>({setHex(value){this.value=value;}});
         return {name,rotation:{},position:{},material:{color:color(),emissive:color()}};
     }
-    const parts=['baliza','piloto','broca','cabezal','plasma','pieza'].map(component);
+    const parts=['baliza','piloto','broca','cabezal','pieza'].map(component);
     const animate=ctx.stationAnimator({traverse:fn=>parts.forEach(fn)});
-    const [lamp,top,drill,head,beam]=parts;
+    const [lamp,top,drill,head]=parts;
+    head.position.y=0;
     animate(true,.1,null);
     assert.equal(lamp.material.emissive.value,0x00ff32);
     assert.equal(top.material.color.value,0x00ff32);
-    assert.equal(beam.visible,true);
+    assert.equal(head.position.y,0);
     assert.ok(head.position.x && drill.rotation.y);
     animate(false,.1,null);
     animate(false,.1,null);
@@ -2344,7 +2366,7 @@ test('La luz, la broca y el cabezal vuelven al reposo al detenerse la estación'
     assert.equal(top.material.color.value,0x0a91ff);
     animate(false,.1,null,false);
     assert.equal(top.material.emissive.value,0xff1010);
-    assert.equal(beam.visible,false);
+    assert.equal(head.position.y,0);
     assert.equal(drill.rotation.y,0);
     assert.equal(head.position.x,0);
 });
@@ -6407,4 +6429,47 @@ test('Personaje nuevo recibe en Q W E los primeros hechizos activos de su lista'
     const slots=starter('p','caster',catalog).slots;
     assert.deepEqual(Object.values(slots).map(s=>[s.key,s.itemId]),[['q','spell_p_a'],['w','spell_p_b'],['e','spell_p_c']]);
     assert.equal(Object.keys(starter('p','tanque',catalog).slots).length,1);
+});
+
+
+test('Sala: el visitante comparte solo su aspecto, incluso si los ítems llegan después',()=>{
+    const gear={ownerId:'visita',equipped:true,armorPart:'cabeza',armorDesign:'Boreal',damage:100,id:'privado'};
+    const players={visita:{id:'visita'},yo:{id:'yo'}},items={};
+    const seen=[];
+    const ctx=vm.createContext({players,items,myId:'yo',Dungeon:rules,serverNow:()=>100,
+        ARMOR_PARTS:[{id:'cabeza'}],ARMOR_DESIGNS:[{id:'Boreal'},{id:'Fenix'}],updateHealthBar(){},
+        refreshPlayerArmor:p=>seen.push(ctx.equippedArmorFor(p.id).map(i=>i.armorDesign).join())});
+    const rig=read('character.js');
+    vm.runInContext(rig.slice(rig.indexOf('function armorPartById('),rig.indexOf('function clearPlayerArmor('))+
+        game.slice(game.indexOf('function syncPlayerFromDb('),game.indexOf('function addPlayer(')),ctx);
+    const sync=outfit=>ctx.syncPlayerFromDb('visita',{online:true,outfit,health:100});
+    const outfit=ctx.outfitSignature([gear]);
+    assert.equal(outfit,'Boreal:cabeza');
+    sync(outfit);
+    items.stale={...gear,armorDesign:'Fenix'};
+    sync(outfit);
+    sync('Fenix:cabeza|Inexistente:torso');
+    sync('');
+    sync(undefined);
+    assert.deepEqual(seen,['Boreal','Fenix','','Fenix']);
+    assert.equal(ctx.equippedArmorFor('yo').length,0);
+});
+
+test('Una descarga fallida no bloquea la pieza ni su ranura al reconectar',async()=>{
+    const design={id:'Boreal',urls:true,parts:{casco:'casco.glb'}};
+    let requests=0;
+    const ctx=vm.createContext({ARMOR_DESIGNS:[design],armorTemplates:{},AbortController,
+        THREE:{GLTFLoader:class{parse(bytes,path,ok){ok({scene:{getObjectByName:()=>null}})}}},
+        worldArmorPartNames:()=>['casco'],refreshAllArmor(){},updateWorldItemMeshes(){},
+        console:{warn(){}},setTimeout(fn,ms){if(ms<20000)queueMicrotask(fn);},clearTimeout(){},
+        fetch:async()=>({ok:++requests>3,status:503,arrayBuffer:async()=>new ArrayBuffer(8)})});
+    vm.runInContext(read('character.js'),ctx);
+    const item={armorDesign:'Boreal',armorPart:'cabeza'};
+    await Promise.all([ctx.requestArmor(item),ctx.requestArmor(item)]);
+    assert.equal(requests,3);
+    assert.equal(ctx.armorNode('Boreal','casco'),null);
+    await ctx.requestArmor(item);
+    assert.ok(ctx.armorNode('Boreal','casco'));
+    await ctx.requestArmor(item);
+    assert.equal(requests,4);
 });

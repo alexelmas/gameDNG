@@ -2,6 +2,18 @@
 
 ## Pendiente de publicación
 
+## 1.7.0
+
+- La ventana de versiones mantiene el marco y las cuatro esquinas redondeadas mientras se desplaza el contenido.
+
+- La portada abre con un único recorrido del refugio. Iria y Gael hablan de misiones de historia. Los seis refugios cambian cada dos segundos con cámara fija y todas las construcciones se muestran en cuatro segundos.
+- Se conserva una búsqueda de cofre y el plano exterior empieza más lejos de la escotilla. Cada combate del desierto dura cuatro segundos. Se retiraron las tandas de componentes y reliquias y la puerta del muestrario de paredes.
+- Los sets y combinaciones tienen movimiento en reposo. Se acortaron los cambios de piezas, cascos y armas, y las demostraciones de combate conservan el ataque completo en la mitad de tiempo.
+- La portada ajusta el apoyo de los pies y la sombra sobre el suelo y la arena. Los modelos de Vanguardia llevan escudos angulares, las lámparas pierden los aros del suelo y el cabezal de la impresora solo se desplaza horizontalmente, sin filamento.
+
+- En línea, cada jugador comparte con la sala el diseño de las piezas que lleva puestas. El aspecto se actualiza al equipar y quitar piezas aunque el inventario de la sala llegue tarde.
+- Los modelos web reintentan descargas interrumpidas. La portada prioriza a los guías y permite reproducir la animación con movimiento reducido. La introducción avisa si sigue cargando y espera a los modelos en conexiones lentas.
+
 - Durante la primera guía de Iria, recolectar y fabricar tarda 10 segundos por unidad. Al terminar, los recolectores recuperan su ritmo normal sin perder el avance.
 - La X minimiza el diálogo de Iria y el signo de interrogación permite continuar en el mismo paso. El signo es más grande y el círculo queda dos píxeles más abajo.
 - El recuadro verde del tutorial parpadea suavemente y las líneas blancas al señalar construcciones quedan al 50 % de opacidad.
@@ -64,6 +76,8 @@
 - Cada personaje nuevo recibe un cubículo de 7 × 7 losetas con cinco acabados desbloqueados, cuatro faros, impresora, cuatro recolectores y escotilla. La salida queda libre de rocas grandes. Los refugios anteriores conservan su distribución.
 - Iria permanece como guía en el búnker, acompaña al jugador y explica las máquinas, los recursos y la ampliación con burbujas. El signo de interrogación permite repetir las indicaciones. El avance se guarda por personaje en el navegador.
 - Corregido el salto al tutorial al confundir la ficha de catálogo con la escotilla instalada. La introducción se puede repetir desde Configuración en el refugio inicial. Si falla la carga, se ofrece reintentar.
+
+## 1.6.2
 
 ### Neón de esquina
 

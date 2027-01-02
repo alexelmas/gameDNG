@@ -1103,6 +1103,7 @@
     <div id="login-modal">
         <div class="modal-content welcome-content">
             <div id="welcome-tools">
+                <button id="welcome-motion" type="button" hidden>Reproducir animación</button>
                 <button type="button" data-feedback="bugs">Bugs</button>
                 <button type="button" data-feedback="ideas">Ideas</button>
                 <button id="settings-toggle" type="button" aria-controls="color-filter-panel" aria-expanded="false" aria-label="Configuración">
@@ -1171,7 +1172,7 @@
                     <div id="welcome-storm" hidden></div>
                     <meter id="welcome-air" aria-label="Oxígeno" min="0" max="1" low=".22" high=".55" optimum="1" hidden></meter>
                     <div id="welcome-reward" hidden></div>
-                    <aside id="welcome-releases" aria-label="Notas de versión"></aside>
+                    <aside id="welcome-releases" aria-label="Notas de versión"><div id="release-list"></div></aside>
                     <div id="welcome-links" aria-label="Próximamente">
                         <button disabled>Donar · Próximamente</button>
                         <button disabled>Wiki</button>
@@ -3379,6 +3380,15 @@
         }
 
         function initGameWelcome() {
+            window.addEventListener('online',()=>{
+                failedModels.clear();
+                if(window._gameStarted){
+                    if(!characterTemplate) loadCharacterTemplate();
+                    refreshAllArmor(true);
+                    updateWorldItemMeshes();
+                    updateEnemyMeshes();
+                }
+            });
             initAuthUI();
             initTooltips();
             try {
@@ -4029,7 +4039,7 @@ function connectFirebaseMultiplayer() {
                 const playerData = {
                     id:myId, name:myName, x:spawn.x, z:spawn.z, y:terrainHeightAt(spawn.x,spawn.z),
                     color:existingData.color || '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0'),
-                    online:true, aim:null, brake:null, standYaw:null, charge:null, stationWork:null
+                    online:true, outfit:null, aim:null, brake:null, standYaw:null, charge:null, stationWork:null
                 };
 
                 const initialHealth = initialRole
@@ -4152,6 +4162,11 @@ function connectFirebaseMultiplayer() {
             updateHealthBar(players[id]);
             for (const key of ['damage','physicalDamage','magicDamage','physicalDefense','magicDefense','critChance','critDamage'])
                 players[id][key] = Number(p[key]) || 0;
+            const outfit=typeof p.outfit==='string'?p.outfit:undefined;
+            if(players[id].outfit!==outfit){
+                players[id].outfit=outfit;
+                if(id!==myId) refreshPlayerArmor(players[id]);
+            }
             players[id].actionBar = p.actionBar || null;
             players[id].cooldowns = p.cooldowns || null;
             players[id].syncedAim = p.aim || null;
@@ -5644,7 +5659,7 @@ function connectFirebaseMultiplayer() {
             const box=new THREE.Box3(),point=new THREE.Vector3();
             root.updateWorldMatrix(true,true);
             root.traverseVisible(node=>{
-                if(!node.isMesh || node.userData.floorHalo || node.userData.isHitbox || node.userData.isPaintedFloor) return;
+                if(!node.isMesh || node.userData.isHitbox || node.userData.isPaintedFloor) return;
                 const positions=node.geometry.getAttribute('position');
                 for(let i=0;i<positions.count;i++)
                     box.expandByPoint(point.fromBufferAttribute(positions,i).applyMatrix4(node.matrixWorld));
@@ -9739,6 +9754,10 @@ function connectFirebaseMultiplayer() {
             syncEnergy(stats);
             const me = players[myId];
             const updates = {};
+            if(catalogReady && roomPowerReady){
+                const outfit=outfitSignature(equippedArmorFor(myId));
+                if(me.outfit!==outfit) updates.outfit=outfit;
+            }
 
             ['damage', 'physicalDamage', 'magicDamage', 'physicalDefense', 'magicDefense', 'critChance', 'critDamage'].forEach((field) => {
                 if (!me || !Number.isFinite(Number(me[field])) || Number(me[field]) !== stats[field]) {
@@ -12752,7 +12771,6 @@ function findTilePath(start, goal) {
                     const piece = worldModelTemplates[item.model].clone(true);
                     if (Astra.catalog[item.model]) group.animateStation=stationAnimator(piece);
                     if(item.decorative) piece.traverse(node=>{
-                        if(node.userData.floorHalo) node.raycast=()=>{};
                     });
                     if(item.utility==='airlock') group.userData.desert=true;
                     group.add(piece);
@@ -16112,7 +16130,7 @@ function findTilePath(start, goal) {
             instancesRef.on('child_added',snapshot=>receiveInstance(snapshot));
             instancesRef.on('child_changed',snapshot=>receiveInstance(snapshot));
             instancesRef.on('child_removed',snapshot=>receiveInstance(snapshot,true));
-            instancesRef.once('value').then(()=>{roomPowerReady=true;syncEnergy();});
+            instancesRef.once('value').then(()=>{roomPowerReady=true;syncEnergy();syncStats();});
 
             db.ref('trades').on('value', (snapshot) => {
                 trades = snapshot.val() || {};

@@ -753,9 +753,16 @@ body>#color-filter-panel.from-header {top:78px;right:28px}
 #manual-recycle-status{margin-top:5px;text-align:center;font-size:12px;color:var(--signal)}
 
 #welcome-tip b{color:#8aeeff;font:bold 11px monospace;letter-spacing:1.5px;margin-right:10px}
-#welcome-releases{border-radius:6px;clip-path:inset(0 round 6px);position:absolute;top:68px;right:28px;z-index:5;pointer-events:auto;max-height:calc(50dvh - 85px);overflow:auto;text-align:left;font:12px/1.45 'Segoe UI',sans-serif;color:#d8e6ff}
-#welcome-releases details{margin:0 0 5px auto;width:max-content;background:#081329ed;border:1px solid #94bdff58;border-radius:6px;max-width:min(272px,88vw)}
-#welcome-releases details[open]{width:min(272px,88vw)}
+#welcome-releases{
+    position:absolute;top:68px;right:28px;z-index:5;pointer-events:auto;
+    max-height:calc(50dvh - 85px);max-width:min(272px,88vw);box-sizing:border-box;
+    display:flex;flex-direction:column;overflow:hidden;
+    background:#081329ed;border:1px solid #94bdff70;border-radius:9px;
+    text-align:left;font:12px/1.45 'Segoe UI',sans-serif;color:#d8e6ff
+}
+#release-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#welcome-releases details+details{border-top:1px solid #94bdff58}
+#welcome-releases details[open]{width:272px;max-width:100%;box-sizing:border-box}
 #welcome-releases summary{cursor:pointer;padding:10px 14px;color:#c4e6ff;font:bold 11px monospace;text-transform:uppercase;letter-spacing:1px}
 #welcome-releases summary::marker{color:#7ee6ff}
 #welcome-releases h3{margin:0 14px;padding:10px 0 3px;border-top:1px solid #92baff33;color:#81edff;font:bold 10px monospace;letter-spacing:1.3px;text-transform:uppercase}

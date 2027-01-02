@@ -110,8 +110,16 @@ const Arrival=(()=>{
         show(0);
         const pending=film;
         const suits=['Fenix','Boreal','Recluta'].map(armorDesignById);
+        if(typeof failedModels!=='undefined') failedModels.delete('monster-goleling');
         const ready=Promise.all([loadModelTemplate('monster-goleling'),...suits.map(loadSuit)]);
-        Promise.race([ready,new Promise(resolve=>setTimeout(resolve,15000))]).then(result=>{
+        const notice=setTimeout(()=>{
+            if(film!==pending) return;
+            bubble.style.visibility='visible';
+            name.textContent='Cargando introducción';
+            caption.textContent='Preparando los modelos del refugio…';
+            caption.dataset.line='';
+        },2500);
+        ready.then(result=>{
             if(film!==pending) return;
             if(!result?.[0] || suits.some(d=>!armorNode(d.id,'casco') || !armorNode(d.id,'torso')))
                 throw Error('No se pudieron cargar los modelos de la llegada.');
@@ -119,8 +127,8 @@ const Arrival=(()=>{
             if(!gate) throw Error('No se encontró la escotilla inicial.');
             film=stage(result[0],suits,gate);
             ui.className='arrival-film';
-            next.disabled=false;
-        }).catch(error=>{if(film===pending) fallback(error);});
+            show(0);
+        }).catch(error=>{if(film===pending) fallback(error);}).finally(()=>clearTimeout(notice));
     }
     function fallback(error){
         console.warn('Prólogo interrumpido',error);

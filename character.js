@@ -1,6 +1,25 @@
 // Modelo articulado en espacio local, mirando a +X.
 
 
+// Los GLB web son autocontenidos. Cada descarga tiene su propio plazo.
+async function loadGameModel(loader,url){
+    for(let attempt=0; ;attempt++){
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),20000);
+        try{
+            const response=await fetch(url,{signal:controller.signal,cache:attempt?'reload':'default'});
+            if(!response.ok) throw new Error('HTTP '+response.status+' al cargar '+url);
+            const data=await response.arrayBuffer();
+            return await new Promise((resolve,reject)=>loader.parse(data,'',resolve,reject));
+        }catch(error){
+            if(attempt>=2) throw error;
+        }finally{
+            clearTimeout(timer);
+        }
+        await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    }
+}
+
 function loadCharacterFromBase64(onLoad, onError) {
     try {
     const binary = atob(SURVIVOR_BASE64);
@@ -56,7 +75,7 @@ function loadCharacterTemplate() {
         };
         // En file:// el navegador bloquea leer el .glb del disco: se carga el incrustado.
         if (window.location.protocol === 'file:') fallback();
-    else new THREE.GLTFLoader().load('assets/survivor.glb', onLoad, undefined, fallback);
+    else loadGameModel(new THREE.GLTFLoader(),'assets/survivor.glb').then(onLoad,fallback);
     });
 }
 
@@ -162,16 +181,16 @@ function visitorActor(id){
     }
     if(!visitorSuits.get(id) && (!characterTemplate || !Object.keys(design.parts).every(name=>armorNode(id,name)))) return;
     const root=new THREE.Group(),mesh=new THREE.Group();
-    const p={id:'visitor-'+id,mesh,health:100,x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0};
+    const p={id:'visitor-'+id,npc:true,mesh,health:100,x:0,z:0,lastPosX:0,lastPosZ:0,runPhase:0,runAmp:0};
     const rig=p.character=buildCharacter(p);
     for(const part of ARMOR_PARTS) applyArmor(rig,part,design);
     mesh.add(rig.root);
     mesh.rotation.y=-Math.PI/2;
     root.add(mesh);
     enableShadows(root);
-    return {root,height:1.55,play(action,dt){
+    return {root,rig,height:1.55,play(action,dt){
         // La raíz ya sigue el rumbo del recorrido. El rig avanza por su eje local.
-        if(action==='Run') p.z+=dt*1.1;
+        if(action==='Walk' || action==='Run') p.z+=dt*(action==='Walk'?1.1:3);
         updatePlayerAnimation(p,dt);
     },dispose(){
         clearPlayerArmor(rig);
@@ -208,7 +227,24 @@ function armorPartById(partId) {
             return !!(item && item.armorPart);
         }
 
+        // Solo se comparte la apariencia, sin datos de inventario ni atributos.
+        function outfitSignature(list){
+            return list.map(item=>item.armorDesign+':'+item.armorPart).sort().join('|');
+        }
+
+        function readOutfit(signature){
+            const parts=new Map();
+            for(const pair of signature.split('|',ARMOR_PARTS.length)){
+                const [armorDesign,armorPart]=pair.split(':');
+                if(armorPartById(armorPart) && armorDesignById(armorDesign))
+                    parts.set(armorPart,{armorDesign,armorPart});
+            }
+            return [...parts.values()];
+        }
+
         function equippedArmorFor(playerId) {
+            const outfit=players[playerId]?.outfit;
+            if(playerId!==myId && typeof outfit==='string') return readOutfit(outfit);
             return Object.values(items).filter((item) =>
                 item.ownerId === playerId &&
                 item.equipped &&
@@ -310,7 +346,7 @@ function armorPartById(partId) {
         function refreshPlayerArmor(p) {
             if (!p || !p.character) return;
             const list = equippedArmorFor(p.id);
-            const signature = list.map((item) => item.armorDesign + ':' + item.armorPart).sort().join('|');
+            const signature = outfitSignature(list);
             if (p.armorSignature === signature) return;
             p.armorSignature = signature;
             clearPlayerArmor(p.character);
@@ -484,6 +520,22 @@ function armorPartById(partId) {
             const m1=(next[k]-b[k])*delta>0 ? duration*(next[k]-a[k])/(next[0]-a[0]) : 0;
             return a[k]+delta*easePose(t)+t*(1-t)*((1-t)*m0-t*m1);
         }
+        // Caminata sin fase aérea. El pie de apoyo recorre la mitad de la zancada
+        // a velocidad constante y el otro vuelve por delante con la suela nivelada.
+        function poseWalkingLeg(hip,knee,shoe,phase,amp,height,stance){
+            const cycle=(phase/(2*Math.PI))%1;
+            const swing=cycle<.5;
+            const progress=swing?easePose(cycle*2):2-2*cycle;
+            const x=stance*(1-amp)+amp*.58*(progress-.5);
+            const lift=swing?.085*Math.sin(phase)**2*amp:0;
+            const down=height-.15-lift;
+            const reach=Math.min(.799,Math.hypot(x,down));
+            const bend=Math.acos(Math.max(-1,(reach*reach-.46*.46-.34*.34)/(2*.46*.34)));
+            const upper=Math.atan2(x,down)+Math.atan2(.34*Math.sin(bend),.46+.34*Math.cos(bend));
+            hip.rotation.z=upper;
+            knee.rotation.z=-bend;
+            shoe.rotation.z=bend-upper;
+        }
         function poseLeg(hip,knee,shoe,phase,amp,height,stance,reverse=0) {
             const cycle=(phase/(2*Math.PI))%1;
             const x=stance*(1-amp)+amp*Math.max(-.31,Math.min(.31,(.75-cycle)*2.65));
@@ -641,10 +693,13 @@ function armorPartById(partId) {
 
             // El ciclo sigue el desplazamiento real, limitado ante saltos de red.
             const reverse=amp*p.backWeight;
+            const walking=(p.npc || p.isEnemy) && speed<2.1;
+            const walkAmp=Math.min(1,amp*2.85/1.1);
             const strideLength=Math.max(.85,Math.min(2.15,t.strideDist*.72))*(1-.23*reverse);
-            p.runPhase=(p.runPhase+Math.min(dist/strideLength,step*4.2)*.84*Math.PI)%(2*Math.PI);
+            const advance=walking?Math.min(dist/1.16,step*1.85)*2*Math.PI:Math.min(dist/strideLength,step*4.2)*.84*Math.PI;
+            p.runPhase=(p.runPhase+advance)%(2*Math.PI);
             // Ralentizar el gesto en el punto más alto sin frenar el apoyo del pie.
-            const phase=p.runPhase-(1-reverse)*(.15*Math.sin(2*p.runPhase)+.075*Math.sin(4*p.runPhase));
+            const phase=walking?p.runPhase:p.runPhase-(1-reverse)*(.15*Math.sin(2*p.runPhase)+.075*Math.sin(4*p.runPhase));
             const reach=Math.cos(phase),sway=Math.sin(phase);
             const pulse=channel?Math.sin(elapsed*5):0;
             const lift=channel?easePose(elapsed/Math.min(.26,buffDur*.38))*(1-easePose((elapsed-buffDur+.24)/.24)):0;
@@ -658,7 +713,8 @@ function armorPartById(partId) {
             const workTime=(now-workStart)/1000;
             const work=workStart?easePose(workTime/.13)*easePose((workDur-workTime)/.17)*(1-spell):0;
             // Impulso al extender la zancada y compresión al apoyar el pie.
-            const height=.929+idle*.006*breathe+amp*(.093-.17*sway*sway)-reverse*(.128-.123*sway*sway)
+            const bounce=walking?walkAmp*(-.037+.036*sway*sway):amp*(.093-.17*sway*sway)-reverse*(.128-.123*sway*sway);
+            const height=.929+idle*.006*breathe+bounce
                 -.112*brake-.16*rise-.043*work-.065*p.dashWeight-.025*spell*(1-open);
             c.pelvisG.position.y=height;
             c.pelvisG.position.z=.022*amp*sway+.01*idle*Math.sin(p.idlePhase*.85);
@@ -670,8 +726,9 @@ function armorPartById(partId) {
             const stance=.045+(p.brakeFront||1)*.17*brake+.034*aimA;
             c.hipL.position.z=t.hipSpread+.025*idle;
             c.hipR.position.z=-c.hipL.position.z;
-            poseLeg(c.hipL,c.kneeL,c.shoeL,phase,amp,height,stance,reverse);
-            poseLeg(c.hipR,c.kneeR,c.shoeR,phase+Math.PI,amp,height,-stance,reverse);
+            const leg=walking?poseWalkingLeg:poseLeg;
+            leg(c.hipL,c.kneeL,c.shoeL,phase,walking?walkAmp:amp,height,stance,reverse);
+            leg(c.hipR,c.kneeR,c.shoeR,phase+Math.PI,walking?walkAmp:amp,height,-stance,reverse);
 
             const aimBase=Number.isFinite(p.aimYaw)?p.aimYaw:p.mesh.rotation.y;
             const fullAim=angleDelta(aimBase,p.mesh.rotation.y);
@@ -776,7 +833,7 @@ function armorPartById(partId) {
                 // Soltar desde el hombro, sin llevar el codo detrás del torso.
                 if(recycling || work>0){
                     c.stow=c.holstered=1;
-                }else if(c.twoHanded && parked){
+                }else if((c.twoHanded || c.staff) && parked){
                     c.stow=Math.min(1,(c.stow||0)+step/.46);
                     c.holstered=c.stow>=.55?1:0;
                 }else{
@@ -785,9 +842,9 @@ function armorPartById(partId) {
                 }
                 if(c.holstered<.005) c.holstered=0;
                 c.bladeTilt=striking?c.swingTilt:.41*amp+.64*recoil;
-                if(c.twoHanded && !recycling && !work && !striking && !channel && !c.shotWeight){
+                if((c.twoHanded || (c.staff && c.stow>0)) && !recycling && !work && !striking && !channel && !c.shotWeight){
                     const lift=easePose(c.stow/.55);
-                    const run=c.shoulderCarry?1:aimHold?0:easePose(amp/.75);
+                    const run=c.staff || aimHold ? 0 : c.shoulderCarry ? 1 : easePose(amp/.75);
                     const reach=Math.max(run,lift);
                     const weight=1-easePose((c.stow-.55)/.45);
                     const arm=c.shoulderR.rotation,elbow=c.elbowR.rotation;
@@ -798,7 +855,7 @@ function armorPartById(partId) {
                     const bounce=.065*Math.sin(phase*2)*run*weight*(1-lift);
                     elbow.z+=bounce;
                     c.bladeTilt+=(-Math.PI/2-.26-c.bladeTilt)*reach-bounce;
-                    c.weaponPose=reach;
+                    c.weaponPose=c.staff?0:reach;
                     c.releaseGrip=Math.max(reach,1-weight);
                 }
             }
@@ -821,9 +878,12 @@ function loadArmorPiece(design, name) {
             templates[name] = gltf.scene;
             resolve();
         };
-        if (design.urls) loader.load(source, loaded, undefined, reject);
+        if (design.urls) loadGameModel(loader,source).then(loaded,reject);
         else loader.parse(base64ToArrayBuffer(source), '', loaded, reject);
-    }).catch(error => console.warn('Pieza no disponible', key, error));
+    }).catch(error => {
+        armorRequests.delete(key);
+        console.warn('Pieza no disponible',key,error);
+    });
     armorRequests.set(key, task);
     return task;
 }
@@ -834,9 +894,11 @@ function requestArmor(item) {
     const key = item.armorDesign + '/' + item.armorPart;
     if (!design) return;
     if (requestedSlots.has(key)) return requestedSlots.get(key);
-    const ready = Promise.all(worldArmorPartNames(item).map(name => loadArmorPiece(design, name))).then(() => {
+    const names=worldArmorPartNames(item).filter(name=>design.parts[name]);
+    const ready = Promise.all(names.map(name => loadArmorPiece(design, name))).then(() => {
         refreshAllArmor(true);
         updateWorldItemMeshes();
+        if(names.some(name=>!armorNode(design.id,name))) requestedSlots.delete(key);
     });
     requestedSlots.set(key,ready);
     return ready;

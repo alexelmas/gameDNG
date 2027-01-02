@@ -978,31 +978,59 @@ test('El cambio de equipo preserva todas las piezas salvo la enfocada',()=>{
     }
     const sets=['A','B','C','D','E','F'].map(suit);
     let previous=sets[0];
-    const order=Array.from(ctx.welcomeAscent(sets,sets),gear=>{
+    const order=Array.from(ctx.welcomeAscent(sets,sets),({gear})=>{
         const changes=gear.filter((piece,i)=>piece!==previous[i]);
         assert.equal(changes.length,1);
         previous=gear;
         return changes[0].armorPart;
     });
     assert.deepEqual(order,['pies','piernas','arma','torso','cabeza','hombros']
-        .flatMap((part,i)=>Array([5,4,4,4,4,3][i]).fill(part)));
+        .flatMap((part,i)=>Array([2,1,2,1,1,1][i]).fill(part)));
 });
 
 test('La portada recorre el catálogo construible y todas las familias de efectos',()=>{
     const Astra=require('./astra.js');
-    const ctx=vm.createContext({Astra,floorCatalog:new Map([['losa',{}],['puerta',{}]])});
+    const ctx=vm.createContext({Astra,floorCatalog:new Map([['losa',{}],['puerta',{gate:true}]])});
     vm.runInContext(read('combat.js')+read('welcome.js'),ctx);
     const {buildings,tiles,spawns,supplies}=ctx.welcomeCatalog();
     const all=Object.values(Astra.catalog);
     assert.deepEqual(Array.from(buildings,d=>d.id),all.filter(d=>Astra.machine(d)||d.containerSlots||d.decorative).map(d=>d.id));
     assert.equal(spawns.length,all.filter(d=>d.npcId).length);
     assert.equal(supplies.length,all.filter(d=>d.restoreHp||d.restoreEnergy||d.supply).length);
-    assert.deepEqual(Array.from(tiles),['losa','puerta']);
+    assert.deepEqual(Array.from(tiles),['losa']);
     const rounds=ctx.welcomeCombat().rounds;
     for(const [field,catalog] of Object.entries({missile:'missileNames',impactFx:'impactNames',bodyFx:'bodyStyles',style:'chargeNames'})){
         const keys=Object.keys(vm.runInContext(catalog,ctx)).filter(k=>k!=='none');
         assert.deepEqual(new Set(rounds.map(r=>r[field])),new Set(keys));
     }
+});
+
+test('Montaje de portada: una salida, un cofre y tiempos reales por escena',()=>{
+    const ctx=vm.createContext({Astra:require('./astra.js'),ARMOR_PARTS:[],floorCatalog:new Map()});
+    vm.runInContext(read('welcome.js'),ctx);
+    const catalog=ctx.welcomeCatalog();
+    const shots=ctx.welcomeShots(catalog,Array(21),Array(6),Array(4),Array(8),Array(5),['filo','hielo','abismo']);
+    const count=name=>shots.filter(([id])=>id===name).length;
+    const seconds=name=>shots.find(([id])=>id===name)[1];
+    for(const name of ['base','exit','scout','supply','resources','weapon']) assert.equal(count(name),1);
+    for(const name of ['parts','relic']) assert.equal(count(name),0);
+    const plans=shots.filter(([name])=>name==='plan');
+    assert.equal(plans.length,2);
+    assert.ok(plans.every(([,time,list])=>time===2 && list.length===3));
+    assert.equal(seconds('fight'),4);
+    const builds=shots.find(([id])=>id==='build')[2];
+    assert.equal(seconds('build'),.44);
+    assert.deepEqual(builds,catalog.buildings.slice(0,Math.ceil(catalog.buildings.length/2)));
+    for(const [name,time] of Object.entries({mix:1.13,cabeza:.84,arma:1.65,ascent:.74,set:.94,brasalete:1.55}))
+        assert.equal(seconds(name),time);
+    const length=name=>ctx.welcomeShotDuration(shots.find(([id])=>id===name));
+    assert.equal(length('cabeza'),7*.84);
+    assert.equal(length('arma'),2*1.65);
+    assert.equal(length('weapon'),6*1.77);
+    assert.equal(length('plan'),6);
+    const {x,z}=vm.runInContext('welcomeChest',ctx);
+    const arena=vm.runInContext('welcomeArena',ctx);
+    assert.ok(Math.hypot(x-arena.x,z-arena.z)-arena.radius>2);
 });
 
 test('La bienvenida incluye cada set completo del catálogo y separa las armas sueltas',()=>{
@@ -1048,7 +1076,7 @@ test('La bienvenida ocupa los paneles hasta elegir personaje y cancela cargas pe
 test('La entrada comienza en el alejamiento máximo y la rueda respeta ambos topes',()=>{
     const ctx=vm.createContext({camera:{updateProjectionMatrix(){}},cameraMode:'follow',freeCamera:false,visualSettings:{zoomSpeed:100}});
     const part=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
-    vm.runInContext(part('const DEFAULT_CAMERA_ZOOM','const COLOR_FILTER_DEFAULTS')+
+    vm.runInContext(part('const DEFAULT_CAMERA_ZOOM','const VISUAL_SETTINGS_DEFAULTS')+
         part('function updateEntryZoom(','function updateFreeCamera('),ctx);
     const zoom=()=>vm.runInContext('cameraZoom',ctx);
     ctx.updateEntryZoom(.1);
@@ -1056,6 +1084,12 @@ test('La entrada comienza en el alejamiento máximo y la rueda respeta ambos top
     vm.runInContext('entryZoomElapsed=0',ctx);
     ctx.updateEntryZoom(.45);
     assert.equal(zoom(),.5875);
+    ctx.Expedition={exterior:true};
+    assert.equal(ctx.updateExteriorZoom(3,true),.8);
+    ctx.onCanvasWheel({preventDefault(){},deltaY:1000});
+    assert.equal(zoom(),.5875);
+    ctx.Expedition.exterior=false;
+    assert.equal(ctx.updateExteriorZoom(3,false),.5875);
     ctx.updateEntryZoom(.46);
     assert.equal(zoom(),.375);
     vm.runInContext('entryZoomElapsed=0',ctx);
@@ -1275,7 +1309,10 @@ test('La niebla permanece al abrir Más y al pintar y se recalcula al ampliar el
     assert.equal(view.visible({x:7,z:1}),false);
     const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <dithering_fragment>'};
     view.shadeFloor(shader);
-    assert.ok(shader.fragmentShader.includes('mix(0.45, 1.0, light)'));
+    assert.ok(shader.fragmentShader.includes('mix(0.45 * sightAmbient, 1.0, light)'));
+    view.setAmbient(.05);
+    assert.equal(shader.uniforms.sightAmbient.value,.05);
+    assert.equal(view.visible({x:7,z:1}),false);
     const tile={visible:true,userData:{appliedKey:'losa'},position:{x:7,z:1}};
     const actors=['enemy','player','visitor'].map(type=>({visible:true,userData:{type},position:{x:7,z:1}}));
     Object.assign(ctx,{players:{},myId:'p',brushPreviewGroup:null,brushCircle:null,placementPreview:null,
@@ -1443,9 +1480,10 @@ test('El requisito se marca en rojo solo por debajo del nivel del personaje acti
         fmtNum:String,defs:{},rarityColors:{}});
     const tip={replaceChildren(){lines.length=0},append(node){lines.push(node)}};
     vm.runInContext(game.slice(game.indexOf('function itemTooltip('),game.indexOf('function initTooltips(')),ctx);
-    const item={name:'Luz',levelReq:5};
+    const item={name:'Luz',levelReq:5,price:100};
     ctx.fillTooltip(tip,'',item);
-    assert.equal(lines.find(n=>n.className==='tip-down').textContent,'Nivel requerido: 5\nNo tenés el nivel para usar este ítem.');
+    assert.ok(!lines.some(n=>n.className==='tip-cost' || /100 CR/.test(n.textContent)));
+    assert.equal(lines.find(n=>n.className==='tip-down').textContent,'Nivel requerido: 5\nNo tienes el nivel para usar este ítem.');
     ctx.isStartScreenOpen=()=>true;
     ctx.fillTooltip(tip,'',item);
     assert.equal(lines.find(n=>n.className==='tip-requirement').textContent,'Nivel requerido: 5');
@@ -1714,14 +1752,14 @@ test('Astra: cuatro módulos fabricables, diez componentes y recetas con destino
     const modules=Object.values(catalog).filter(o=>o.renewable);
     assert.equal(modules.length,4);
     assert.equal(new Set(Astra.parts).size,10);
-    assert.equal(Object.values(Astra.catalog).filter(d=>d.model).length,75);
+    assert.equal(Object.values(Astra.catalog).filter(d=>d.model).length,76);
     for(const m of modules){
         assert.equal(m.published,false);
         assert.ok(Astra.recipes["plano-"+m.id]);
         assert.equal(m.collectAmount,1);
         assert.ok(catalog[m.collectInto].stackable);
     }
-    assert.equal(Object.keys(Astra.recipes).length,77);
+    assert.equal(Object.keys(Astra.recipes).length,78);
     const used=new Set();
     for(const recipe of Object.values(Astra.recipes)){
         const result=catalog[recipe.resultId];
@@ -1738,7 +1776,7 @@ test('Astra: cuatro módulos fabricables, diez componentes y recetas con destino
         groups[group]++;
         if(group==='armor') bands.add(Math.ceil(catalog[recipe.resultId].levelReq/5));
     }
-    assert.deepEqual(groups,{basic:14,tech:18,armor:27,decor:3,storage:3,consumables:12});
+    assert.deepEqual(groups,{basic:14,tech:19,armor:27,decor:3,storage:3,consumables:12});
     assert.equal(bands.size,6);
 });
 test('Una mejora duplica el coste siguiente, conserva el progreso y mantiene la cosecha madura',()=>{
@@ -2051,7 +2089,7 @@ test('Recicladora: lo terminado espera adentro y al recolectar avisa sobre la ca
         "\nwalletOwner='p';recycleMachine='recycler';",ctx);
     // Con materiales esperando no arranca otro reciclaje.
     ctx.recycleBatch();
-    assert.ok(messages.some(m=>/Recolectá los materiales/.test(m)));
+    assert.ok(messages.some(m=>/Recolecta los materiales/.test(m)));
     assert.equal(activity,undefined);
     assert.equal(writes.length,0);
     // Recolectar: todo a la mochila en una escritura y aviso sobre la cabeza.
@@ -2155,51 +2193,36 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     assert.equal(els['collect-item'].hidden,false);
     assert.equal(els['world-rot-left'].hidden,false);
     assert.equal(els['world-up'].hidden,false);
-    assert.equal(els['world-reposition'].hidden,false);
-    // El hover no cambia el contenedor abierto y deja tres segundos para llegar al cartel.
+    // El hover conserva la selección. El clic abre los controles sin temporizador.
     let t=1200;
     ctx.stationId=null;
     ctx.items.printer={id:'printer',name:'Impresora 3D',ownerId:'p',craftStation:true,location:{type:'world',x:1,z:1}};
-    Object.assign(ctx,{Astra,looseItem:()=>false,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
+    Object.assign(ctx,{Astra,Arrival:{guidingPrinter:()=>false},looseItem:()=>false,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
         _hoverCheckAt:0,mouseNdc:{},hoverEnemyId:null,draggingItemId:null,isStartScreenOpen:()=>false,
         sight:null,worldItemMeshes:{printer:{}},worldItemRootOf:()=>'printer',enemyUnderPointer:()=>null,
         setHoveredWorldItem(){},worldControlsDismissed:false,WORLD_CONTROLS_HIDE_MS:3000,raycaster:{setFromCamera(){},intersectObjects:()=>[{object:{}}]}});
     vm.runInContext(game.slice(game.indexOf('function dismissWorldControls('),game.indexOf('function onMouseMove(')),ctx);
     ctx.updateHoveredWorldItem();
+    assert.notEqual(ctx.hoverControlId,'printer');
+    ctx.hoverControlId='printer';
+    ctx.worldControlsHoverUntil=Infinity;
     t+=2999;
     ctx.updateWorldItemControlsPosition();
     assert.equal(els['world-item-controls'].hidden,false);
     assert.equal(els['world-item-controls'].controlId,'printer');
     assert.equal(els['machine-name'].textContent,'Impresora 3D');
-    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,313 ⚡/s');
     ctx.instances={job:{ownerId:'p'}};
     ctx.stationJobs.set('printer',{end:6000,outputId:'job'});
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,313 ⚡/s');
     ctx.stationJobs.get('printer').pausedAt=900;
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['machine-rate'].textContent,'0,625 ⚡/s');
+    assert.equal(els['machine-rate'].textContent,'0,313 ⚡/s');
     assert.equal(ctx.selectedWorldItemId,'it');
     t+=2;
     ctx.updateWorldItemControlsPosition();
-    assert.equal(els['world-item-controls'].hidden,true);
-    ctx.updateHoveredWorldItem();
-    ctx.updateWorldItemControlsPosition();
     assert.equal(els['world-item-controls'].hidden,false);
-    els['craft-panel']=makeEl();
-    ctx.stationId='printer';
-    ctx.updateWorldItemControlsPosition();
-    assert.equal(els['world-item-controls'].hidden,true);
-    t+=100;
-    ctx.updateHoveredWorldItem();
-    ctx.updateWorldItemControlsPosition();
-    assert.equal(els['world-item-controls'].hidden,true);
-    els['craft-panel'].hidden=true;
-    t+=100;
-    ctx.updateHoveredWorldItem();
-    ctx.updateWorldItemControlsPosition();
-    assert.equal(els['world-item-controls'].hidden,false);
-    ctx.visualSettings.buildingHover=false;
     ctx.dismissWorldControls();
     ctx.worldControlsDismissed=false;
     t+=100;
@@ -2280,13 +2303,13 @@ test('Energía separada: spells gastan del personaje y las máquinas de la sala,
     close(started.rooms.lobby.value,100);
     close(started.character.value,50);
     const done=Energy.advance(started,10000,'lobby');
-    close(done.rooms.lobby.value,93.75);
+    close(done.rooms.lobby.value,96.875);
     assert.equal(Object.keys(done.rooms.lobby.jobs).length,0);
     close(done.character.value,60);
     // Otra sala nace llena y no hereda el gasto de la anterior.
     const elsewhere=Energy.advance(done,10000,'dungeon');
     close(elsewhere.rooms.dungeon.value,100);
-    close(elsewhere.rooms.lobby.value,93.75);
+    close(elsewhere.rooms.lobby.value,96.875);
     // Sin energía en la sala no arranca la máquina, pero el spell sí puede salir.
     const dry={character:{value:90,at:0,max:100,regen:1},
         rooms:{lobby:{value:10,at:0,max:100,regen:0,jobs:{}}},batteries:{}};
@@ -2301,11 +2324,11 @@ test('La energía del refugio se traslada una sola vez sin afectar a las mazmorr
     const pool={value:50,at:0,max:100,regen:1,jobs:{grow_1:5000}};
     const state={character:{...pool,jobs:{}},rooms:{home_a:pool,cueva:pool},batteries:{home_a:2}};
     const next=Energy.advance(state,1000,'home_a_1','home_a');
-    assert.equal(next.rooms.home_a_1.value,52.375);
-    assert.equal(next.rooms.cueva.value,50.375);
+    assert.equal(next.rooms.home_a_1.value,52.6875);
+    assert.equal(next.rooms.cueva.value,50.6875);
     assert.equal(next.rooms.home_a,undefined);
     assert.equal(next.batteries.home_a_1,2);
-    assert.equal(Energy.advance(next,2000,'home_a_1','home_a').rooms.home_a_1.value,54.75);
+    assert.equal(Energy.advance(next,2000,'home_a_1','home_a').rooms.home_a_1.value,55.375);
 });
 
 test('Una estación compartida sigue activa hasta que termina el último trabajo',()=>{
@@ -2328,13 +2351,14 @@ test('La luz, la broca y el cabezal vuelven al reposo al detenerse la estación'
         const color=()=>({setHex(value){this.value=value;}});
         return {name,rotation:{},position:{},material:{color:color(),emissive:color()}};
     }
-    const parts=['baliza','piloto','broca','cabezal','plasma','pieza'].map(component);
+    const parts=['baliza','piloto','broca','cabezal','pieza'].map(component);
     const animate=ctx.stationAnimator({traverse:fn=>parts.forEach(fn)});
-    const [lamp,top,drill,head,beam]=parts;
+    const [lamp,top,drill,head]=parts;
+    head.position.y=0;
     animate(true,.1,null);
     assert.equal(lamp.material.emissive.value,0x00ff32);
     assert.equal(top.material.color.value,0x00ff32);
-    assert.equal(beam.visible,true);
+    assert.equal(head.position.y,0);
     assert.ok(head.position.x && drill.rotation.y);
     animate(false,.1,null);
     animate(false,.1,null);
@@ -2344,7 +2368,7 @@ test('La luz, la broca y el cabezal vuelven al reposo al detenerse la estación'
     assert.equal(top.material.color.value,0x0a91ff);
     animate(false,.1,null,false);
     assert.equal(top.material.emissive.value,0xff1010);
-    assert.equal(beam.visible,false);
+    assert.equal(head.position.y,0);
     assert.equal(drill.rotation.y,0);
     assert.equal(head.position.x,0);
 });
@@ -2514,7 +2538,9 @@ test('Audio de máquinas atenúa, sigue la cámara y detiene los motores fuera d
     const sandbox={atob,AudioContext,performance:{now:()=>clock},document:{
         getElementById:()=>({value:55}),addEventListener:(key,fn)=>{events[key]=fn}
     }};
-    vm.runInNewContext(read('motor.js')+read('audio.js'),sandbox);
+    vm.runInNewContext(read('motor.js')+read('power-fx.js')+read('audio.js'),sandbox);
+    assert.equal(atob(sandbox.astraPowerOffPCM).length,53760);
+    assert.equal(atob(sandbox.astraPowerOnPCM).length,31200);
     sandbox.gameAudio.init();
     events.pointerdown();
     const camera={matrixWorld:{elements:[1,0,0]}};
@@ -2879,7 +2905,7 @@ test('La vista diagonal conserva la distancia y el desplazamiento libre sigue lo
 test('Las últimas casillas de mochila y caja aceptan objetos y pilas sin solaparlos',()=>{
     const writes=[],messages=[];
     const bag=(id,slot,stackCount=1)=>({id,instId:id,defId:id,ownerId:'p',slot,stackCount,stackable:stackCount>1,location:{type:'inventory'}});
-    const ctx=vm.createContext({myId:'p',selectedWorldItemId:'box',ZONE_SLOT_COUNT:24,bagCapacity:()=>32,
+    const ctx=vm.createContext({myId:'p',selectedWorldItemId:'box',CONSUMABLE_SLOTS:4,ZONE_SLOT_COUNT:24,bagCapacity:()=>32,
         items:{a:bag('a',0,5),b:bag('b',31),box:{id:'box',ownerId:'p',containerSlots:32,slot:-1,location:{type:'world'}}},
         db:{ref:()=>({push:()=>({key:'split'}),update:patch=>writes.push(patch)})},showToast:m=>messages.push(m)});
     vm.runInContext(game.slice(game.indexOf('function stackQuantity('),game.indexOf('function makeSlot('))+
@@ -3105,8 +3131,8 @@ test('El cubículo nuevo tiene un pasillo libre, cuatro recolectores, impresora 
     assert.equal(new Set(Object.values(tiles)).size,5);
     assert.equal(room.instances.items,seed);
     const machines=Object.values(seed);
-    assert.equal(machines.length,10);
-    assert.equal(machines.filter(m=>Astra.catalog[m.defId].decorative).length,4);
+    assert.equal(machines.length,6);
+    assert.equal(machines.filter(m=>Astra.catalog[m.defId].decorative).length,0);
     const occupied=new Set();
     assert.ok(Astra.catalog[machines[0].defId].craftStation);
     assert.deepEqual(new Set(machines.filter(m=>m.location.idle).map(m=>Astra.catalog[m.defId].collectInto)),new Set(Astra.harvests));
@@ -3130,7 +3156,7 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     const help={},speech={dataset:{}},guideNext={},bubble=buttons[1];
     bubble.querySelector=selector=>selector==='button'?help:selector==='.guide-next'?guideNext:speech;
     bubble.classList={toggle(){}};
-    const panel={querySelectorAll:()=>buttons.slice(1),style:{removeProperty(){}}};
+    const panel={querySelectorAll:()=>buttons.slice(1),style:{removeProperty(){},setProperty(){}}};
     let opened=0;
     const ctx=vm.createContext({
         localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
@@ -3143,7 +3169,7 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     const shots=[];
     ctx.shots=shots;
     ctx.Expedition={crossing:1400};
-    const arrival=vm.runInContext(read('arrival.js').replace('return {register,start,render','return {showEnergyLesson,farewell:()=>explain(guide.length-1),register,start,render').replace('film={loading:true};','film={draw:(...args)=>shots.push(args)};')+';Arrival',ctx);
+    const arrival=vm.runInContext(read('arrival.js').replace('return {register,start,render','return {runningFace,showEnergyLesson,farewell:()=>explain(guide.length-1),register,start,render').replace('film={loading:true};','film={draw:(...args)=>shots.push(args)};')+';Arrival',ctx);
     arrival.start('p');
     arrival.register('q');
     arrival.start('q');
@@ -3153,6 +3179,14 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     assert.equal(opened,1);
     assert.match(buttons[2].textContent,/5530/);
     const next=buttons[8];
+    assert.deepEqual([0,1.7,3.1,4.5,5.8,6.5].map(arrival.runningFace),[-1,0,1,2,-1,-1]);
+    arrival.render(.2);
+    assert.equal(buttons[4].textContent,'');
+    assert.equal(shots.at(-1)[3],true);
+    assert.equal(next.disabled,true);
+    arrival.render(6.3);
+    assert.equal(shots.at(-1)[3],false);
+    assert.equal(next.disabled,false);
     arrival.render(.2);
     assert.equal(buttons[4].textContent,'Antes');
     arrival.render(60);
@@ -3198,17 +3232,14 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     help.onclick();
     bubble.onclick({target:bubble});
     assert.equal(speech.dataset.line,farewell);
-    assert.equal(saved.get('arrival:p'),'guide:11');
+    assert.equal(saved.get('arrival:p'),'guide:13');
     assert.match(speech.dataset.line,/Nos vemos pronto/);
     assert.equal(guideNext.textContent,'Terminar');
     assert.equal(guideNext.hidden,false);
     guideNext.onclick();
     assert.equal(arrival.guided(),false);
-    assert.equal(saved.get('arrival:p'),'companion');
-    help.onclick();
-    assert.equal(saved.get('arrival:p'),'companion');
-    bubble.onclick({target:bubble});
-    assert.equal(saved.get('arrival:p'),'guide:0');
+    assert.equal(saved.get('arrival:p'),'done');
+    assert.equal(bubble.hidden,true);
     arrival.start('p');
     assert.equal(opened,1);
     assert.equal(saved.get('arrival:q'),'story');
@@ -3216,14 +3247,14 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
 
 test('Pantalla: los valores iniciales respetan las preferencias guardadas',()=>{
     const html=read('index.html');
-    const src=html.slice(html.indexOf('const COLOR_FILTER_DEFAULTS'),html.indexOf('function applyColorFilter()'));
+    const src=html.slice(html.indexOf('const VISUAL_SETTINGS_DEFAULTS'),html.indexOf('function updateHelmetLight'));
     const settings=values=>vm.runInNewContext(src+
-        '[colorFilter.enabled,visualSettings.fps,visualSettings.antialias,visualSettings.shadowQuality,visualSettings.renderScale,visualSettings.ambient]',
+        '[visualSettings.fps,visualSettings.antialias,visualSettings.shadowQuality,visualSettings.renderScale,visualSettings.ambient,visualSettings.machineLight]',
         {localStorage:{getItem:key=>JSON.stringify(values[key])}});
-    assert.deepEqual(Array.from(settings({})),[false,true,true,'high',120,100]);
+    assert.deepEqual(Array.from(settings({})),[true,true,'high',120,100,100]);
     assert.deepEqual(Array.from(settings({reset_color_filter:{enabled:true},reset_visual_quality:{
-        fps:false,antialias:false,shadowQuality:'low',renderScale:80,ambient:75
-    }})),[true,false,false,'low',80,75]);
+        fps:false,antialias:false,shadowQuality:'low',renderScale:80,ambient:75,machineLight:0
+    }})),[false,false,'low',80,75,0]);
 });
 
 test('Al terminar la guía se conservan dos unidades y la mitad de la tercera',()=>{
@@ -3272,7 +3303,7 @@ test('La patrulla entra una sola vez en grupo por las dos puertas y termina aden
     vm.runInContext(game.slice(game.indexOf('function movementSpeedFromBonus('),game.indexOf('function getMoveSpeedFor(')),ctx);
     vm.runInContext(read('expedition.js'),ctx);
     const src=read('arrival.js');
-    const move=vm.runInContext(src.replace('return {register,start,render,canReplay,replay,updateGuide,powerLost,guided};','return positionParty;')+';Arrival',ctx);
+    const move=vm.runInContext(src.replace(/return \{register,start,render.*$/m,'return positionParty;')+';Arrival',ctx);
     const hatch={id:'door',returning:true,entered:0,until:ctx.Expedition.crossing+400,
         from:{x:1,z:11},out:{x:1,z:9},home:{x:1,z:7}};
     const party=Array.from({length:3},()=>({mesh:{rotation:{},position:{set(){}}},frames:0,z:50}));
@@ -3301,18 +3332,186 @@ test('La patrulla entra una sola vez en grupo por las dos puertas y termina aden
     assert.equal(ctx.Expedition.active,false);
 });
 
-test('Iria reconoce la fabricación terminada o retirada, pero no una impresión en curso',()=>{
-    const ctx={workshop:{level:1,xp:0},myId:'p',instances:{},serverNow:()=>100};
-    const src=read('arrival.js');
-    const done=vm.runInNewContext('const craftStart={level:1,xp:0};'+src.slice(src.indexOf('function craftFinished('),src.indexOf('function typeLine('))+';craftFinished',ctx);
+test('Iria reconoce el Catalizador terminado o retirado, no otro trabajo ni una impresión en curso',()=>{
+    const ctx={Astra:require('./astra.js'),myId:'p',instances:{},serverNow:()=>100};
+    const done=vm.runInNewContext(read('arrival.js').replace('return {register,start,render','return {craftFinished,register,start,render')+';Arrival.craftFinished',ctx);
     const work={end:101};
-    ctx.instances.a={ownerId:'p',location:{containerId:'printer',craftDest:'bag',work}};
-    assert.equal(done('printer'),false);
+    ctx.instances.a={ownerId:'p',defId:'astra-red-catalizador',location:{containerId:'printer',craftDest:'bag',work}};
+    assert.equal(done(),false);
     work.end=99;
-    assert.equal(done('printer'),true);
-    delete ctx.instances.a;
-    ctx.workshop.xp=10;
-    assert.equal(done('printer'),true);
+    assert.equal(done(),true);
+    ctx.instances.a.location={type:'inventory'};
+    assert.equal(done(),true);
+    ctx.instances.a.defId='astra-filtro';
+    assert.equal(done(),false);
+});
+
+test('Un clic en una máquina distante muestra el aviso rojo sin abrir sus controles',()=>{
+    const events=[],Astra=require('./astra.js');
+    const ctx=vm.createContext({Astra,CELL_SIZE:2,myId:'p',players:{p:{health:100,x:1,z:1}},items:{},
+        worldPlacement:null,sight:null,worldItemMeshes:{m:{}},enemyUnderPointer:()=>null,worldItemRootOf:()=>'m',
+        renderer:{domElement:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}},
+        THREE:{Vector2:class{}},camera:{},raycaster:{setFromCamera(){},intersectObjects:()=>[{object:{}}]},
+        showToast:(msg,type)=>events.push([msg,type]),Expedition:{click:()=>false,interact(){events.push('interact');return true;}}});
+    const production=read('production.js');
+    vm.runInContext(production.slice(production.indexOf('function atMachine('),production.indexOf('function controllerUpgradeLabel('))+
+        game.slice(game.indexOf('function onCanvasClick('),game.indexOf('function playerAtPointer(')),ctx);
+    for(const kind of [{renewable:true},{craftStation:true},{recycler:true},{battery:true},{utility:'airlock'}]){
+        ctx.items.m={...kind,location:{type:'world',x:5,z:1}};
+        ctx.onCanvasClick({clientX:50,clientY:50});
+        assert.deepEqual(events.pop(),['Tienes que acercarte más.','error']);
+        ctx.items.m.location.x=3;
+        ctx.onCanvasClick({clientX:50,clientY:50});
+        assert.equal(events.pop(),'interact');
+    }
+    assert.equal(events.length,0);
+});
+
+test('Iria sigue la recolección minimizada y espera una unidad de agua y dos de aloe',()=>{
+    const Astra=require('./astra.js'),bag=new Map(),saved=new Map(),els={};
+    const classes=()=>({values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k);},
+        add(k){this.values.add(k);},remove(k){this.values.delete(k);}});
+    const el=id=>els[id]??={classList:classes(),hidden:true,style:{},dataset:{},offsetWidth:100};
+    const bubble=el('bubble'),speech=el('speech'),button=el('next');
+    bubble.querySelector=query=>query==='button'?el('help'):query==='.guide-next'?button:speech;
+    const water={id:'w',defId:'astra-mod-agua',ownerId:'p',collectInto:'astra-agua',location:{type:'world',idle:true}};
+    const aloe={id:'a',defId:'astra-mod-brote',ownerId:'p',collectInto:'astra-brote',location:{type:'world',idle:true}};
+    const printer={id:'p1',defId:'astra-mod-forja',ownerId:'p',location:{type:'world'}};
+    const panel={style:{removeProperty(){}},querySelectorAll:()=>[bubble,...Array.from({length:7},(_,i)=>el(i))]};
+    let now=100;
+    const ctx={myId:'p',Astra,Dungeon:rules,activeDungeonId:'home_p',items:{water,aloe,printer},instances:{},
+        worldItemMeshes:{},document:{getElementById:el,createElement:()=>panel,body:{append(){},classList:classes()}},
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},matchMedia:()=>({matches:false}),
+        window:{removeEventListener(){}},craftBagCounts:()=>bag,serverNow:()=>now,
+        armorDesignById:()=>({parts:{torso:true}}),loadArmorPiece:()=>new Promise(()=>{}),
+        setWindowVisible(id,v){el(id).hidden=!v;},syncMenuButtons(){}};
+    saved.set('arrival:p','guide:0');
+    const api=vm.runInNewContext(read('arrival.js').replace('return {register,start,render','return {trackStep,register,start,render')+';Arrival',ctx);
+    api.start('p');
+    const controls=el('world-item-controls'),tick=api.trackStep;
+    Object.assign(controls,{hidden:false,controlId:'w'});
+    tick();
+    assert.equal(saved.get('arrival:p'),'guide:1');
+    assert.equal(button.hidden,true);
+    const start=m=>Object.assign(m.location,{idle:false,stockAt:now,unitMs:10000,readyAt:now+50000});
+    start(water);tick();
+    el('help').onclick();
+    now+=10000;tick();
+    assert.match(speech.dataset.line,/RETIRAR/);
+    assert.ok(el('collect-item').classList.values.has('arrival-target'));
+    el('help').onclick();
+    bag.set('astra-agua',1);tick();
+    assert.equal(bubble.classList.values.has('quiet'),false);
+    assert.equal(button.hidden,false);
+    button.onclick();
+    el('craft-panel').hidden=false;tick();button.onclick();tick();
+    assert.ok(el('bag-toggle').classList.values.has('arrival-target'));
+    el('bag-panel').hidden=false;tick();button.onclick();tick();
+    assert.ok(!el('floor-toggle').classList.values.has('arrival-target'));
+    assert.ok(el('equip-toggle').classList.values.has('arrival-target'));
+    assert.ok(el('craft-panel').hidden);
+    assert.ok(el('bag-panel').hidden);
+    assert.ok(el('floor-panel').hidden);
+    assert.equal(saved.get('arrival:p'),'guide:6');
+    assert.doesNotMatch(read('arrival.js'),/losetas?/i);
+    el('equip-panel').hidden=false;tick();button.onclick();
+    assert.equal(saved.get('arrival:p'),'guide:7');
+    controls.controlId='a';tick();start(aloe);tick();
+    now+=10000;tick();
+    assert.equal(button.hidden,true);
+    bag.set('astra-brote',1);
+    aloe.location.stockAt+=10000;
+    el('help').onclick();tick();
+    assert.equal(saved.get('arrival:p'),'guide:9');
+    now+=10000;tick();
+    assert.match(speech.dataset.line,/RETIRAR/);
+    bag.set('astra-brote',2);tick();button.onclick();
+    const recipe=Astra.recipes[api.printerRecipe()];
+    assert.equal(recipe.requiredLevel,1);
+    assert.ok(recipe.ingredients.every(i=>bag.get(i.defId)>=i.count));
+    assert.equal(recipe.resultId,'astra-red-catalizador');
+    ctx.instances.job={defId:recipe.resultId,ownerId:'p',location:{type:'inventory'}};
+    tick();
+    assert.equal(saved.get('arrival:p:completed'),'1');
+    assert.equal(saved.get('arrival:p'),'guide:11');
+    assert.match(speech.dataset.line,/escotilla/);
+    assert.equal(button.hidden,true);
+    assert.ok(el('craft-panel').hidden);
+});
+
+test('Iria acompaña la salida, golpea a distancia de puño y espera al guardado del botín',()=>{
+    const saved=new Map([['arrival:p','guide:11']]),els={};
+    const node=id=>els[id]??={hidden:true,dataset:{},style:{},classList:{add(){},remove(){},toggle(){}}};
+    const bubble=node('bubble'),speech=node('speech'),next=node('next');
+    bubble.querySelector=q=>q==='button'?node('x'):q==='.guide-next'?next:speech;
+    const ui={style:{removeProperty(){}},querySelectorAll:()=>[bubble,...Array.from({length:7},(_,i)=>node(i))]};
+    const me={x:1,z:9},actor={id:'iria',mesh:{rotation:{},position:{set(){}}}};
+    const trip={lesson:{},entered:0,until:11400,exit:{x:1,z:11},out:{x:1,z:9},cargo:[]};
+    let now=2000,hits=0;
+    const ctx={myId:'p',Dungeon:rules,activeDungeonId:'home_p',items:{},worldItemMeshes:{},enemies:{},
+        document:{getElementById:node,createElement:()=>ui,body:{append(){},classList:node('body').classList}},
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},matchMedia:()=>({matches:false}),
+        window:{removeEventListener(){}},serverNow:()=>now,Expedition:{crossing:1400,cargoCount:0},
+        armorDesignById:()=>({parts:{torso:true}}),loadArmorPiece:()=>new Promise(()=>{}),
+        setWindowVisible(){},syncMenuButtons(){},tradingNow:false,innerWidth:1280,innerHeight:720,
+        THREE:{PerspectiveCamera:class{position={set(){}};lookAt(){} updateMatrixWorld(){} updateProjectionMatrix(){}}},
+        updatePlayerAnimation(){},desertHeight:()=>0,desertRockBlocks:()=>false,npcNextStep:p=>p,
+        damageEnemyById(id,n,source,meta){assert.equal(id,'g');assert.ok(meta.companion);hits++;}};
+    const api=vm.runInNewContext(read('arrival.js').replace('return {register,start,render',
+        'return {setActor:a=>iria=a,excursion,atHome,register,start,render')+';Arrival',ctx);
+    api.start('p');
+    api.setActor(actor);
+    const tick=()=>api.excursion(trip,me,.05);
+    assert.ok(api.fieldReady());
+    tick();
+    assert.match(speech.dataset.line,/despresuriza/);
+    assert.ok(api.shot);
+    now=8000;tick();
+    assert.match(speech.dataset.line,/te cubro/);
+    trip.outside=true;me.z=11;actor.x=1;actor.z=11;
+    ctx.enemies.g={id:'g',x:1,z:12,health:65,maxHealth:65};
+    trip.enemyId='g';
+    now=15000;tick();
+    assert.equal(hits,0);
+    now+=300;tick();
+    assert.equal(hits,1);
+    now+=1500;tick();
+    ctx.enemies.g.z=15;
+    now+=300;tick();
+    assert.equal(hits,1);
+    ctx.enemies.g.health=0;
+    trip.lesson.killedAt=now;tick();
+    assert.match(speech.dataset.line,/vencimos/);
+    now+=3000;tick();
+    assert.match(speech.dataset.line,/oxígeno/);
+    now+=6000;trip.lesson.chest={position:{x:1,z:17}};tick();
+    assert.match(speech.dataset.line,/cofre/);
+    me.z=16;tick();
+    assert.match(speech.dataset.line,/Abrir caja/);
+    trip.viewing=trip.lesson.chest;tick();
+    assert.match(speech.dataset.line,/Recoger todo/);
+    trip.cargo.push({id:'parte'});
+    ctx.Expedition.cargoCount=1;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:11');
+    trip.lesson.collected={id:'agua'};
+    trip.cargo.push(trip.lesson.collected);tick();
+    assert.match(speech.dataset.line,/regreso al refugio/);
+    trip.lesson.retreat=true;tick();
+    assert.match(speech.dataset.line,/poco oxígeno/);
+    api.backWithLoot();
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:12');
+    assert.match(speech.dataset.line,/Bolsa/);
+    ctx.Expedition.cargoCount=0;
+    ctx.tradingNow=true;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:12');
+    ctx.tradingNow=false;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:13');
+    next.onclick();
+    assert.equal(saved.get('arrival:p'),'done');
 });
 
 test('Iria espera en el centro y solo sigue a distancia y a paso lento',()=>{
@@ -3480,15 +3679,22 @@ test('Los muros mantienen una altura común y actualizan los neones al editar',(
     ctx.updateTileWalls(tile,0,0,'t:losa');
     assert.equal(tile.cornerLights.length,4);
     const light=tile.cornerLights[0];
-    assert.ok(light.next>=90 && light.next<=240);
-    ctx.animateCornerLights(light.next);
-    assert.ok(light.tube.material.opacity<.3);
+    ctx.shelterLightsOn=()=>true;
+    ctx.animateCornerLights(0);
+    assert.equal(light.tube.visible,true);
     ctx.visualSettings.neonRange=200;
     ctx.visualSettings.neonColor='#ff8800';
-    ctx.animateCornerLights(light.next+.2);
+    ctx.animateCornerLights(1);
     assert.equal(Math.round(tile.neon.lamps[3]*100),660);
     assert.equal(tile.neon.tint.value,'#ff8800');
-    assert.ok(light.tube.material.opacity>.5);
+    ctx.shelterLightsOn=()=>false;
+    ctx.animateCornerLights(2);
+    assert.equal(light.tube.visible,false);
+    assert.equal(tile.neon.lamps[3],0);
+    ctx.shelterLightsOn=()=>true;
+    ctx.animateCornerLights(3);
+    assert.equal(light.tube.visible,true);
+    assert.equal(Math.round(tile.neon.lamps[3]*100),660);
     ctx.visualSettings.neonRange=0;
     ctx.animateCornerLights(300);
     assert.equal(light.tube.visible,false);
@@ -3569,7 +3775,7 @@ test('El retiro parcial conserva el avance y permite volver a llenar el depósit
     let now=1000,capacity=0;
     const machine={...Astra.catalog['astra-mod-agua'],id:'well',location:{type:'world',idle:true,tier:0}};
     const path='instances/items/well/location',energyPath='playerInventoryState/p/energy/rooms/home';
-    const pool={regulator:'r',sport:true,value:100,max:100,regen:1.125,at:now,jobs:{}};
+    const pool={regulator:'r',sport:true,value:100,max:100,regen:.5,at:now,jobs:{}};
     const state={character:pool,rooms:{home:pool},batteries:{}};
     const bag=[],messages=[];
     const ctx=vm.createContext({Astra,myId:'p',activeDungeonId:'home',tradingNow:false,instances:{},items:{well:machine},
@@ -3626,7 +3832,7 @@ test('El retiro parcial conserva el avance y permite volver a llenar el depósit
     assert.equal(bag[0].stackCount,8);
 });
 
-test('El depósito se limita a cinco y solo las baterías tienen el nuevo precio',()=>{
+test('El depósito se limita a cinco y las baterías y recolectores mantienen sus precios',()=>{
     const loc={stockAt:10,unitMs:60000,readyAt:300010};
     assert.equal(Astra.stock(loc,60009),0);
     assert.equal(Astra.stock(loc,60010),1);
@@ -3654,7 +3860,7 @@ test('Pausar congela el trabajo y el gasto aunque se reconecte tras la entrega o
     vm.runInContext(read('energy.js')+'\n'+read('production.js')+"\npowerOwner='p';powerState=state;",ctx);
     ctx.restoreStationJobs();
     ctx.toggleMachinePause('desk');
-    assert.equal(state.rooms.home.value,78.75);
+    assert.equal(state.rooms.home.value,79.375);
     assert.equal(state.rooms.home.jobs.craft_desk,undefined);
     now=103000;
     ctx.restoreStationJobs();
@@ -3663,7 +3869,7 @@ test('Pausar congela el trabajo y el gasto aunque se reconecte tras la entrega o
     ctx.toggleMachinePause('desk');
     assert.equal(result.location.work.end,111000);
     assert.equal(state.rooms.home.jobs.craft_desk,111000);
-    assert.equal(state.rooms.home.value,78.75);
+    assert.equal(state.rooms.home.value,79.375);
     ctx.restoreStationJobs();
     assert.ok(ctx.activeStations({},now).has('desk'));
     assert.equal(Astra.stock({pausedAt:3000,unitMs:1500,stockAt:1000,readyAt:8500},now),1);
@@ -3825,7 +4031,7 @@ test('Sobrecarga: arranque con saldo mínimo, corte preciso y recarga sin reanud
     const E=vm.runInContext(read('energy.js')+'\nEnergy;',ctx);
     const pool={regulator:'r',sport:true,value:1,at:1000,max:100,regen:1,jobs:{}};
     let state={character:{...pool,value:60},rooms:{r:pool},batteries:{}};
-    for(const key of ['craft_d','grow_h','recycle_b','grow_g']){
+    for(const key of ['craft_d','grow_h','recycle_b','grow_g','craft_2','grow_2','grow_3','recycle_2']){
         state=E.spend(state,0,key,60000,'r');
         assert.equal(state.rooms.r.value,1);
     }
@@ -3861,14 +4067,14 @@ test('Los trabajos que terminan antes del corte reducen el consumo y conservan s
     const pool={regulator:'r',sport:true,value:5,at:1000,max:100,regen:0,jobs:{short:2000,long:30000}};
     const state={character:{...pool,jobs:{}},rooms:{r:pool}};
     const result=E.advance(state,60000,'r').rooms.r;
-    assert.equal(result.outages.long.at,4000);
+    assert.equal(result.outages.long.at,8000);
     assert.equal(result.outages.short,undefined);
     assert.equal(result.value,0);
 });
 
 test('Al recargar se reanuda desde el corte sin perder el lote',async()=>{
     let now=5000;
-    const pool={regulator:'r',sport:true,value:1,at:1000,max:100,regen:1,jobs:{craft_desk:11000}};
+    const pool={regulator:'r',sport:true,value:.5,at:1000,max:50,regen:.5,jobs:{craft_desk:11000}};
     const state={character:{...pool,jobs:{}},rooms:{home:pool},batteries:{}};
     const out={id:'out',ownerId:'p',location:{type:'container',containerId:'desk',pending:true,work:{kind:'craft',start:1000,end:11000}}};
     const writes=[];
@@ -3895,7 +4101,7 @@ test('Al recargar se reanuda desde el corte sin perder el lote',async()=>{
     assert.ok(!ctx.stationOutputReady('desk',now));
     ctx.toggleMachinePause('desk');
     assert.equal(out.location.work.end,31000);
-    assert.equal(state.rooms.home.value,20);
+    assert.equal(state.rooms.home.value,10);
     assert.equal(state.rooms.home.jobs.craft_desk,31000);
     ctx.restoreStationJobs();
     assert.ok(ctx.activeStations({},now).has('desk'));
@@ -3972,6 +4178,17 @@ test('El reciclaje manual persiste en la sala, demora 30 s por pieza y no requie
     assert.ok(!ctx.stationOutputReady('manual_q',61000));
 });
 
+const cableTestRenderer={
+    THREE:{MeshLambertMaterial:class{constructor(options){Object.assign(this,options);}}},
+    sight:{shadeFloor(){}},
+    facets(){
+        const points=[];
+        return {quad:(a,b,c,d)=>points.push(a,b,c,d),mesh:()=>Object.assign(points,{
+            geometry:{computeVertexNormals(){this.normals=true;},getAttribute(){}}
+        })};
+    }
+};
+
 test('Sin suelo exterior, las cuatro conexiones se mantienen sobre las bases',()=>{
     const items={},tileMeshes={},floorTiles={};
     for(const x of [0,1]) for(const z of [0,1]){
@@ -3981,10 +4198,13 @@ test('Sin suelo exterior, las cuatro conexiones se mantienen sobre las bases',()
         floorTiles[key]='grid';
     }
     const ctx=vm.createContext({items,tileMeshes,floorTiles,Astra,CELL_SIZE:2,terrainHeightAt:()=>0,
-        facets:()=>{const points=[];return {quad:(a,b,c,d)=>points.push(a,b,c,d),mesh:()=>points}}});
+        ...cableTestRenderer});
     const walls=read('walls.js');
     vm.runInContext(walls.slice(walls.indexOf('function cablePaths('))+'\nrefreshMachineCables();',ctx);
     for(const tile of Object.values(tileMeshes)){
+        assert.ok(tile.cable.material instanceof cableTestRenderer.THREE.MeshLambertMaterial);
+        assert.ok(tile.cable.geometry.normals);
+        assert.equal(tile.cable.material.onBeforeCompile,cableTestRenderer.sight.shadeFloor);
         const edges=new Set(tile.cable.filter(p=>p[2]>.04 && p[2]<.06).map(([x,z])=>Math.abs(x)===1?'x':Math.abs(z)===1?'z':null));
         assert.ok(edges.has('x') && edges.has('z'));
     }
@@ -4002,7 +4222,7 @@ test('Las máquinas vecinas comparten una U sobre el suelo frontal o el libre de
             floorTiles[row?i+'_'+side:side+'_'+i]='grid';
         }
         const ctx=vm.createContext({items,tileMeshes,floorTiles,Astra,CELL_SIZE:2,terrainHeightAt:()=>0,
-            facets:()=>{const points=[];return {quad:(a,b,c,d)=>points.push(a,b,c,d),mesh:()=>points}}});
+            ...cableTestRenderer});
         vm.runInContext(source.slice(source.indexOf('function cablePaths('))+'\nrefreshMachineCables();',ctx);
         for(const [i,tile] of Object.values(tileMeshes).entries()){
             const ends=new Set();
@@ -4032,7 +4252,7 @@ test('Los dos extremos del cable del controlador entran en las bases en ambos ej
             floorTiles[key]=floorTiles[row?i+'_1':'1_'+i]='grid';
         }
         const ctx=vm.createContext({items,tileMeshes,floorTiles,Astra,CELL_SIZE:2,terrainHeightAt:()=>0,
-            facets:()=>{const points=[];return {quad:(a,b,c,d)=>points.push(a,b,c,d),mesh:()=>points}}});
+            ...cableTestRenderer});
         vm.runInContext(source.slice(source.indexOf('function cablePaths('))+'\nrefreshMachineCables();',ctx);
         for(const tile of Object.values(tileMeshes)){
             const ends=tile.cable.filter(([x,y])=>Math.abs(row?y:x)<.2);
@@ -4092,10 +4312,10 @@ test('Regulador de consumo conserva avances, pausas y entregas al cambiar de vel
     assert.equal(ctx.recycleSeconds([{amount:2}]),60);
     assert.equal(ctx.recycleSeconds([{amount:2}],true),60);
     const offline=powerDefaults.Energy.advance(JSON.parse(JSON.stringify(state)),130000,'home');
-    assert.equal(offline.rooms.home.value,76);
+    assert.equal(offline.rooms.home.value,78);
     now+=2000;
     ctx.regulateMachines('r','Deporte');
-    assert.equal(state.rooms.home.value,79);
+    assert.equal(state.rooms.home.value,79.5);
     assert.equal(state.rooms.home.sport,true);
     assert.equal(g.location.unitMs,500);
     ctx.regulateMachines('r','Normal');
@@ -4108,20 +4328,20 @@ test('Regulador de consumo conserva avances, pausas y entregas al cambiar de vel
     assert.equal(records.c.location.work.end,105000);
 });
 
-test('Cuatro máquinas en modo ECO gastan juntas una unidad por segundo sin alterar la energía del personaje',()=>{
+test('Cuatro máquinas en modo ECO gastan juntas media unidad por segundo sin alterar la energía del personaje',()=>{
     const E=powerDefaults.Energy;
     const room={value:20,max:100,at:1000,regen:0,regulator:'reg',jobs:{}};
     let state={character:{value:10,max:100,at:1000,regen:1},rooms:{home:room}};
     for(let i=0;i<4;i++) state=E.spend(state,0,'grow_'+i,101000,'home');
     const next=E.advance(state,11000,'home');
     assert.equal(next.character.value,20);
-    assert.equal(next.rooms.home.value,10);
+    assert.equal(next.rooms.home.value,15);
     const off=E.advance(state,61000,'home').rooms.home;
     assert.equal(off.value,0);
     assert.equal(Object.keys(off.outages).length,4);
-    assert.equal(off.outages.grow_0.at,21000);
+    assert.equal(off.outages.grow_0.at,41000);
     assert.equal(off.regulator,'reg');
-    assert.equal(E.advance({...state,batteries:{home:1}},61000,'home').rooms.home.value,20);
+    assert.equal(E.advance({...state,batteries:{home:.5}},61000,'home').rooms.home.value,20);
 });
 
 test('La impresora cuenta las piezas pendientes una sola vez sin sumarlas a la mochila',()=>{
@@ -4192,6 +4412,8 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
     job.pausedAt=1500;
     ctx.renderCraftPlayerPanel();
     assert.match(el('craft-job-state').textContent,/pausa/);
+    assert.equal(el('craft-submit').disabled,false);
+    assert.equal(el('craft-result-slot').children[0].draggable,true);
     ctx.stationJobs.clear();
     pending.push({defId:'box'});
     ctx.renderCraftPlayerPanel();
@@ -4230,7 +4452,7 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
     assert.equal(rows.length,4);
     assert.equal(rows[0].children[2],'part');
     assert.equal(rows[1].children[2],'new');
-    assert.equal(rows[2].textContent,'Ya tenés');
+    assert.equal(rows[2].textContent,'Ya tienes');
     assert.equal(rows[3].children[2],'device');
     ctx.instances.print={ownerId:'p',defId:'new',location:{work:{end:3000}}};
     assert.ok(!ctx.ownedCraftResults(2999).has('new'));
@@ -4265,7 +4487,7 @@ test('La impresora conserva búsqueda, ingredientes e historial al terminar otro
 test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',()=>{
     const ctx=vm.createContext({});
     const E=vm.runInContext(read('energy.js')+'\nEnergy;',ctx);
-    const home={regulator:'r',sport:true,at:1000,value:3,max:100,regen:1,jobs:{grow_g:7000,craft_d:41000},autoStart:{id:'relay',percent:20}};
+    const home={regulator:'r',sport:true,at:1000,value:1.5,max:50,regen:.5,jobs:{grow_g:7000,craft_d:41000},autoStart:{id:'relay',percent:20}};
     const state={character:{...home,jobs:{}},rooms:{home}};
     const records={
         g:{ownerId:'p',location:{type:'world',startAt:1000,stockAt:1000,unitMs:1200,readyAt:7000}},
@@ -4283,7 +4505,7 @@ test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',(
     records.g.location.pausedAt=records.a.location.work.pausedAt=records.b.location.work.pausedAt=3000;
     const saved={...state,rooms:{home:stop[path]}};
     const after=E.advance(JSON.parse(JSON.stringify(saved)),23000,'home').rooms.home;
-    assert.equal(after.value,20);
+    assert.equal(after.value,10);
     assert.equal(after.jobs.grow_g,27000);
     assert.equal(after.jobs.craft_d,61000);
     assert.equal(after.waiting,undefined);
@@ -4297,7 +4519,7 @@ test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',(
         assert.equal(resume['instances/items/'+id+'/location/work/pausedAt'],null);
     }
     const offline=E.advance(state,71000,'home').rooms.home;
-    assert.equal(offline.value,15.5);
+    assert.equal(offline.value,7.75);
     assert.deepEqual(Object.keys(offline.jobs),[]);
     assert.equal(offline.outages.grow_g.shift,20000);
     assert.equal(offline.outages.craft_d.shift,20000);
@@ -4306,14 +4528,14 @@ test('Autoencendido al 20 % solo para los trabajos interrumpidos por energía',(
 
 test('El relé conserva varios ciclos offline y permite cancelar la espera o reanudar a mano',()=>{
     const E=powerDefaults.Energy;
-    const home={regulator:'r',sport:true,at:1000,value:3,max:100,regen:1,jobs:{grow_g:51000,recycle_d:51000},autoStart:{id:'relay',percent:30}};
+    const home={regulator:'r',sport:true,at:1000,value:1.5,max:50,regen:.5,jobs:{grow_g:51000,recycle_d:51000},autoStart:{id:'relay',percent:30}};
     const state={character:{...home,jobs:{}},rooms:{home}};
     const saved=E.advance(state,60000,'home');
     assert.equal(saved.rooms.home.waiting.grow_g.at,53000);
     const offline=E.advance(JSON.parse(JSON.stringify(saved)),141000,'home').rooms.home;
     assert.equal(offline.outages.grow_g.shift,90000);
     assert.equal(offline.outages.recycle_d.shift,90000);
-    assert.equal(offline.value,18);
+    assert.equal(offline.value,9);
     assert.deepEqual(Object.keys(offline.jobs),[]);
     const resumed=E.spend(saved,0,'grow_g',88000,'home');
     assert.equal(resumed.rooms.home.waiting.grow_g,undefined);
@@ -4469,7 +4691,7 @@ test('El estabilizador conserva la primera prioridad y la antena deja de aportar
     const pool={at:0,max:100,value:11,regen:0,stabilizer:'s',priority:['p'],
         jobs:{craft_p:50000,grow_b:50000}};
     const state={character:{at:0,max:100,value:100,regen:0},rooms:{home:pool}};
-    const after=Energy.advance(state,1000,'home').rooms.home;
+    const after=Energy.advance(state,2000,'home').rooms.home;
     assert.equal(after.jobs.craft_p,50000);
     assert.ok(after.outages.grow_b);
     Object.assign(pool,{jobs:{},links:1,linkUntil:1000,standby:.01});
@@ -4503,7 +4725,7 @@ test('El consumo de módulos termina exactamente con cada trabajo incluso sin co
     const pool={regulator:'r',sport:true,at:0,max:100,value:80,regen:0,controls:1,boosters:{craft_p:true},jobs:{craft_p:1000,grow_b:2000}};
     const state={character:{at:0,max:100,value:100,regen:0},rooms:{home:pool}};
     const after=Energy.advance(state,60000,'home').rooms.home;
-    assert.ok(Math.abs(after.value-(80-2.52-1.26))<1e-6);
+    assert.ok(Math.abs(after.value-(80-1.27-.635))<1e-6);
     assert.equal(Energy.usage(after),0);
 });
 test('Visitas escalonadas, ofertas válidas y armaduras de nivel 1 a 30',()=>{
@@ -4530,7 +4752,7 @@ test('Visitas escalonadas, ofertas válidas y armaduras de nivel 1 a 30',()=>{
 test('El reciclaje a mano descuenta una unidad y jamás permite usar la bandeja de depósito',()=>{
     const ore={id:'ore',ownerId:'p',defId:'astra-mena',stackCount:3,slot:1,location:{type:'inventory'}};
     let changes;
-    const ctx=vm.createContext({Astra,items:{ore},myId:'p',tradingNow:false,serverNow:()=>100,
+    const ctx=vm.createContext({Astra,items:{ore},instances:{ore},myId:'p',tradingNow:false,serverNow:()=>100,
         containerContents:()=>[],isInventoryBagItem:()=>true,slotOf:e=>e.slot,showToast:assert.fail,
         scheduleRenderUI(){},makeCraftInstance:(defId,location,slot)=>({id:'out',data:{defId,location,slot}}),
         commitInventory:updates=>{changes=updates;}});
@@ -4541,16 +4763,16 @@ test('El reciclaje a mano descuenta una unidad y jamás permite usar la bandeja 
     assert.equal(changes['instances/items/out'].location.work.end,30100);
 });
 
-test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finalizar despide solo a uno',()=>{
+function visitorRoom(firstVisit=false){
     const nodes=[],models={},listeners={},scene=new Set(),storage=new Map();
-    storage.set('astra.visits.p',JSON.stringify(Array.from({length:5},(_,index)=>({index,at:620000+index*1000,until:1211000}))));
+    if(!firstVisit) storage.set('astra.visits.p',JSON.stringify(Array.from({length:5},(_,index)=>({index,at:620000+index*1000,until:1211000}))));
     let now=10000;
     class Node {
         constructor(){this.children=[];this.style={};nodes.push(this);}
         append(el){this.children.push(el);}
         replaceChildren(){this.children=[];}
         remove(){this.removed=true;}
-        focus(){} blur(){}
+        focus(){} blur(){} setAttribute(){} contains(){return false;}
     }
     class Point{
         set(x,y,z){Object.assign(this,{x,y,z});return this;}
@@ -4587,6 +4809,57 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     });
     Object.assign(ctx,{tileKey:(x,z)=>x+'_'+z,worldItemMeshes:{},worldItemStatus:()=>({busy:false})});
     vm.runInContext(read('desert.js')+';'+read('expedition.js')+';'+read('social.js'),ctx);
+    return {nodes,models,listeners,scene,storage,ctx,advance(ms){now+=ms;ctx.updateSocial(now);},setTime(value){now=value;}};
+}
+
+test('Iria explica los encargos antes de que cruce la primera visita',()=>{
+    const {ctx,scene,nodes,advance,storage}=visitorRoom(true);
+    ctx.Arrival={visitGuide:()=>'ready'};
+    ctx.nearestSafeNpcPoint=p=>p;
+    ctx.players.p.health=100;
+    ctx.floorTiles={'0_0':1,'1_0':1};
+    ctx.items.gate={id:'gate',ownerId:'p',utility:'airlock',location:{type:'world',x:1,z:-1}};
+    advance(0);
+    advance(901000);
+    assert.deepEqual([...scene].map(a=>a.suit),['Fenix']);
+    const [marker,bubble]=nodes.find(n=>n.className==='visit-intro').children;
+    assert.equal(marker.textContent,'!');
+    marker.onclick();
+    const next=bubble.children.at(-1);
+    for(let i=0;i<3;i++) next.onclick();
+    assert.match(bubble.children[1].textContent,/reputación/);
+    advance(15000);
+    assert.equal(scene.size,1);
+    next.onclick();
+    assert.equal(storage.get('astra.visits.p.radio'),'done');
+    assert.equal(scene.size,0);
+    advance(3001);
+    assert.equal(scene.size,1);
+    assert.notEqual([...scene][0].suit,'Fenix');
+});
+
+test('/change no publica mensajes y solo el administrador accede al tablero',()=>{
+    const {ctx,nodes,listeners,advance}=visitorRoom();
+    advance(0);
+    const commands=[];
+    ctx.LocalChanges={run:async text=>commands.push(text)};
+    const input=nodes.find(n=>n.className==='room-chat');
+    const enter=()=>listeners.keydown({key:'Enter',target:{},preventDefault(){},stopImmediatePropagation(){}});
+    for(const admin of [false,true]){
+        ctx.isAdmin=admin;
+        for(const command of ['/change','/change revisar luces']){
+            enter();input.value=command;enter();
+            assert.ok(!nodes.some(n=>n.textContent===command));
+        }
+    }
+    assert.deepEqual(commands,['','revisar luces']);
+});
+
+test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finalizar despide solo a uno',()=>{
+    const {nodes,models,listeners,scene,storage,ctx,setTime}=visitorRoom();
+    let now=10000;
+    const update=ctx.updateSocial;
+    ctx.updateSocial=time=>{setTime(time);update(time);};
     ctx.updateSocial(now);
     assert.equal(scene.size,0);
     now+=901000;ctx.updateSocial(now);
@@ -4607,31 +4880,41 @@ test('Los cinco visitantes pueden coincidir, cerrar conserva la visita y Finaliz
     assert.deepEqual(new Set([...scene].map(g=>g.suit)),new Set(['Cosmos','Bastion','Cobre','Junco','Eclipse']));
     now=1091000;ctx.updateSocial(now);
     assert.equal(scene.size,5);
+    let power=true;
+    ctx.shelterLightsOn=()=>power;
+    advance(1);
+    power=false;
+    advance(1);
+    const reactions=pattern=>nodes.filter(n=>n.className==='room-bubble' && pattern.test(n.textContent)).length;
+    assert.equal(reactions(/Se cortó|Apagón|a oscuras/),5);
+    power=true;
+    advance(1);
+    assert.equal(reactions(/Volvió|Tenemos energía|Qué alegría/),5);
     ctx.sight={visible:()=>false};
     assert.equal(ctx.hoverVisitor(),false);
     assert.equal(ctx.clickVisitor(),false);
     ctx.sight=null;
     assert.ok(ctx.hoverVisitor());
     assert.ok(ctx.clickVisitor());
-    const shop=nodes.find(n=>n.className==='visit-shop');
-    const labels=shop.children.find(n=>n.className==='visit-headings');
-    assert.deepEqual(labels.children.map(n=>n.textContent),['Entregás','Recibís']);
-    const offers=()=>shop.children.filter(n=>n.className==='visit-offer');
+    const shop=nodes.find(n=>n.className==='visit-shop'),[actions,content]=shop.children;
+    const labels=content.children.find(n=>n.className==='visit-headings');
+    assert.deepEqual(labels.children.map(n=>n.textContent),['Entregas','Recibes']);
+    const offers=()=>content.children.filter(n=>n.className==='visit-offer');
     assert.equal(offers().length,2);
     const purchased=offers()[0].children[2].children[0].id;
     offers()[0].onclick();
     assert.equal(offers().length,1);
     assert.notEqual(offers()[0].children[2].children[0].id,purchased);
     assert.equal(ctx.visitorReputation.Vega,1);
-    shop.children.find(n=>n.className==='visit-close').onclick();
+    actions.children.find(n=>n.className==='visit-close').onclick();
     assert.equal(scene.size,5);
     ctx.clickVisitor();
     assert.equal(offers().length,1);
     offers()[0].onclick();
     assert.equal(offers().length,0);
     assert.equal(scene.size,5);
-    const card=()=>shop.children.find(n=>n.className==='visit-mission');
-    const missionButton=()=>card().children.at(-1);
+    const card=()=>content.children.find(n=>n.className==='visit-mission');
+    const missionButton=()=>actions.children.find(n=>n.className==='visit-accept');
     const commits=[];
     ctx.commitInventory=(updates,ok,msg,cost)=>{commits.push({updates,cost});ok();};
     vm.runInContext(game.slice(game.indexOf('function progressPatch('),game.indexOf('async function resetCharacterLevel(')),ctx);
@@ -4724,7 +5007,7 @@ test('Reciclaje manual: dos caminatas congelan la barra y solo cuentan los 30 s 
     const button={style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}}},status={};
     const actor={x:0,z:0};
     const ctx=vm.createContext({myId:'p',players:{p:actor},instances:{out},serverNow:()=>now,
-        playerReady:true,updateMovement(){if(moving) actor.x++;},
+        playerReady:true,tradingNow:false,updateMovement(){if(moving) actor.x++;},
         document:{getElementById:id=>id==='manual-recycle'?button:status},
         db:{ref:()=>({update:async changes=>{
             writes++;
@@ -4750,7 +5033,7 @@ test('Reciclaje manual: dos caminatas congelan la barra y solo cuentan los 30 s 
     ctx.restoreStationJobs(66000);
     ctx.renderManualRecycle(66000);
     assert.equal(status.hidden,true);
-    assert.equal(button.textContent,'RETIRAR RECICLAJE MANUAL');
+    assert.equal(button.textContent,'GUARDANDO MATERIALES…');
 });
 
 test('Inicio: versión y correcciones separadas de los consejos',()=>{
@@ -4832,7 +5115,7 @@ test('Caja abierta: pila entera, separación con Shift y doble clic antes de equ
     const stored={...ore,id:'stored',slot:1,stackCount:4,location:{type:'container',containerId:'box'}};
     const items={box,ore,coat,med:potion,stored};
     let data,answer,consumed=0;
-    const ctx=vm.createContext({items,myId:'p',selectedWorldItemId:'box',draggingItemId:null,
+    const ctx=vm.createContext({items,myId:'p',selectedWorldItemId:'box',CONSUMABLE_SLOTS:4,draggingItemId:null,
         document:{getElementById:()=>panel,createElement:()=>({dataset:{},appendChild(){},addEventListener(k,f){this[k]=f;}})},
         applySlotBackground(){},appendSlotIcon(){},setItemTooltip(){},showToast:m=>messages.push(m),
         isCapsule:o=>o===potion,useCapsule:()=>consumed++,prompt:()=>answer,
@@ -4973,7 +5256,7 @@ test('Placas, bobinas y núcleos caen sin grilla ni tiempo de construcción',()=
 test('Una cola sin conexión conserva entregas previas al corte y desplaza solo las pendientes',()=>{
     const ctx=vm.createContext({});
     const E=vm.runInContext(read('energy.js')+';Energy;',ctx);
-    const room={value:3,at:1000,max:100,regen:1,regulator:'r',sport:true,
+    const room={value:1.5,at:1000,max:50,regen:.5,regulator:'r',sport:true,
         jobs:{craft_d:41000,grow_g:7000},autoStart:{id:'relay',percent:20}};
     const pool=E.advance({character:{...room,jobs:{}},rooms:{home:room}},23000,'home').rooms.home;
     const output=(start,end)=>({ownerId:'p',location:{pending:true,containerId:'d',work:{kind:'craft',start,end}}});
@@ -5014,6 +5297,15 @@ test('Arma a dos manos: espera, apoyo horizontal y suelta sin girar el brazo hac
     assert.ok(Math.abs(highest-1.41)<.01);
     assert.equal(c.shoulderR.rotation.z,0);
     assert.equal(c.holstered,1);
+    Object.assign(c,{staff:true,twoHanded:false,stow:0,holstered:0,gripUntil:0});
+    ctx.frame(3000,0);
+    assert.equal(c.holstered,0);
+    for(let t=3010;t<3250;t+=10) ctx.frame(t,0);
+    assert.ok(c.shoulderR.rotation.z>1.3 && c.elbowR.rotation.z>2);
+    assert.equal(c.holstered,0);
+    for(let t=3250;t<3500;t+=10) ctx.frame(t,0);
+    assert.equal(c.holstered,1);
+    assert.equal(c.shoulderR.rotation.z,0);
 });
 
 
@@ -5086,7 +5378,7 @@ test('Recicladora activa reserva la última salida y rechaza el siguiente objeto
     instances.last=last;
     ctx.restoreStationJobs();
     assert.equal(ctx.storeInRecycler('r',0,source,1),false);
-    assert.match(messages[0],/Retirá materiales/);
+    assert.match(messages[0],/Retira materiales/);
     assert.equal(writes.length,1);
     ctx.restoreStationJobs(5000);
     assert.equal(vm.runInContext("stationJobs.get('r').outputId",ctx),'last');
@@ -5787,7 +6079,7 @@ test('Misiones de cada visitante escalan con el nivel, el historial y la reputac
             assert.ok(task.need.every(req=>catalog[req.id] && req.qty>0));
             if(i%3===2 || index===1) assert.ok(catalog[task.armor]?.levelReq<=i+1,'Armadura de nivel '+(i+1));
         }
-        assert.equal(titles.size,3);
+        assert.equal(titles.size,5);
     }
     for(const index of [3,4]){
         const offer=n=>V.offers(index,4,catalog,Astra,Math.random,n)[0];
@@ -5813,6 +6105,68 @@ test('En reposo el arma conserva el eje del antebrazo aunque cambie la orientaci
 });
 
 
+test('Regulador: los cuatro precios visibles coinciden con el cobro',()=>{
+    for(const [tier,cost] of [30,60,120,240].entries()){
+        const item={utility:'regulator',location:{tier}};
+        assert.equal(Astra.regulatorCost(tier),cost);
+        assert.deepEqual(Astra.upgrade(item,0),{cost,next:{tier:tier+1}});
+    }
+});
+
+test('Regulador máximo: los clics rápidos durante el guardado llegan a −60 y permiten volver a cero',()=>{
+    const panel={id:'r',ownerId:'p',utility:'regulator',location:{type:'world',tier:4}};
+    const pool={value:50,max:100,regen:1,at:1000,jobs:{},regulator:'r',adjustment:60};
+    const state={character:{...pool},rooms:{home:pool}};
+    const timers=new Set(),writes=[];
+    const ctx=vm.createContext({myId:'p',items:{r:panel},instances:{r:panel},state,activeDungeonId:'home',
+        serverNow:()=>1000,tradingNow:true,showToast:assert.fail,
+        clearTimeout:fn=>timers.delete(fn),setTimeout:fn=>{timers.add(fn);return fn;},
+        commitInventory:updates=>{
+            state.rooms.home=updates['playerInventoryState/p/energy/rooms/home'];
+            writes.push(state.rooms.home.adjustment);
+        }});
+    vm.runInContext(read('energy.js')+'\n'+read('production.js')+"\npowerOwner='p';powerState=state;roomPowerReady=true;",ctx);
+    const flush=()=>{assert.equal(timers.size,1);const [fn]=timers;timers.clear();fn();};
+    for(let i=0;i<125;i++) ctx.stepRegulator('r',-1);
+    assert.equal(ctx.regulatorValue('r',pool),-60);
+    flush();
+    assert.equal(writes.length,0);
+    ctx.tradingNow=false;
+    flush();
+    ctx.stepRegulator('r',1);
+    flush();
+    ctx.stepRegulator('r',0);
+    flush();
+    assert.deepEqual(writes,[-60,-59,0]);
+    assert.equal(state.rooms.home.regulator,undefined);
+});
+
+test('Déficit: un aviso por transición dentro del refugio, ninguno fuera ni en mazmorras',()=>{
+    const messages=[],pool={value:50,max:100,at:1000,regen:.3125,jobs:{grow_a:5000}};
+    const state={character:{...pool,jobs:{}},rooms:{home:pool,cave:pool}};
+    const ctx=vm.createContext({state,playerReady:true,myId:'p',players:{p:{}},activeDungeonId:'home',
+        Dungeon:{isLobby:id=>id==='home'},Expedition:{active:false},passiveEnergyRate:0,
+        performance:{now:()=>1000},serverNow:()=>1000,document:{getElementById:()=>({})},
+        myRef:{update(){}},updateHealthBar(){},showToast:text=>messages.push(text)});
+    vm.runInContext(read('energy.js')+"\npowerState=state;powerOwner='p';renderEnergyBar=()=>{};",ctx);
+    const tick=()=>vm.runInContext('nextPowerFrame=0;updateEnergy()',ctx);
+    tick();
+    assert.equal(messages.length,0);
+    pool.jobs.craft_b=5000;
+    tick();tick();
+    assert.equal(messages.length,1);
+    assert.match(messages[0],/Déficit/);
+    ctx.Expedition.active=true;tick();
+    ctx.Expedition.active=false;tick();
+    assert.equal(messages.length,1);
+    delete pool.jobs.craft_b;tick();
+    pool.jobs.recycle_c=5000;tick();
+    assert.equal(messages.length,2);
+    ctx.activeDungeonId='cave';tick();
+    ctx.activeDungeonId='home';ctx.Expedition.active=true;tick();
+    assert.equal(messages.length,2);
+});
+
 test('Regulador: cinco rangos simétricos, pasos más finos y coste proporcional',()=>{
     const E=vm.runInNewContext(read('energy.js')+';Energy');
     for(const [tier,step] of [10,5,4,2,1].entries()){
@@ -5824,7 +6178,7 @@ test('Regulador: cinco rangos simétricos, pasos más finos y coste proporcional
             for(let i=0;i<100;i++) pct=E.adjust(pct,sign,limits);
             assert.equal(pct,sign*limits.max);
             const pool={regulator:'r',adjustment:pct};
-            assert.ok(Math.abs(E.timeFactor(pool)*E.consumption(pool)-1.25)<1e-8);
+            assert.ok(Math.abs(E.timeFactor(pool)*E.consumption(pool)-.625)<1e-8);
         }
     }
     assert.ok(!Astra.recipes['plano-astra-red-switch']);
@@ -5853,6 +6207,12 @@ test('Cola: cancelar devuelve la reserva completa, transferir cambia el consumo 
     assert.equal(patch[path+'out1'],null);
     assert.equal(patch[path+'out2/location/work'].start,10000);
     assert.equal(patch[energy].jobs.craft_a,20000);
+    ctx.editPrintQueue('a',0,false);
+    assert.equal(patch[path+'out0'],null);
+    assert.equal(patch[path+'refund'].stackCount,6);
+    assert.equal(patch[path+'out1/location/work'].start,5000);
+    assert.equal(patch[path+'out2/location/work'].end,25000);
+    assert.equal(patch[energy].jobs.craft_a,25000);
     instances.done={id:'done',ownerId:'p',location:{type:'container',pending:true,containerId:'b',
         work:{kind:'craft',start:0,end:5000}}};
     vm.runInContext('restoreStationJobs()',ctx);
@@ -5873,6 +6233,14 @@ test('Cola: cancelar devuelve la reserva completa, transferir cambia el consumo 
     ctx.Energy.advance=()=>({rooms:{home:{value:0,jobs:{craft_a:30000}}}});
     ctx.editPrintQueue('a',10000,true);
     assert.equal(messages.pop(),'No hay energía para iniciar la impresión.');
+    delete instances.out1;
+    delete instances.out2;
+    instances.out0.location.work.pausedAt=2000;
+    ctx.Energy.advance=()=>({rooms:{home:{value:0,waiting:{craft_a:{at:2000,end:10000}}}}});
+    vm.runInContext('restoreStationJobs()',ctx);
+    ctx.editPrintQueue('a',0,false);
+    assert.equal(patch[path+'out0'],null);
+    assert.equal(patch[energy].waiting.craft_a,undefined);
 });
 
 test('Escotilla: excluye patios, reserva la salida y solo permite máquinas a una loseta',()=>{
@@ -6049,7 +6417,9 @@ test('Escotilla: espera diez segundos al salir y volver, orienta al refugio, da�
         atMachine:()=>true,worldItemStatus:()=>({busy:false}),Dungeon:{isLobby:()=>true},dismissWorldControls(){},
         serverNow:()=>now,stopMovement(){},syncMyPosition(){},document:{getElementById:()=>null,createElement:()=>hud,body:{append(){}}},
         scene:{},floorHeights:{},requestModel:()=>true,tileRandom:()=>()=>1,showToast(){}});
-    vm.runInContext(read('desert.js')+';refreshDesert=()=>{};'+read('expedition.js'),ctx);
+    vm.runInContext(read('desert.js')+';refreshDesert=()=>{};'+read('expedition.js')+
+        '\nconst obstacleGrid={},coverGrid={};'+game.slice(game.indexOf('function hasFloorAt('),game.indexOf('function placementCells('))+
+        game.slice(game.indexOf('function npcLineBlocked('),game.indexOf('function separateNpc(')),ctx);
     const gate=ctx.Expedition;
     const notices=[];
     ctx.showToast=message=>notices.push(message);
@@ -6090,6 +6460,7 @@ test('Escotilla: espera diez segundos al salir y volver, orienta al refugio, da�
     me.x=100;
     now+=130000;gate.tick();
     assert.ok(gate.outside && me.health<100 && me.health>0 && !filter.value && air.value>0);
+    assert.match(label.textContent,/Escotilla · \d+ m/);
     const remaining=me.health;
     gate.prepareSupply(Astra.catalog['astra-filter-2'])();
     gate.prepareSupply(Astra.catalog['astra-oxygen-1'])();
@@ -6215,9 +6586,10 @@ test('Desde el desierto no se dibujan máquinas ni interiores y al terminar se r
     const sight=vm.runInContext(read('vision.js')+';createDungeonSight(8)',ctx);
     sight.update({x:10,z:10});
     assert.equal(sight.visible({x:10,z:10}),false);
-    const scene={children:[body,tile,station,sand]};
+    ctx.moveMarker={visible:true,userData:{desert:true}};
+    const scene={children:[body,tile,station,sand,ctx.moveMarker]};
     sight.render(scene,{}, {render(){
-        assert.deepEqual(scene.children.map(o=>o.visible),[true,false,false,true]);
+        assert.deepEqual(scene.children.map(o=>o.visible),[true,false,false,true,true]);
     }});
     assert.ok(scene.children.every(o=>o.visible));
 });
@@ -6228,6 +6600,8 @@ test('La semilla cambia el mapa entre excursiones y el botín de una misma caja 
         {Astra,defs:Astra.catalog,myId:'p',players:{p:{level:1}}});
     const layout=seed=>Array.from({length:20},(_,i)=>e.wreckSite(i,2,seed)?.x);
     assert.notDeepEqual(layout(125),layout(126));
+    assert.ok(Array.from({length:100},(_,seed)=>e.wreckSite(0,0,seed)).some(site=>site && (site.x<10 || site.x>22)));
+    assert.deepEqual(layout(125),layout(125));
     const trip={seed:125,rolls:new Map()};
     const first=e.rewardFor(trip,'a');
     e.rewardFor(trip,'b');
@@ -6280,7 +6654,7 @@ test('Consumo mostrado: hasta tres decimales sin alterar el gasto real',()=>{
     for(let adjustment=-60;adjustment<=60;adjustment++){
         const pool={regulator:'r',adjustment};
         assert.match(E.consumptionLabel(pool),/^[0-9]+(,[0-9]{1,3})?$/);
-        assert.ok(Math.abs(E.consumption(pool)-.625*(1+adjustment/100))<1e-10);
+        assert.ok(Math.abs(E.consumption(pool)-.3125*(1+adjustment/100))<1e-10);
     }
 });
 
@@ -6302,6 +6676,21 @@ test('El registro conserva ocho pérdidas reales y respeta escudos, protección 
     assert.equal(p.combatLog[7].name,'Rival');
 });
 
+test('Exterior: las cajas normales y la de Iria bloquean el recorrido mientras están presentes',()=>{
+    const ctx=vm.createContext({trip:{outside:true},boxes:new Map()});
+    const src=read('expedition.js');
+    vm.runInContext(read('desert.js')+'\n'+src.slice(src.indexOf('function chestBlocks('),src.indexOf('function oldChest('))+
+        '\nglobalThis.Expedition={chestBlocks};',ctx);
+    for(const key of ['iria','wreck_1_2']){
+        ctx.boxes.set(key,{position:{x:1,z:0}});
+        assert.equal(ctx.desertRockBlocks({x:-2,z:0},4,0),true);
+        assert.equal(ctx.desertRockBlocks({x:-2,z:1},4,1),false);
+        assert.equal(ctx.desertRockBlocks({x:1,z:.2},1,2),false);
+        ctx.boxes.clear();
+        assert.equal(ctx.desertRockBlocks({x:-2,z:0},4,0),false);
+    }
+});
+
 test('Exterior: una roca bloquea cruces largos, permite bordearla y salir desde dentro',()=>{
     const ctx=vm.createContext({});
     vm.runInContext(read('desert.js')+';desertCache={rocks:[{x:0,z:0,radius:1}]}',ctx);
@@ -6309,6 +6698,31 @@ test('Exterior: una roca bloquea cruces largos, permite bordearla y salir desde 
     assert.ok(ctx.desertRockBlocks({x:0,z:2},0,1.25));
     assert.ok(!ctx.desertRockBlocks({x:-3,z:1.4},3,1.4));
     assert.ok(!ctx.desertRockBlocks({x:0,z:.5},0,1));
+});
+
+test('La caja de Iria evita las rocas, espera al diálogo y aparece una sola vez',()=>{
+    let now=1000,blocked=true;
+    const me={x:1,z:11},lesson={killedAt:now},added=[];
+    const trip={lesson,out:{x:1,z:9},exit:{x:1,z:11},seed:20};
+    const ctx={serverNow:()=>now,trip,boxes:new Map(),scene:{add:b=>added.push(b)},
+        THREE:{Group:class{userData={};position={set(x,y,z){Object.assign(this,{x,y,z});}};traverse(){}}},
+        oldChest(){},desertHeight:()=>2,tileRandom:()=>()=>.5,
+        distance:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),
+        npcLineBlocked(from,to,r){assert.ok(from.expedition);assert.equal(r,.7);return blocked || to.x<2;}};
+    const src=read('expedition.js');
+    const salvage=vm.runInNewContext(src.slice(src.indexOf('function placeLessonChest('),src.indexOf('function click(ray)'))+';salvage',ctx);
+    salvage(me);
+    assert.equal(added.length,0);
+    now+=8001;
+    salvage(me);
+    assert.equal(added.length,0);
+    blocked=false;
+    salvage(me);
+    salvage(me);
+    assert.equal(added.length,1);
+    assert.equal(ctx.boxes.get('iria'),lesson.chest);
+    assert.ok(lesson.chest.position.x>=2);
+    assert.equal(lesson.chest.position.y,2);
 });
 
 test('Exterior: los restos se desvanecen antes de la carga a 16 m con pasos de 2 m',()=>{
@@ -6396,6 +6810,50 @@ test('Caja exterior: doble clic, cerrar, reabrir y recoger todo sin duplicar',()
     assert.ok(nodes['salvage-panel'].hidden && trip.opened.has('k'));
 });
 
+test('Cada clase empieza con dos teclas activas. Golpe va en Q y Arremetida en W',()=>{
+    const src=read('inventory.js'),{catalog}=require('./astra.js');
+    const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',
+        {barKey:k=>k,canUseSpell:(d,p)=>!d.passive && rules.spellUnlocked(d,p)});
+    const first=(role,defs=catalog)=>Object.values(starter('p',role,defs).slots).slice(0,2).map(slot=>{
+        assert.ok(!defs[slot.defId].passive && rules.spellUnlocked(defs[slot.defId],{role,level:1}));
+        return [slot.key,slot.defId];
+    });
+    assert.deepEqual(first('tanque'),[['q','astra-golpe'],['w','astra-carga']]);
+    assert.deepEqual(first('healer'),[['q','astra-pulso-vital'],['w','astra-amparo']]);
+    assert.deepEqual(first('caster').map(([key])=>key),['q','w']);
+    const custom={...catalog,hit:{...catalog['astra-golpe'],id:'hit',name:'Golpe básico'}};
+    assert.deepEqual(first('tanque',custom),[['q','hit'],['w','astra-carga']]);
+});
+
+test('Healer: el impacto cura al tirador. Amparo cura hasta el máximo y absorbe daño por seis segundos',()=>{
+    const {catalog}=require('./astra.js'),timers=[],hits=[];
+    const me={id:'me',health:30,maxHealth:70,x:0,z:0},mob={id:'mob',health:100,x:9,z:0};
+    const ctx=vm.createContext({myId:'me',players:{me},enemies:{mob},effects:{},scene:null,sight:null,
+        Expedition:{outside:true},serverNow:()=>1000,cooldowns:{},setTimeout:fn=>timers.push(fn),
+        rollPlayerDamage:(id,amount)=>({amount}),mitigateDamage:n=>n,damageEnemyById:(id,n)=>hits.push([id,n]),
+        db:{ref:path=>({set(){},transaction:async fn=>{
+            if(path==='players/me/health') me.health=fn(me.health)??me.health;
+            else {assert.equal(path,'players/me');Object.assign(me,fn(me));}
+            return {committed:false};
+        }})}});
+    vm.runInContext(read('combat.js')+'\n'+read('skills.js'),ctx);
+    const shoot=()=>ctx.skillKit.fire(catalog['astra-pulso-vital'],{attack:true,id:'mob'});
+    shoot();
+    assert.equal(me.health,30);
+    timers.shift()();
+    assert.deepEqual(hits,[['mob',18]]);
+    assert.equal(me.health,35);
+    shoot();mob.health=0;timers.shift()();
+    assert.equal(me.health,35);
+    ctx.skillKit.fire(catalog['astra-amparo'],{attack:false});
+    assert.equal(me.health,70);
+    assert.equal(me.shield,25);
+    assert.equal(ctx.shieldChange(me,6999,30).health,65);
+    assert.equal(ctx.shieldChange(me,7000,30).health,40);
+    ctx.skillKit.fire(catalog['astra-amparo'],{attack:false});
+    assert.equal(me.shield,25);
+});
+
 test('Personaje nuevo recibe en Q W E los primeros hechizos activos de su lista',()=>{
     const src=read('inventory.js');
     const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',
@@ -6407,4 +6865,830 @@ test('Personaje nuevo recibe en Q W E los primeros hechizos activos de su lista'
     const slots=starter('p','caster',catalog).slots;
     assert.deepEqual(Object.values(slots).map(s=>[s.key,s.itemId]),[['q','spell_p_a'],['w','spell_p_b'],['e','spell_p_c']]);
     assert.equal(Object.keys(starter('p','tanque',catalog).slots).length,1);
+});
+
+
+test('Sala: el visitante comparte solo su aspecto, incluso si los ítems llegan después',()=>{
+    const gear={ownerId:'visita',equipped:true,armorPart:'cabeza',armorDesign:'Boreal',damage:100,id:'privado'};
+    const players={visita:{id:'visita'},yo:{id:'yo'}},items={};
+    const seen=[];
+    const ctx=vm.createContext({players,items,myId:'yo',Dungeon:rules,serverNow:()=>100,
+        ARMOR_PARTS:[{id:'cabeza'}],ARMOR_DESIGNS:[{id:'Boreal'},{id:'Fenix'}],updateHealthBar(){},
+        refreshPlayerArmor:p=>seen.push(ctx.equippedArmorFor(p.id).map(i=>i.armorDesign).join())});
+    const rig=read('character.js');
+    vm.runInContext(rig.slice(rig.indexOf('function armorPartById('),rig.indexOf('function clearPlayerArmor('))+
+        game.slice(game.indexOf('function syncPlayerFromDb('),game.indexOf('function addPlayer(')),ctx);
+    const sync=outfit=>ctx.syncPlayerFromDb('visita',{online:true,outfit,health:100});
+    const outfit=ctx.outfitSignature([gear]);
+    assert.equal(outfit,'Boreal:cabeza');
+    sync(outfit);
+    items.stale={...gear,armorDesign:'Fenix'};
+    sync(outfit);
+    sync('Fenix:cabeza|Inexistente:torso');
+    sync('');
+    sync(undefined);
+    assert.deepEqual(seen,['Boreal','Fenix','','Fenix']);
+    assert.equal(ctx.equippedArmorFor('yo').length,0);
+});
+
+test('Una descarga fallida no bloquea la pieza ni su ranura al reconectar',async()=>{
+    const design={id:'Boreal',urls:true,parts:{casco:'casco.glb'}};
+    let requests=0;
+    const ctx=vm.createContext({ARMOR_DESIGNS:[design],armorTemplates:{},AbortController,
+        THREE:{GLTFLoader:class{parse(bytes,path,ok){ok({scene:{getObjectByName:()=>null}})}}},
+        worldArmorPartNames:()=>['casco'],refreshAllArmor(){},updateWorldItemMeshes(){},
+        console:{warn(){}},setTimeout(fn,ms){if(ms<20000)queueMicrotask(fn);},clearTimeout(){},
+        fetch:async()=>({ok:++requests>3,status:503,arrayBuffer:async()=>new ArrayBuffer(8)})});
+    vm.runInContext(read('character.js'),ctx);
+    const item={armorDesign:'Boreal',armorPart:'cabeza'};
+    await Promise.all([ctx.requestArmor(item),ctx.requestArmor(item)]);
+    assert.equal(requests,3);
+    assert.equal(ctx.armorNode('Boreal','casco'),null);
+    await ctx.requestArmor(item);
+    assert.ok(ctx.armorNode('Boreal','casco'));
+    await ctx.requestArmor(item);
+    assert.equal(requests,4);
+});
+
+test('/change vincula un JSON local, conserva cambios externos y protege contra escrituras simultáneas',async()=>{
+    let raw='[]',concurrent=false,aborted=false,granted=false;
+    const file={
+        name:'changes.json',
+        queryPermission:async()=>granted?'granted':'prompt',
+        requestPermission:async()=>{granted=true;return 'granted';},
+        getFile:async()=>({text:async()=>raw}),
+        isSameEntry:async other=>other===file,
+        async createWritable(){
+            let buffer;
+            return {
+                async write(data){buffer=data;if(concurrent) raw+=' ';},
+                async close(){raw=buffer;},
+                async abort(){aborted=true;}
+            };
+        }
+    };
+    const buttons=[{},{},{}];
+    const dialog={
+        style:{},setAttribute(){},querySelectorAll:()=>buttons,querySelector:()=>({}),
+        showModal(){queueMicrotask(async()=>{await buttons[1].onclick();await buttons[2].onclick();});},
+        close(){this.onclose();},remove(){}
+    };
+    const ctx=vm.createContext({
+        isAdmin:false,ADMIN_UID:'admin',firebase:{auth:()=>({currentUser:{uid:'admin'}})},
+        navigator:{},window:{showOpenFilePicker:async()=>[file]},showToast(){},
+        document:{body:{append(){}},createElement:()=>dialog}
+    });
+    const api=vm.runInContext(read('changes.js').replace('return {run};','return {run,request,readRows};')+';LocalChanges',ctx);
+    await assert.rejects(api.run('privada'),/administradores/);
+    ctx.isAdmin=true;
+    await api.run('Revisar iluminación');
+    const [task]=JSON.parse(raw);
+    assert.deepEqual(task,{id:1,text:'Revisar iluminación',priority:'Media',done:false});
+    const other={...task,id:2,text:'Otra tarea'};
+    raw=JSON.stringify([task,other]);
+    await api.request({...task,priority:'Alta',done:true},task,file);
+    const [saved,unchanged]=JSON.parse(raw);
+    assert.equal(saved.done,true);
+    assert.equal(saved.priority,'Alta');
+    assert.deepEqual(unchanged,other);
+    await assert.rejects(api.request(task,task,file),/tarea cambió/);
+    concurrent=true;
+    await assert.rejects(api.run('Se solapa'),/archivo cambió/);
+    assert.ok(aborted);
+    assert.equal(JSON.parse(raw).length,2);
+    raw='{"otro":1}';
+    await assert.rejects(api.run('No sobrescribir'),/formato/);
+    assert.equal(raw,'{"otro":1}');
+    delete ctx.window.showOpenFilePicker;
+    await assert.rejects(api.run('Sin soporte'),/navegador/);
+});
+
+test('DPS nuevo: Q Pulso, W Área gélida y E Liberación, con preferencia por el catálogo publicado',()=>{
+    const src=read('inventory.js');
+    const starter=vm.runInNewContext(src.slice(0,src.indexOf('function actionBarPatch'))+';starterActionBar',
+        {barKey:k=>k,canUseSpell:(d,p)=>!d.passive && rules.spellUnlocked(d,p)});
+    const keys=defs=>Object.values(starter('p','caster',defs).slots).map(s=>[s.key,s.defId]);
+    assert.deepEqual(keys(Astra.catalog),[['q','astra-pulso'],['w','astra-area-gelida'],['e','astra-liberacion']]);
+    const base={kind:'skill',skillRole:'caster',unlockLevel:1,published:true};
+    assert.deepEqual(keys({...Astra.catalog,p:{...base,name:'PULSO'},w:{...base,name:'Area gelida'}}),
+        [['q','p'],['w','w'],['e','astra-liberacion']]);
+});
+
+test('Caminata del NPC: un pie permanece en el suelo y el talón trasero sube menos de 9 cm',()=>{
+    const source=read('character.js'),ctx=vm.createContext({});
+    vm.runInContext(source.slice(source.indexOf('function easePose('),source.indexOf('function poseDefeat(')),ctx);
+    function ankle(phase){
+        const [hip,knee,shoe]=Array.from({length:3},()=>({rotation:{}}));
+        const height=.892+.036*Math.sin(phase)**2;
+        ctx.poseWalkingLeg(hip,knee,shoe,phase,1,height,0);
+        const thigh=hip.rotation.z,shin=thigh+knee.rotation.z;
+        assert.ok(Math.abs(shin+shoe.rotation.z)<1e-7);
+        return height-.06-.46*Math.cos(thigh)-.34*Math.cos(shin);
+    }
+    for(let i=0;i<120;i++){
+        const phase=Math.PI*i/60;
+        const feet=[ankle(phase),ankle(phase+Math.PI)];
+        assert.ok(Math.abs(Math.min(...feet)-.09)<.001);
+        assert.ok(Math.max(...feet)<.18);
+    }
+});
+
+test('Rechazar un encargo conserva al visitante y sus ofertas, sin cobrar ni sumar reputación',()=>{
+    for(const accept of [false,true]){
+        const {ctx,advance,nodes,scene}=visitorRoom();
+        ctx.floorTiles={'0_0':1};
+        ctx.items.gate={id:'gate',ownerId:'p',utility:'airlock',location:{type:'world',x:1,z:-1}};
+        advance(0);advance(901000);advance(12800);
+        assert.ok(ctx.clickVisitor());
+        const shop=nodes.find(n=>n.className==='visit-shop'),[actions,content]=shop.children;
+        const card=()=>content.children.find(n=>n.className==='visit-mission');
+        const first=card().task;
+        ctx.commitInventory=(updates,ok,msg,cost)=>{
+            assert.deepEqual(Object.keys(updates),['playerInventoryState/p/visitorMissions/Vega']);
+            assert.equal(cost||0,0);ok();
+        };
+        if(accept) actions.children.find(n=>n.className==='visit-accept').onclick();
+        actions.children.find(n=>n.textContent==='No me interesa').onclick();
+        assert.ok(!shop.hidden && !card());
+        assert.ok(content.children.some(n=>n.className==='visit-offer'));
+        assert.ok(nodes.some(n=>n.textContent?.includes('otro encargo')));
+        assert.equal(ctx.visitorReputation.Vega,undefined);
+        const next=ctx.visitorMissions.Vega;
+        assert.equal(next.done,0);
+        assert.equal(next.active,undefined);
+        const v=vm.runInContext('Visitors',ctx);
+        assert.notEqual(v.mission(0,0,1,0,ctx.defs,next.offset).title,first.title);
+        assert.ok(scene.size>=1);
+        ctx.clickVisitor();
+        assert.equal(card(),undefined);
+    }
+});
+
+test('Refugio: solo baja la luz ambiente, las lámparas se apagan sin parpadeo y el exterior conserva su luz',()=>{
+    const ctx=vm.createContext({Dungeon:rules,activeDungeonId:'home_p',Expedition:{exterior:false},
+        ambientLightRef:{},hemisphereLightRef:{},visualSettings:{ambient:80},mainDirectionalLight:{},
+        scene:null,sight:null,performance:{now:()=>0},renderer:{domElement:{style:{}}},sceneFilter:'',lastSceneFade:1});
+    vm.runInContext(read('energy.js')+'\n'+game.slice(game.indexOf('function updateAmbientLight('),game.indexOf('function applyVisualSettings(')),ctx);
+    const sample=value=>vm.runInContext('lightCharge='+value+';updateAmbientLight();ambientLightRef.intensity',ctx);
+    const full=sample(1);
+    assert.ok(Math.abs(full-.44)<1e-9);
+    assert.equal(ctx.hemisphereLightRef.intensity,.4);
+    assert.ok(sample(.5)<full && sample(.01)<sample(.5));
+    assert.equal(ctx.shelterLightsOn(),true);
+    assert.equal(sample(0),0);
+    assert.equal(ctx.mainDirectionalLight.intensity,0);
+    assert.equal(ctx.renderer.domElement.style.filter,' brightness(0)');
+    assert.equal(ctx.shelterLightsOn(),false);
+    ctx.Expedition.exterior=true;
+    assert.equal(sample(0),full);
+    ctx.Expedition.exterior=false;
+    ctx.activeDungeonId='cave';
+    assert.equal(sample(0),full);
+    assert.equal(ctx.shelterLightsOn(),true);
+});
+
+test('Corte y retorno: un sonido por transición, dos intentos y subida progresiva sin repetir al entrar',()=>{
+    let now=0;
+    const sounds=[];
+    const ctx=vm.createContext({Dungeon:rules,activeDungeonId:'home_p',Expedition:{active:false,exterior:false},
+        gameAudio:{play:name=>sounds.push(name)},performance:{now:()=>now}});
+    vm.runInContext(read('energy.js'),ctx);
+    const charge=value=>ctx.updateShelterCharge('home_p',{value,max:100});
+    charge(20);
+    charge(.01);
+    assert.equal(ctx.shelterLightsOn(),true);
+    assert.equal(sounds.length,0);
+    charge(0);charge(0);
+    assert.equal(ctx.shelterFade(3500),0);
+    now=4000;charge(.1);charge(.2);
+    assert.deepEqual(sounds,['powerOff','powerOn']);
+    const fade=t=>ctx.shelterFade(now+t);
+    assert.equal(fade(0),0);
+    assert.ok(fade(95)>.5 && fade(280)===0 && fade(420)>.5 && fade(750)===0);
+    assert.ok(fade(1100)<fade(1500) && fade(1750)<fade(2100));
+    assert.equal(fade(2150),1);
+    assert.equal(ctx.shelterAmbient(),.002);
+    ctx.Expedition.active=ctx.Expedition.exterior=true;
+    charge(0);charge(2);
+    assert.equal(fade(0),1);
+    assert.equal(sounds.length,2);
+});
+
+test('Pilotos: los halos siguen el color de cada máquina y se apagan al detenerse',()=>{
+    const canvas={getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})};
+    class Material{color={copy(c){this.hex=c.getHex();}}}
+    class Sprite{constructor(material){this.material=material;}userData={};scale={setScalar(){}}}
+    class Mesh extends Sprite{constructor(g,m){super(m);}rotation={};position={}}
+    const api=vm.runInNewContext(read('expedition.js')+';Expedition',{
+        document:{createElement:()=>canvas},
+        THREE:{Sprite,Mesh,CanvasTexture:class{},PlaneGeometry:class{},MeshBasicMaterial:Material,SpriteMaterial:Material}});
+    function station(){
+        const led={name:'baliza',isMesh:true,add(){},material:{emissiveIntensity:.75,emissive:{getHex:()=>0x00ff32}}};
+        return {led,add(){},traverse:fn=>fn(led)};
+    }
+    const a=station(),b=station();
+    api.stationGlow(a,true,1);api.stationGlow(b,false,1);
+    assert.equal(a.lighting.halos.length,2);
+    for(const {mesh} of a.lighting.halos){
+        const shader={uniforms:{},vertexShader:'#include <logdepthbuf_vertex>'};
+        mesh.material.onBeforeCompile(shader);
+        assert.equal(shader.uniforms.haloReach.value,mesh instanceof Mesh ? .12 : .78);
+        assert.match(shader.vertexShader,/gl_Position\.z = front\.z/);
+        assert.ok(shader.vertexShader.includes('#include <logdepthbuf_vertex>'));
+    }
+    assert.equal(a.led.material.emissiveIntensity,.75);
+    assert.equal(b.led.material.emissiveIntensity,0);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.visible && h.mesh.material.color.getHex()===0x00ff32));
+    a.led.material.emissive.getHex=()=>0xff1010;
+    api.stationGlow(a,true,1);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.color.getHex()===0xff1010));
+    api.stationGlow(a,true,.5);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.opacity===h.strength*.5));
+    for(const level of [0,.5,1,2]){
+        api.stationGlow(a,true,1,level);
+        assert.equal(a.led.material.emissiveIntensity,.75*level);
+        for(const h of a.lighting.halos){
+            assert.equal(h.mesh.visible,level>0);
+            if(level) assert.equal(h.mesh.material.opacity,h.strength*level);
+        }
+    }
+    api.stationGlow(a,false,1,2);
+    assert.ok(a.lighting.halos.every(h=>!h.mesh.visible));
+    a.led.material.emissive.getHex=()=>0x0a91ff;
+    api.stationGlow(a,true,1);
+    assert.ok(a.lighting.halos.every(h=>h.mesh.material.color.getHex()===0x0a91ff));
+    assert.equal(a.led.material.emissiveIntensity,.75);
+    assert.equal(a.lighting.halos.length,2);
+});
+
+test('Lámpara: al volver la carga recupera el halo y la emisión sin alterar la portada',()=>{
+    const ctx=vm.createContext({Dungeon:rules,activeDungeonId:'home_p',
+        document:{createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})},
+        THREE:{CanvasTexture:class{},SpriteMaterial:class{color={setHex(){}}},
+            Sprite:class{constructor(material){this.material=material;}scale={setScalar(){}};position={}}}});
+    vm.runInContext(read('energy.js')+'\n'+read('expedition.js'),ctx);
+    const material={emissiveIntensity:1.25};
+    const lamp={children:[{rotation:{}}],add(){},traverse(fn){fn({material});}};
+    function draw(charge,preview=false){
+        vm.runInContext('lightCharge='+charge,ctx);
+        ctx.Expedition.neon(lamp,{defId:'astra-faro',location:{}},2000,preview);
+        assert.equal(lamp.neon.position.y,1.6);
+        return [lamp.neon.visible,material.emissiveIntensity,lamp.neon.material.opacity];
+    }
+    const full=draw(1);
+    assert.deepEqual(draw(.001),full);
+    assert.deepEqual(draw(0).slice(0,2),[false,0]);
+    assert.deepEqual(draw(.01),full);
+    assert.deepEqual(draw(0,true),full);
+});
+
+test('Apagón: cuatro segundos sin generación en el refugio incluso al recargar y al vencer una antena',()=>{
+    const E=vm.runInNewContext(read('energy.js')+';Energy',{Dungeon:rules});
+    const room={at:1000,max:100,value:1,regen:.25,jobs:{grow_1:50000,grow_2:50000,grow_3:50000,grow_4:50000}};
+    const state={character:{at:1000,max:100,value:0,regen:1},rooms:{home_p:room,cave:room}};
+    const cut=E.advance(state,2000,'home_p');
+    assert.equal(cut.rooms.home_p.value,0);
+    assert.equal(cut.rooms.home_p.restartAt,6000);
+    assert.equal(E.generation(cut,'home_p'),0);
+    assert.equal(cut.rooms.cave.restartAt,undefined);
+    const saved=JSON.parse(JSON.stringify(E.advance(cut,3500,'home_p')));
+    saved.batteries.home_p=2;
+    Object.assign(saved.rooms.home_p,{links:1,linkUntil:4500});
+    const before=E.advance(saved,5999,'home_p');
+    assert.equal(before.rooms.home_p.value,0);
+    assert.equal(before.rooms.home_p.restartAt,6000);
+    assert.equal(before.rooms.cave.value,.99975);
+    assert.ok(Math.abs(before.character.value-4.999)<1e-9);
+    const resumed=E.advance(before,6000,'home_p');
+    assert.equal(resumed.rooms.home_p.value,0);
+    assert.equal(resumed.rooms.home_p.restartAt,undefined);
+    assert.equal(E.generation(resumed,'home_p'),2.25);
+    assert.equal(E.advance(saved,7000,'home_p').rooms.home_p.value,2.25);
+    assert.equal(E.advance(state,7000,'home_p').rooms.home_p.value,.25);
+});
+
+test('El relé espera el apagón completo antes de cargar hasta su umbral y conserva los relojes',()=>{
+    const E=vm.runInNewContext(read('energy.js')+';Energy',{Dungeon:rules});
+    const room={at:0,max:10,value:1,regen:.25,jobs:{craft_d:60000,grow_b:60000},
+        autoStart:{id:'relay',percent:20},regulator:'r',sport:true};
+    const state={character:{at:0,max:10,value:3,regen:1},rooms:{home_p:room}};
+    const advance=t=>E.advance(state,t,'home_p').rooms.home_p;
+    assert.equal(advance(4999).value,0);
+    assert.equal(advance(12999).waiting.craft_d.at,1000);
+    assert.equal(advance(13000).jobs.craft_d,72000);
+    assert.equal(advance(15000).restartAt,19000);
+    assert.equal(advance(27000).jobs.craft_d,84000);
+});
+
+test('Avisos al salir: omite los del refugio y mantiene los de la expedición',()=>{
+    const toast={},sounds=[];
+    const ctx=vm.createContext({Expedition:{active:false},gameAudio:{play:k=>sounds.push(k)},
+        document:{getElementById:()=>toast},setTimeout(){},clearTimeout(){}});
+    vm.runInContext(game.slice(game.indexOf('const toastTimers ='),game.indexOf('function applyPlateOffsets(')),ctx);
+    ctx.showToast('Cosecha','ready',true);
+    assert.equal(toast.textContent,'Cosecha');
+    ctx.Expedition.active=true;
+    ctx.showToast('Oxígeno','ready');
+    ctx.showToast('Materiales','ready',true);
+    assert.equal(toast.textContent,'Oxígeno');
+    assert.deepEqual(sounds,['ready','ready']);
+    assert.match(read('index.html'),/top: calc\(max\(56px, env\(safe-area-inset-top\)\) \+ 50px\)/);
+});
+
+test('El círculo de destino cambia de capa al salir y al regresar al refugio',()=>{
+    const marker={userData:{},position:{set(){}}};
+    const ctx=vm.createContext({moveMarker:marker,ensureMoveMarker(){},terrainHeightAt:()=>0,
+        deformPaintedFloorMesh(){},Expedition:{outside:true}});
+    const src=game.slice(game.indexOf('function placeMoveMarker('));
+    vm.runInContext(src.slice(0,src.indexOf('\n        }')+10),ctx);
+    ctx.placeMoveMarker(5,7);
+    assert.ok(marker.visible && marker.userData.desert);
+    ctx.Expedition.outside=false;
+    ctx.placeMoveMarker(0,1);
+    assert.equal(marker.userData.desert,false);
+});
+
+test('El recuadro de un edificio mide solo el modelo, sin luces ni hitboxes',()=>{
+    const model={isMesh:true,userData:{},matrixWorld:3,
+        geometry:{getAttribute:()=>({count:2,vertices:[-1,1]})}};
+    const root={updateWorldMatrix(){},traverseVisible(fn){
+        fn(model);
+        for(const flag of ['stationGlow','isHitbox','isHoverBox','isPaintedFloor'])
+            fn({isMesh:true,userData:{[flag]:true}});
+        fn({isSprite:true});
+    }};
+    class Vector3{
+        fromBufferAttribute(p,i){this.x=p.vertices[i];return this;}
+        applyMatrix4(offset){this.x+=offset;return this;}
+    }
+    class Box3{xs=[];expandByPoint(p){this.xs.push(p.x);}}
+    const source=game.slice(game.indexOf('function worldModelBounds('),game.indexOf('function setHoveredWorldItem('));
+    const box=vm.runInNewContext(source+';worldModelBounds(root)',{THREE:{Vector3,Box3},root});
+    assert.deepEqual(box.xs,[2,4]);
+});
+
+test('La luz de las recolectoras se mantiene en espera, salvo pausa, retiro o apagón',()=>{
+    const source=game.slice(game.indexOf('const growing=item?.renewable'),game.indexOf('if(mesh.userData.floating)',game.indexOf('Expedition.stationGlow(')));
+    for(const loc of [{idle:true},{},{pausedAt:10},{picking:true}]){
+        for(const power of [true,false]){
+            let lit;
+            vm.runInNewContext(source,{loc,now:100,startAt:0,readyAt:30,item:{renewable:true},
+                id:'r',working:new Set(),mesh:{},fadeOpacity:1,visualSettings:{machineLight:100},Astra,shelterLightsOn:()=>power,
+                Expedition:{stationGlow:(mesh,on)=>{lit=on;}}});
+            assert.equal(lit,power && !loc.pausedAt && !loc.picking);
+        }
+    }
+});
+
+test('Las carcasas se agrupan por vértices sin mezclar los pilotos ni los pivotes',()=>{
+    class BufferGeometry{
+        attributes={};
+        setAttribute(key,attr){this.attributes[key]=attr;}
+        setIndex(indices){this.indices=indices;}
+    }
+    class Mesh{
+        isMesh=true;
+        constructor(geometry,material){Object.assign(this,{geometry,material});}
+        updateMatrix(){}
+    }
+    const THREE={BufferGeometry,Mesh,FrontSide:0,Float32BufferAttribute:class{constructor(array){this.array=array;}}};
+    const ctx=vm.createContext({THREE});
+    vm.runInContext(read('astra-models.js'),ctx);
+    const geo={applyMatrix4(){return this;},attributes:{
+        position:{count:3,array:[0,0,0,1,0,0,0,1,0]},normal:{array:[]},uv:{array:[]}}};
+    const part=(r,g,b)=>new Mesh(geo,{color:{r,g,b},side:0,clone:()=>({color:{setHex(){}}})});
+    const led=part(0,1,0),pivot=part(0,0,1);
+    led.material.emissiveIntensity=.5;
+    pivot.name='aguja';
+    const group={children:[part(1,0,0),part(0,1,0),led,pivot],
+        remove(m){this.children.splice(this.children.indexOf(m),1);},add(m){this.children.push(m);}};
+    ctx.batchStation(group);
+    const merged=group.children[2];
+    assert.deepEqual(group.children,[led,pivot,merged]);
+    assert.ok(merged.material.vertexColors);
+    assert.deepEqual([...merged.geometry.attributes.color.array],[1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0,1,0]);
+    assert.deepEqual([...merged.geometry.indices],[0,1,2,3,4,5]);
+});
+
+test('Los emisores conservan contraste y comparten textura según la superficie',()=>{
+    class DataTexture{constructor(data,width,height){this.image={data,width,height};}}
+    class Group{children=[];add(child){this.children.push(child);}}
+    class Mesh{constructor(geometry,material){Object.assign(this,{geometry,material});}position={set(){}};rotation={};}
+    const THREE={DataTexture,Group,Mesh,MeshStandardMaterial:class{constructor(opts){Object.assign(this,opts);}}};
+    for(const type of ['CylinderGeometry','BoxGeometry','TorusGeometry']) THREE[type]=class{type=type;};
+    const ctx=vm.createContext({THREE,Astra});
+    vm.runInContext(read('astra-models.js'),ctx);
+    const lamp=ctx.astraModel('astra-faro'),coil=ctx.astraModel('astra-red-frio');
+    const tubes=lamp.children.filter(n=>n.material.emissiveIntensity);
+    const rings=coil.children.filter(n=>n.geometry.type==='TorusGeometry');
+    assert.equal(rings.length,6);
+    assert.equal(tubes.length,2);
+    assert.equal(tubes[0].material.map,tubes[1].material.map);
+    assert.notEqual(tubes[0].material.map,rings[0].material.map);
+    for(const {material:m} of [...rings,...tubes]){
+        assert.equal(m.map,m.emissiveMap);
+        assert.ok(m.emissiveIntensity>0 && m.emissiveIntensity<1);
+        const values=m.map.image.data.filter((_,i)=>i%4===0);
+        assert.ok(Math.max(...values)-Math.min(...values)>100);
+    }
+    assert.equal(lamp.children[0].material.map,null);
+});
+
+test('La barra libera espacios, intercambia pilas y conserva el consumible si no cabe',()=>{
+    const cap={id:'c',defId:'cura',slot:0,ownerId:'p',stackCount:5};
+    const bag=[cap],messages=[];
+    const ctx=vm.createContext({myId:'p',actionLocked:false,bindingSlot:null,
+        items:{c:cap},isCapsule:()=>true,bagCapacity:()=>1,getZoneItems:()=>bag,
+        showToast:m=>messages.push(m),commitInventory:updates=>ctx.patch=updates});
+    vm.runInContext(read('inventory.js')+game.slice(game.indexOf('const SLOT_HARD_MAX'),game.indexOf('function zoneSlotCapacity')),ctx);
+    function apply(){
+        const patch=ctx.patch;
+        ctx.slots=patch['playerInventoryState/p/consumables'];
+        vm.runInContext('consumableBar=slots',ctx);
+        for(const item of bag) item.slot=patch['instances/items/'+item.id+'/slot']??item.slot;
+        ctx.patch=null;
+    }
+    ctx.dropConsumable(0,{from:'bag',itemId:'c'});
+    apply();
+    assert.equal(ctx.slotOf(cap),200);
+    assert.equal(ctx.visibleCapacity(bag,1),1);
+    const other=ctx.items.e={id:'e',defId:'energia',slot:0,ownerId:'p'};
+    bag.push(other);
+    ctx.returnConsumable(0);
+    assert.equal(ctx.patch,null);
+    assert.equal(messages.length,1);
+    ctx.dropConsumable(0,{from:'bag',itemId:'e'});
+    apply();
+    assert.equal(cap.slot,0);
+    assert.equal(other.slot,200);
+    ctx.dropConsumable(1,{from:'bag',itemId:'c'});
+    apply();
+    ctx.dropConsumable(0,{from:'consumable',slot:1});
+    apply();
+    assert.equal(cap.slot,200);
+    assert.equal(other.slot,201);
+    ctx.returnConsumable(0,0);
+    apply();
+    assert.equal(cap.slot,0);
+    assert.equal(cap.stackCount,5);
+});
+
+test('Las barras se dibujan sobre cables y muestran cinco espacios desde la izquierda',()=>{
+    const blocks=[];
+    class Group{children=[];position={set(){}};add(n){this.children.push(n);}}
+    class Mesh{constructor(g,m){this.geometry=g;this.material=m;}scale={};position={set(x,y){this.x=x;this.y=y;}}}
+    const progressBars={};
+    const ctx=vm.createContext({progressBars,scene:{add(){}},camera:null,Astra,
+        document:{createElement:()=>({getContext:()=>({fillRect(){blocks.push(this.fillStyle);}})})},
+        THREE:{Group,Mesh,PlaneGeometry:class{},CanvasTexture:class{},MeshBasicMaterial:class{constructor(o){Object.assign(this,o);this.color={setHex(v){this.hex=v;}}}}}});
+    vm.runInContext(game.slice(game.indexOf('const stockTextures='),game.indexOf('// Los items con caducidad')),ctx);
+    const draw=(progress,count)=>ctx.updateMachineBar('x',{position:{x:1,z:2}},3,progress,count);
+    draw(.25,3);
+    const bar=progressBars.x;
+    assert.ok(bar.group.renderOrder>0 && bar.group.children.every(n=>n.material.transparent && !n.material.depthTest && !n.material.depthWrite));
+    assert.equal(bar.stock.position.x,-.2);
+    ctx.updateMachineBar('x',{position:{x:1,z:2}},3,.25,3,true);
+    assert.equal(bar.fill.material.color.hex,0xff4141);
+    draw(.25,3);
+    assert.equal(bar.fill.material.color.hex,0xffffff);
+    assert.equal(blocks.length,10);
+    assert.equal(blocks.filter(c=>c==='#60e7bd').length,3);
+    draw(.5,3);
+    assert.equal(blocks.length,10);
+    draw(null,5);
+    assert.equal(bar.fill.scale.x,1);
+    draw(null,null);
+    assert.equal(bar.group.visible,false);
+});
+
+test('Iria proyecta su diálogo exterior con la cámara activa y la placa ubica el daño bajo la energía',()=>{
+    const src=read('arrival.js'),start=src.indexOf('if(trip.outside){',src.indexOf('function point(dt)'));
+    const bubble={offsetWidth:180,offsetHeight:50,style:{}},shot={updateMatrixWorld(){}};
+    const position={clone:()=>({y:1,project(lens){assert.equal(lens,shot);this.x=.4;this.y=.2;}})};
+    vm.runInNewContext(src.slice(start,src.indexOf('if(!minimized && !bubble.hidden) typeTick',start)),
+        {trip:{outside:true},shot,bubble,iria:{mesh:{position}},innerWidth:1000,innerHeight:600});
+    assert.equal(bubble.style.left,'700px');
+    assert.equal(bubble.style.top,'226px');
+    assert.ok(!read('expedition.js').includes('Caja vacía.'));
+    const html=read('index.html');
+    assert.ok(html.indexOf('id="combat-history"')>html.indexOf('id="player-energy-bar"'));
+});
+
+test('Regreso: la guía mide el rodeo y dirige al primer giro libre junto al refugio',()=>{
+    const ctx=npcArena();
+    ctx.floorTiles={};
+    for(let x=-2;x<=2;x++) for(let z=-2;z<=2;z++) ctx.floorTiles[x+'_'+z]=1;
+    const src=read('expedition.js');
+    vm.runInContext(read('desert.js')+';const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);'+
+        src.slice(src.indexOf('function returnGuide('),src.indexOf('function updateTrip(')),ctx);
+    const trip={out:{x:1,z:-5}},me={x:1,z:9,expedition:true};
+    const g=ctx.returnGuide(trip,me,100);
+    assert.ok(g.detour && g.meters>14 && g.target.x!==1);
+    assert.ok(!ctx.npcLineBlocked(me,g.target,.35));
+    assert.equal(ctx.returnGuide(trip,{x:1,z:-7},510).meters,2);
+    const open=ctx.returnGuide(trip,{x:1,z:-14},1000);
+    assert.equal(open.meters,9);
+    assert.equal(open.target,trip.out);
+});
+
+test('Desierto: el techo cubre las losetas y las paredes exteriores superan los cuatro metros',()=>{
+    const quads=[],receivers=[];
+    const ctx=vm.createContext({CELL_SIZE:2,cornerHeight:()=>0,Expedition:{exterior:true},
+        THREE:{MeshBasicMaterial:class{},ShadowMaterial:class{},Mesh:class{}},
+        facets:()=>({tri(){},quad:(...p)=>quads.push(p),
+            mesh:material=>({material,userData:{},geometry:{computeVertexNormals(){}},add:n=>receivers.push(n)})})});
+    const walls=read('walls.js');
+    vm.runInContext(walls.slice(walls.indexOf('function tileRandom'),walls.indexOf('function grassPatch'))+read('desert.js'),ctx);
+    ctx.refreshDesert({add(){}},{x:1,z:1},{'0_0':true,'1_0':true},{});
+    assert.equal(receivers[0].receiveShadow,true);
+    const roofs=quads.filter(q=>q[4]===0x394550 || q[4]===0x35404b);
+    assert.equal(roofs.length,2);
+    assert.ok(roofs.every(q=>q.slice(0,4).every(v=>v[1]>4)));
+    assert.equal(quads.filter(q=>q[4]===0x886448).length,6);
+});
+
+test('La experiencia anima ganancias y cambios de nivel una vez, sin parpadear al abrir otro personaje',()=>{
+    const animations=[],fill={style:{},animate(frames){animations.push(frames);return {cancel(){}};}};
+    const ctx=vm.createContext({window:{}});
+    vm.runInContext(game.slice(game.indexOf('function updateExperienceFill('),game.indexOf('function renderUI()')),ctx);
+    const draw=(xp,level=1,owner='p')=>ctx.updateExperienceFill(fill,owner,level,xp,xp);
+    draw(10);draw(20);draw(20);draw(9);draw(5,2);draw(60,2,'q');
+    assert.equal(animations.length,2);
+    assert.equal(animations[0][0].width,'10%');
+    assert.equal(animations[1][1].width,'100%');
+    assert.equal(fill.style.width,'60%');
+});
+
+test('Reciclaje manual: entrega automática al cargar, sin duplicar y con reintento tras liberar espacio',()=>{
+    const loc={type:'container',containerId:'manual_p',pending:true,work:{kind:'recycle',manual:true,start:1,end:100}};
+    const out={id:'out',ownerId:'p',defId:'iron',stackCount:3,location:loc};
+    const commits=[],messages=[],button={style:{removeProperty(){}}};
+    let capacity=0;
+    const ctx=vm.createContext({items:{out},instances:{out},myId:'p',walletOwner:'p',stationId:null,tradingNow:false,
+        serverNow:()=>200,bagCapacity:()=>capacity,getZoneItems:()=>[],slotOf:o=>o.slot,containerContents:()=>[out],
+        showToast:t=>messages.push(t),document:{getElementById:()=>button},
+        commitInventory:changes=>{commits.push(changes);return true;}});
+    vm.runInContext(read('production.js'),ctx);
+    ctx.restoreStationJobs(200);ctx.tickStationJobs(201);ctx.tickStationJobs(400);
+    assert.equal(commits.length,0);
+    assert.equal(messages.length,1);
+    capacity=1;
+    ctx.restoreStationJobs(500);ctx.tickStationJobs(501);ctx.tickStationJobs(800);
+    assert.equal(commits.length,1);
+    const result=commits[0]['instances/items/out'];
+    assert.equal(result.location.type,'inventory');
+    assert.equal(result.stackCount,3);
+});
+
+test('Los visitantes explican la máquina y el diario y las visitas siguen visibles afuera',()=>{
+    const {ctx,nodes,advance}=visitorRoom();
+    advance(0);
+    ctx.visitorMissions.Vega={active:{title:'Agua',need:[]}};
+    Object.defineProperty(ctx.Expedition,'active',{value:true});
+    advance(2000);
+    assert.equal(nodes.find(n=>n.className==='visit-journal').hidden,false);
+    assert.equal(nodes.find(n=>n.className==='visit-clock').hidden,false);
+    const code=read('social.js');
+    const tip=vm.runInContext(code.slice(code.indexOf('function observation('),code.indexOf('function walk(v,'))+';observation',ctx);
+    assert.match(tip({utility:'regulator'}),/consumo/);
+    assert.match(tip({craftStation:true}),/cancelar/);
+    const boosts=Object.values(Astra.catalog).filter(m=>m.boostTarget);
+    assert.equal(boosts.length,5);
+    for(const m of boosts){
+        assert.match(m.lore,/no se acumulan/);
+        assert.match(tip(m),/no suma/);
+    }
+});
+
+test('El nombre de un edificio lejano aparece sin abrir controles y se oculta al salir del lienzo',()=>{
+    const label={style:{}},ctx=vm.createContext({
+        window:{innerWidth:1200,innerHeight:800},document:{getElementById:()=>label},scene:{},camera:{},
+        playerAtPointer:()=>null,players:{},raycaster:{setFromCamera(){},intersectObjects:()=>[{object:{}}]},
+        sight:null,worldItemMeshes:{pump:{}},worldItemRootOf:()=>'pump',items:{pump:{name:'Condensador',location:{x:150,z:200}}},
+        draggingItemId:null,worldPlacement:null,pointerOnCanvas:true,isStartScreenOpen:()=>false,enemyUnderPointer:()=>null,
+        setHoveredWorldItem(){},isDecorLocked:()=>true,visualSettings:{buildingHover:false},hoverControlId:null,
+        _hoverCheckAt:0,performance:{now:()=>200},mouseNdc:{x:.8,y:-.2}
+    });
+    vm.runInContext(game.slice(game.indexOf('function showWorldName('),game.indexOf('function onMouseMove(')),ctx);
+    ctx.updateHoveredWorldItem();
+    assert.equal(label.textContent,'Condensador');
+    assert.equal(label.hidden,false);
+    assert.equal(ctx.hoverControlId,null);
+    ctx.pointerOnCanvas=false;
+    ctx.updateHoveredWorldItem();
+    assert.equal(label.hidden,true);
+});
+
+test('El aviso de fin identifica la máquina y respeta el silencio de las expediciones',()=>{
+    const notices=[];
+    const loc={type:'container',containerId:'r',pending:true,work:{kind:'recycle',start:1,end:200}};
+    const out={ownerId:'p',id:'out',location:loc};
+    const ctx=vm.createContext({items:{r:{name:'Recicladora de arco'},out},instances:{out},myId:'p',
+        Expedition:{active:false},stationId:null,showToast:t=>notices.push(t),scheduleRenderUI(){}});
+    vm.runInContext(read('production.js'),ctx);
+    ctx.restoreStationJobs(10);
+    ctx.tickStationJobs(210);
+    assert.deepEqual(notices,['Recicladora de arco · Materiales listos para recolectar.']);
+    ctx.Expedition.active=true;
+    ctx.restoreStationJobs(10);ctx.tickStationJobs(220);
+    assert.equal(notices.length,1);
+});
+
+test('Cola pausada: reserva materiales sin gastar energía y conserva los tiempos al reanudar',()=>{
+    const old={kind:'craft',start:1000,end:11000,pausedAt:4000};
+    const loc={type:'container',containerId:'desk',pending:true,work:old};
+    const instances={first:{id:'first',ownerId:'p',location:loc}};
+    const pool={value:40,max:100,at:30000,jobs:{},waiting:{craft_desk:{at:4000,end:11000}}};
+    const ctx=vm.createContext({myId:'p',activeDungeonId:'home',Astra,Dungeon:rules,instances,
+        items:{desk:{id:'desk',craftStation:true,location:{type:'world'}}},serverNow:()=>30000,
+        scheduleRenderUI(){},showToast:assert.fail,stationReady:()=>true,pool,startPowerJob:assert.fail});
+    vm.runInContext(['energy.js','production.js','services.js'].map(read).join('\n')+
+        "stationId='desk'; powerOwner=walletOwner='p'; powerState={rooms:{home:pool}}; restoreStationJobs();",ctx);
+    let written;
+    ctx.commitInventory=updates=>{written=updates;return true;};
+    ctx.finishCraftPending=(recipe,zone,slot,id,work)=>{
+        instances.second={id:'second',ownerId:'p',location:{...loc,work}};
+        return ctx.saveMachineJob(work,{'instances/items/iron':null});
+    };
+    assert.ok(ctx.waitForCraft({id:'chip',craftTime:10,requiredLevel:1},'auto'));
+    const second=instances.second.location.work;
+    assert.equal(second.pausedAt,4000);
+    assert.equal(second.start,11000);
+    assert.equal(written['instances/items/iron'],null);
+    assert.equal(written['playerInventoryState/p/energy/rooms/home/waiting/craft_desk/end'],second.end);
+    assert.deepEqual(pool.jobs,{});
+    ctx.restoreStationJobs();
+    const patch={},state={rooms:{home:pool}};
+    ctx.planMachinePause('desk',30000,state,patch);
+    assert.equal(patch['instances/items/second/location/work'].start,37000);
+    assert.equal(patch['instances/items/second/location/work'].pausedAt,null);
+    assert.equal(state.rooms.home.jobs.craft_desk,second.end+26000);
+});
+
+test('Faros: el dueño puede retirar el inicial con la decoración fija sin desbloquear otras máquinas',()=>{
+    const starter={id:'starter_p_astra-faro_-3_-5',defId:'astra-faro',ownerId:'p',permanent:true,location:{type:'world',x:-3,z:-5}};
+    const item={...Astra.catalog[starter.defId],...starter};
+    const writes=[];
+    const ctx=vm.createContext({myId:'p',items:{lamp:item},Astra,canBuild:true,decorLocked:true,
+        players:{p:item.location},serverNow:()=>5000,stationJobs:new Map(),worldItemStatus:()=>({busy:false}),
+        PICKUP_RANGE:4,freeBagSlots:()=>[0],cancelMyPickup(){},worldItemElev:()=>0,isContainerItem:()=>false,
+        db:{ref:path=>({set:value=>writes.push({path,value})})},startHandsGesture(){},scheduleRenderUI(){}});
+    vm.runInContext(game.slice(game.indexOf('function isDecorLocked('),game.indexOf('function syncDecorLockButton('))+
+        game.slice(game.indexOf('function startPickup('),game.indexOf('// Caducidad de items')),ctx);
+    assert.ok(ctx.isDecorLocked(item));
+    assert.equal(ctx.isDecorLocked(item,true),false);
+    item.ownerId='other';
+    ctx.startPickup('lamp','collect');
+    assert.equal(writes.length,0);
+    item.ownerId='p';
+    ctx.startPickup('lamp','collect');
+    assert.equal(writes.length,1);
+    assert.ok(writes[0].value.picking);
+    assert.equal(writes[0].value.collectInto,null);
+});
+
+test('La luz se comparte desde meta solo por el administrador y preserva la configuración del dispositivo',()=>{
+    const elements={},writes=[],visualSettings={machineLight:100,ambient:95,neonRange:90,neonColor:'#012345',fps:true};
+    let listener;
+    const ctx=vm.createContext({currentUser:{uid:'p'},isAdmin:false,visualSettings,
+        document:{getElementById:id=>elements[id]??={}},applyVisualSettings(){},showToast:assert.fail,
+        db:{ref:path=>{assert.equal(path,'meta/shelterLighting');return {
+            on:(type,fn)=>listener=fn,set:async payload=>writes.push(payload)
+        };}}});
+    vm.runInContext(game.slice(game.indexOf('let lightingRef='),game.indexOf('function syncHeaderAccount(')),ctx);
+    ctx.syncShelterLighting();
+    assert.ok(elements['settings-toggle'].hidden && elements['color-filter-toggle'].hidden);
+    listener({val:()=>({machineLight:0,ambient:500,neonRange:35,neonColor:'#abbccd',fps:false})});
+    assert.equal(visualSettings.machineLight,0);
+    assert.equal(visualSettings.ambient,150);
+    assert.equal(visualSettings.fps,true);
+    ctx.publishShelterLighting();
+    assert.equal(writes.length,0);
+    ctx.isAdmin=true;
+    ctx.syncShelterLighting();
+    assert.ok(!elements['settings-toggle'].hidden && !elements['color-filter-toggle'].hidden);
+    ctx.publishShelterLighting();
+    assert.deepEqual({...writes[0]},{machineLight:0,ambient:150,neonRange:35,neonColor:'#abbccd'});
+});
+
+test('La selección prioriza el equipo actual frente al último atuendo guardado',()=>{
+    const ctx=vm.createContext({readOutfit:()=>[{armorDesign:'Anterior',armorPart:'torso'}]});
+    vm.runInContext(read('welcome.js'),ctx);
+    const gear=ctx.welcomeOutfit({a:{defId:'duna-reliquia-1'}},
+        {'duna-reliquia-1':{armorDesign:'Ceniza',armorPart:'torso'}},'Anterior:torso');
+    assert.equal(gear.length,1);
+    assert.equal(gear[0].armorDesign,'Ceniza');
+});
+
+test('La linterna sigue al casco por debajo de 40 % y se apaga afuera',()=>{
+    const ctx=vm.createContext({Expedition:{active:false}});
+    vm.runInContext(game.slice(game.indexOf('function updateHelmetLight'),game.indexOf('function updateAmbientLight')),ctx);
+    const position={set(){}},light={position,target:{position,updateMatrixWorld(){}}};
+    const actor={health:10,character:{headG:{localToWorld(){}}}};
+    ctx.updateHelmetLight(light,actor,.4);
+    assert.equal(light.intensity,0);
+    ctx.updateHelmetLight(light,actor,.39);
+    assert.ok(light.intensity>0);
+    ctx.Expedition.active=true;
+    ctx.updateHelmetLight(light,actor,.2);
+    assert.equal(light.intensity,0);
+});
+
+test('Balance del regulador usa tres avisos prioritarios',()=>{
+    const notices=[],source=read('energy.js');
+    const ctx=vm.createContext({Energy:{generation:()=>10,usage:x=>x},showToast:(...a)=>notices.push(a)});
+    vm.runInContext(source.slice(source.indexOf('function showPowerBalance'),source.indexOf('function currentRoomPower')),ctx);
+    for(const a of [9,10,11]) ctx.showPowerBalance({rooms:{a}},'a');
+    assert.deepEqual(notices,[['Superávit','surplus',true],['Estable','stable',true],['Déficit','deficit',true]]);
+});
+
+test('El apagón pausa ambas pistas y la recuperación y el oxígeno ajustan la velocidad',()=>{
+    const track=()=>({paused:false,currentTime:60,playbackRate:1,pause(){this.paused=true;},async play(){this.paused=false;}});
+    const main=track(),fight=track(),ctx=vm.createContext({document:{hidden:false},main,fight});
+    vm.runInContext(read('audio.js').replace('function combatMusic(', 'globalThis.condition=musicCondition; music=main; battle=fight; function combatMusic('),ctx);
+    ctx.condition(true,150,100);
+    assert.ok(!main.paused && !fight.paused);
+    ctx.condition(true,150,1300);
+    assert.ok(main.playbackRate<1 && main.playbackRate>.55);
+    ctx.condition(true,150,2500);
+    assert.ok(main.paused && fight.paused);
+    ctx.condition(false,150,4100);
+    ctx.condition(false,150,4200);
+    assert.ok(!main.paused && main.playbackRate<1);
+    ctx.condition(false,150,6500);
+    const volume=main.volume;
+    assert.equal(main.playbackRate,1);
+    ctx.condition(false,6,8500);
+    assert.ok(main.volume<volume && main.playbackRate<1 && fight.playbackRate<1);
+    ctx.condition(false,150,9000);
+    assert.equal(main.playbackRate,1);
+    assert.equal(main.volume,volume);
+});
+
+test('Cancelar reciclaje devuelve el original o repone la pila sin entregar materiales',()=>{
+    const input={id:'a',amount:1,defId:'metal',original:{id:'a',ownerId:'p',defId:'metal',quality:77}};
+    const work={manual:true,kind:'recycle',start:10,end:30010,inputs:[input]};
+    const out={id:'out',ownerId:'p',location:{type:'container',containerId:'manual_p',pending:true,work}};
+    const instances={out},defs={metal:{stackable:false}};
+    let changes,capacity=0;
+    const ctx=vm.createContext({myId:'p',instances,defs,tradingNow:false,serverNow:()=>500,
+        getZoneItems:()=>[],bagCapacity:()=>capacity,isInventoryBagItem:()=>true,showToast(){},
+        commitInventory:updates=>{changes=updates;}});
+    vm.runInContext(read('production.js'),ctx);
+    ctx.restoreStationJobs();
+    ctx.cancelManualRecycle();
+    assert.equal(changes,undefined);
+    capacity=1;
+    ctx.cancelManualRecycle();
+    assert.equal(changes['instances/items/out'],null);
+    assert.equal(changes['instances/items/a'].quality,77);
+    defs.metal.stackable=true;
+    instances.a={...input.original,stackCount:2};
+    work.pausedAt=100;
+    ctx.restoreStationJobs();
+    ctx.cancelManualRecycle();
+    assert.equal(changes['instances/items/a/stackCount'],3);
+    assert.equal(changes['instances/items/out'],null);
+});
+
+test('Arrastrar lotes de impresión conserva la duración, la pausa y todas las salidas',()=>{
+    for(const pausedAt of [undefined,500]){
+        const instances={};
+        for(const [id,start,end] of [['active',0,1000],['a',1000,3200],['b',3200,4100],['b2',3200,4100],['c',4100,6000]]){
+            instances[id]={id,ownerId:'p',location:{containerId:'printer',pending:true,work:{kind:'craft',start,end,pausedAt}}};
+        }
+        let updates;
+        const ctx=vm.createContext({myId:'p',instances,tradingNow:false,stationReady:()=>true,serverNow:()=>600,
+            commitInventory:u=>{updates=u;}});
+        vm.runInContext(read('production.js')+";stationJobs.set('printer',{...instances.active.location.work,queueEnd:6000});",ctx);
+        ctx.stationId='printer';
+        ctx.reorderPrintQueue('printer',1000,4100);
+        const job=id=>updates['instances/items/'+id+'/location/work'];
+        assert.equal(job('active'),undefined);
+        assert.equal(job('b').start,1000);
+        assert.deepEqual(job('b2'),job('b'));
+        assert.equal(job('c').start,1900);
+        assert.equal(job('a').start,3800);
+        assert.equal(job('a').end,6000);
+        assert.equal(job('a').pausedAt,pausedAt);
+    }
+});
+test('El Control RGB se fabrica y guarda el pulso y los colores solo en el refugio elegido',()=>{
+    assert.ok(Astra.recipes['plano-astra-red-rgb']);
+    const inputs={},memory=new Map();
+    const ctx=vm.createContext({myId:'p',activeDungeonId:'home',visualSettings:{neonColor:'#abcdef'},
+        document:{getElementById:id=>inputs[id]??={}},localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)}});
+    vm.runInContext(read('expedition.js'),ctx);
+    const open=()=>{ctx.loadRoomRGB();ctx.updateRGBPanel({utility:'rgb'},true);};
+    open();
+    inputs['rgb-wall'].value='#cafefe';
+    inputs['rgb-wall'].onchange();
+    inputs['rgb-pulse'].checked=true;
+    inputs['rgb-pulse'].onchange();
+    ctx.activeDungeonId='other';open();
+    assert.equal(inputs['rgb-wall'].value,'#abcdef');
+    assert.equal(inputs['rgb-pulse'].checked,false);
+    ctx.activeDungeonId='home';open();
+    assert.equal(inputs['rgb-wall'].value,'#cafefe');
+    assert.equal(inputs['rgb-pulse'].checked,true);
 });

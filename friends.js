@@ -34,9 +34,9 @@ function connectFriends() {
         } catch (error) {
             const action=sending?'enviar la solicitud':'buscar el personaje';
             if (/permission.denied/i.test(error.code || error.message)) {
-                friendStatus('Firebase no permite '+action+'. Revisá los permisos de Amigos.',true);
+                friendStatus('Firebase no permite '+action+'. Revisa los permisos de Amigos.',true);
             } else {
-                friendStatus('No se pudo '+action+'. Revisá la conexión e intentá de nuevo.',true);
+                friendStatus('No se pudo '+action+'. Revisa la conexión e intenta de nuevo.',true);
             }
         } finally {
             button.disabled=false;
@@ -45,7 +45,7 @@ function connectFriends() {
     db.ref('social/'+currentUser.id).on('value',snapshot=>{
         socialState=snapshot.val()||{};
         renderFriends();
-    },()=>friendStatus('No se pudo cargar la lista de amigos. Revisá los permisos de Firebase.',true));
+    },()=>friendStatus('No se pudo cargar la lista de amigos. Revisa los permisos de Firebase.',true));
 }
 
 function saveFriend(peer,key,accepted) {
@@ -97,7 +97,7 @@ async function acceptInvite(peer,invite) {
         await dismissInvite(peer);
         return friendStatus('La invitación ya no está disponible.',true);
     }
-    if (!gameReady || !activeCharacterAccount) return friendStatus('Esperá a que termine la carga.');
+    if (!gameReady || !activeCharacterAccount) return friendStatus('Espera a que termine la carga.');
     if (activeDungeonId===invite.room) {
         await dismissInvite(peer);
         return friendStatus('Ya estás en esa mazmorra.');
@@ -248,7 +248,7 @@ async function inviteToRefuge(peer){
     guest.on('value',receive,close);
 }
 async function acceptRefuge(peer,invite,ref){
-    if(!gameReady || !activeCharacterAccount || tradingNow) return friendStatus('Esperá a que termine la carga.');
+    if(!gameReady || !activeCharacterAccount || tradingNow) return friendStatus('Espera a que termine la carga.');
     const path='visits/'+peer+'/'+currentUser.id;
     const expires=(await db.ref(path+'/expires').once('value')).val();
     if(!socialState.links?.[peer]?.accepted || expires!==invite.expires || expires<=serverNow()){

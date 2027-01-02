@@ -1,12 +1,25 @@
 // Agregar las versiones nuevas al principio de la lista.
 const releases=[
+    {version:'1.7.0',changes:[
+        'Nueva portada · Recorre seis diseños de refugio, mira las máquinas en marcha y descubre cómo sobrevivir en el desierto. Al elegir tu personaje, la cámara gira a su alrededor.',
+        'Llegada al refugio · Iria y Gael te acompañan hasta la escotilla. Durante la primera guía, cada unidad que recolectas o fabricas tarda 10 segundos.',
+        'Ayuda de Iria · La X minimiza la explicación. Pulsa el signo de interrogación para retomar el mismo paso.',
+        'Equipamiento · Los visitantes tienen conjuntos propios. Vanguardia estrena escudos angulares y tu personaje guarda el arma al descansar o trabajar.',
+        'Música · Umbral acompaña la portada y sigue sonando cuando eliges un personaje.',
+        'Pantalla · Si usas movimiento reducido, puedes reproducir la animación desde la portada. Se conservan tus preferencias de calidad visual.'
+    ],fixes:[
+        'En línea, los cambios de armadura se ven aunque los datos de los objetos lleguen tarde.',
+        'Las descargas de modelos se reintentan si se interrumpen. La introducción espera a que estén listos.',
+        'Se ajustaron las sombras, el apoyo de los pies y la postura al disparar. Las lámparas ya no muestran aros en el suelo y la impresora mueve el cabezal de lado a lado.',
+        'La ventana de versiones conserva el borde inferior y las esquinas redondeadas al desplazarte por las notas.'
+    ]},
     {version:'1.6.2',changes:[
-        'Neón de esquina - Las esquinas interiores de las paredes reciben una luz celeste que se atenúa de a ratos. En Calidad visual podés ajustar su color y alcance (0 % la apaga).',
-        'Supervivencia en el exterior - La curación automática se pausa afuera; seguís pudiendo usar cápsulas. Hay oxígeno y filtros de aire (30/60/100 s) imprimibles y usables desde mochila, barra rápida o bolsa. Límite: 150 s de oxígeno y 100 de filtro.',
-        'Amenaza y botín - Un gólem emerge de la arena, avisa con un círculo y golpea si seguís dentro (la defensa y los escudos reducen el daño). Las cajas traen botín por niveles de rareza y lo que no entra queda en la caja hasta que salís. El viento cambia de rumbo gradualmente.',
-        'Tormenta y refugio - La arena pasa por delante del personaje y las rocas; las rocas grandes bloquean el paso. Las cajas se desvanecen a distancia. Desde afuera el refugio se ve como silueta oscura y la luz se desvanece cerca de las paredes.',
+        'Neón de esquina - Las esquinas interiores de las paredes reciben una luz celeste que se atenúa de vez en cuando. En Calidad visual puedes ajustar su color y alcance (0 % la apaga).',
+        'Supervivencia en el exterior - La curación automática se pausa en el exterior. Aún puedes usar cápsulas. Hay oxígeno y filtros de aire (30/60/100 s) imprimibles y usables desde mochila, barra rápida o bolsa. Límite: 150 s de oxígeno y 100 de filtro.',
+        'Amenaza y botín - Un gólem emerge de la arena, avisa con un círculo y golpea si sigues dentro (la defensa y los escudos reducen el daño). Las cajas traen botín por niveles de rareza y lo que no entra queda en la caja hasta que sales. El viento cambia de rumbo gradualmente.',
+        'Tormenta y refugio - La arena pasa por delante del personaje y las rocas; las rocas grandes bloquean el paso. Las cajas se desvanecen a distancia. Desde el exterior el refugio se ve como silueta oscura y la luz se desvanece cerca de las paredes.',
         'Controladores - El de recolección vincula recolectores del mismo recurso (con turnos si hay más máquinas que puestos), muestra tubos de estado por enlace y conserva su nivel al moverlo. El de impresión asigna velocidad a las impresoras; sus mejoras se pagan por controlador.',
-        'Impresoras y recetas - La cola muestra hasta cuatro trabajos en dos columnas. Podés enviar trabajos a otra impresora con resultados listos, recorrer resultados con flechas y retirar el elegido. La estrella guarda recetas favoritas por personaje y el buscador las filtra.',
+        'Impresoras y recetas - La cola muestra hasta cuatro trabajos en dos columnas. Puedes enviar trabajos a otra impresora con resultados listos, recorrer resultados con flechas y retirar el elegido. La estrella guarda recetas favoritas por personaje y el buscador las filtra.',
         'Combate y equipamiento - Tu placa resume los últimos 8 golpes recibidos (atacante, tipo y daño tras defensas). «Inspeccionar» abre el equipamiento y estadísticas de otro jugador junto a los tuyos, en solo lectura.',
         'Visitas e interfaz - Los NPC usan solo escotillas terminadas (una persona por cámara, mismo ciclo de 10 s). Los controles de edificios se abren por clic (configurable a hover). El inicio suma tablones públicos de Bugs e Ideas en tiempo real.'
     ],fixes:[
@@ -17,62 +30,62 @@ const releases=[
     ]},
     {version:'1.6.1',changes:[
         'Vista desde el refugio · La arena permanece quieta mientras estás adentro. La luz se desvanece a pocos metros de las paredes, incluso al alejar la cámara.',
-        'Expediciones · Al cruzar la escotilla, la luz cambia poco a poco y el viento vuelve a levantar arena. Desde afuera, el refugio se ve como una silueta oscura.'
+        'Expediciones · Al cruzar la escotilla, la luz cambia poco a poco y el viento vuelve a levantar arena. Desde el exterior, el refugio se ve como una silueta oscura.'
     ],fixes:[
         'La recicladora muestra el tiempo en segundos enteros. El consumo de las máquinas se muestra con hasta tres decimales. Los tiempos de trabajo y el gasto de energía siguen siendo los mismos.'
     ]},
     {version:'1.6.0',changes:[
-        'Expediciones · Fabricá la escotilla de seguridad y arrastrala al desierto, junto a una pared. La cámara ocupa su propia loseta exterior y deja libre el interior. Pulsá la puerta redonda para entrar al túnel. Tras 10 segundos se abre la puerta del otro extremo.',
-        'Tormenta de arena · El viento levanta arena cuando salís del refugio. Desde afuera, sus paredes ocultan el interior. Buscá cajas entre los restos de las dunas. Seguí la flecha para volver. La arena te ralentiza un 30 %. El aviso estima cuándo volver según tu velocidad y el oxígeno restante. Sin filtro perdés vida y sin oxígeno morís.',
-        'Salvamento · Los cofres cambian de lugar en cada expedición. Cada grupo de tres aperturas tiene un 90 % de probabilidad de incluir una pieza de tu nivel de rareza Rara, Épica o Legendaria. Los materiales comunes vienen en lotes de 2 a 4. Hay diez restos raros. Siete también aparecen afuera y tres solo se consiguen derrotando enemigos.',
-        'Bolsa de expedición · Tenés diez casillas junto a la mochila. Si morís, perdés lo recogido afuera. Volvé por la escotilla y hacé clic en el botín para pasarlo a la mochila.',
-        'Armería · Descubrí diez armas, incluidos báculos de nivel bajo. Imprimí cinco con los cuatro componentes nuevos y restos de enemigos. Tano cambia piezas por armas y también las entrega en sus misiones.',
-        'Controlador de recolección · Elegí dos recolectores del mismo recurso. Cuando uno llena su depósito, arranca el otro. Seguí los cables de colores y retirá la producción desde el controlador o desde cada máquina.',
-        'Regulador · Usá − y + para modificar el consumo y la velocidad. El centro muestra el ajuste actual y vuelve a 0 % al pulsarlo. Empezás con ±20 % en pasos de 10 %.',
+        'Expediciones · Fabrica la escotilla de seguridad y arrástrala al desierto, junto a una pared. La cámara ocupa su propia loseta exterior y deja libre el interior. Pulsa la puerta redonda para entrar al túnel. Tras 10 segundos se abre la puerta del otro extremo.',
+        'Tormenta de arena · El viento levanta arena cuando sales del refugio. Desde el exterior, sus paredes ocultan el interior. Busca cajas entre los restos de las dunas. Sigue la flecha para volver. La arena te ralentiza un 30 %. El aviso estima cuándo volver según tu velocidad y el oxígeno restante. Sin filtro pierdes vida y sin oxígeno mueres.',
+        'Salvamento · Los cofres cambian de lugar en cada expedición. Cada grupo de tres aperturas tiene un 90 % de probabilidad de incluir una pieza de tu nivel de rareza Rara, Épica o Legendaria. Los materiales comunes vienen en lotes de 2 a 4. Hay diez restos raros. Siete también aparecen en el exterior y tres solo se consiguen derrotando enemigos.',
+        'Bolsa de expedición · Tienes diez casillas junto a la mochila. Si mueres, pierdes el botín de la expedición. Vuelve por la escotilla y haz clic en el botín para pasarlo a la mochila.',
+        'Armería · Descubre diez armas, incluidos báculos de nivel bajo. Imprime cinco con los cuatro componentes nuevos y restos de enemigos. Tano cambia piezas por armas y también las entrega en sus misiones.',
+        'Controlador de recolección · Elige dos recolectores del mismo recurso. Cuando uno llena su depósito, se activa el otro. Sigue los cables de colores y retira la producción desde el controlador o desde cada máquina.',
+        'Regulador · Usa − y + para modificar el consumo y la velocidad. El centro muestra el ajuste actual y vuelve a 0 % al pulsarlo. Empiezas con ±20 % en pasos de 10 %.',
         'Mejoras del regulador · Cada nivel amplía el rango y afina el ajuste. Los siguientes límites son ±30 %, ±40 %, ±50 % y ±60 %, con pasos de 5 %, 4 %, 2 % y 1 % respectivamente.',
         'Impresoras · En cada trabajo en espera, × devuelve los materiales a tu mochila y → envía el pedido a una impresora libre. Si no hay espacio para devolver todo, el pedido sigue en cola.',
         'Combate · Una cuenta regresiva sobre el personaje señala las interrupciones. Las tres clases pueden usar Liberación para quitar aturdimiento y silencio cada 180 segundos.',
-        'Taller · Las decoraciones se mueven despacio. Hacé clic para cambiar el color del neón sin alterar tu visión. Las luces de las máquinas reemplazan los iconos de reposo y el interruptor general deja de fabricarse.',
-        'Interfaz · Los avisos aparecen arriba, un 30 % más grandes y durante el doble de tiempo. Plegá Misiones para ocultar los encargos activos. Al presionar Escape vas a ver a tu personaje en la confirmación.'
+        'Taller · Las decoraciones se mueven despacio. Haz clic para cambiar el color del neón sin alterar tu visión. Las luces de las máquinas reemplazan los iconos de reposo y el interruptor general deja de fabricarse.',
+        'Interfaz · Los avisos aparecen arriba, un 30 % más grandes y durante el doble de tiempo. Pliega Misiones para ocultar los encargos activos. Al presionar Escape vas a ver a tu personaje en la confirmación.'
     ],fixes:[
         'Los enemigos pueden soltar armas desde el primer nivel. Tano ofrece armas en lugar de armaduras.',
-        'Podés usar máquinas desde cualquiera de las ocho losetas vecinas y pasar objetos de un cofre a la mochila con doble clic.',
-        'El espacio vacío debajo de la mochila ya deja pasar los clics al mundo cuando abrís la impresora.',
+        'Puedes usar máquinas desde cualquiera de las ocho losetas vecinas y pasar objetos de un cofre a la mochila con doble clic.',
+        'El espacio vacío debajo de la mochila ya deja pasar los clics al mundo cuando abres la impresora.',
         'Se redujo el trabajo de cálculo de las conexiones del taller y de la separación de enemigos. Las máquinas siguen produciendo aunque estén fuera de cámara.'
     ]},
     {version:'1.5.0',changes:[
-        'Misiones del refugio · Vega, Bruno, Tano, Alba y Luz traen 15 encargos. Buscá el signo de exclamación amarillo para aceptar una misión.',
-        'Entregas · Cuando tengas todos los materiales en la mochila, aparecerá un signo de interrogación amarillo sobre el visitante. Si ya se fue, podés entregárselos cuando vuelva.',
-        'Seguimiento · Debajo de las visitas podés consultar qué materiales te faltan y desplegar la lista de misiones terminadas. Tu progreso se guarda entre partidas.',
-        'Recompensas · Ganá créditos, experiencia y reputación. Algunos encargos también te dan una pieza de armadura acorde a tu nivel.',
-        'Reputación · Ahora podés superar el nivel 4 con cada visitante. A medida que ganes su confianza, Alba y Luz te pedirán más materiales y te pagarán más créditos.'
+        'Misiones del refugio · Vega, Bruno, Tano, Alba y Luz traen 15 encargos. Busca el signo de exclamación amarillo para aceptar una misión.',
+        'Entregas · Cuando tengas todos los materiales en la mochila, aparecerá un signo de interrogación amarillo sobre el visitante. Si ya se fue, puedes entregárselos cuando vuelva.',
+        'Seguimiento · Debajo de las visitas puedes consultar qué materiales te faltan y desplegar la lista de misiones terminadas. Tu progreso se guarda entre partidas.',
+        'Recompensas · Gana créditos, experiencia y reputación. Algunos encargos también te dan una pieza de armadura acorde a tu nivel.',
+        'Reputación · Ahora puedes superar el nivel 4 con cada visitante. A medida que ganes su confianza, Alba y Luz te pedirán más materiales y te pagarán más créditos.'
     ],fixes:[
         'Al detenerte, el arma sigue el movimiento de tu antebrazo y tu muñeca sin volver a quedar horizontal.',
         'El signo de exclamación sobre los visitantes es más alto y se distingue mejor.'
     ]},
     {version:'1.4.0',changes:[
-        'Equipamiento · Abrí Puntos disponibles debajo de tus estadísticas y tu equipo para repartir los puntos sin perder de vista tus atributos.',
-        'Combate · Al cargar un disparo, tu personaje apunta con ambas manos. Si volvés a disparar enseguida, encadena el tiro sin bajar los brazos.',
+        'Equipamiento · Abre Puntos disponibles debajo de tus estadísticas y tu equipo para repartir los puntos sin perder de vista tus atributos.',
+        'Combate · Al cargar un disparo, tu personaje apunta con ambas manos. Si vuelves a disparar enseguida, encadena el tiro sin bajar los brazos.',
         'Proyectiles · Algunas habilidades disparan en línea recta al torso del objetivo y otras trazan un arco hasta el suelo.',
         'Refugio · Al construir, vas a ver tierra, ramas y plantas al pie de los muros. Más allá aparecen grandes rocas y cráteres.',
-        'Visitantes · Las columnas Entregás y Recibís te muestran qué incluye cada intercambio antes de aceptarlo.',
+        'Visitantes · Las columnas Entregas y Recibes te muestran qué incluye cada intercambio antes de aceptarlo.',
         'Energía · Los colores del regulador indican el consumo por segundo respecto del modo normal. Eco ahorra un 60 % y Deporte consume el doble.',
         'Música · Sumamos dos temas para el refugio y dos para el combate. Cada lista recuerda qué escuchaste entre partidas y se mezcla de nuevo al terminar.',
-        'Inicio · Pasá el cursor sobre las tres armaduras que aparecen encima de los consejos. La rotación se pausa mientras leés sus atributos.'
+        'Inicio · Pasa el cursor sobre las tres armaduras que aparecen encima de los consejos. La rotación se pausa mientras lees sus atributos.'
     ],fixes:[
         'Los efectos sin límite de tiempo siguen activos sin ocupar espacio en la tarjeta del personaje.',
         'El contador de FPS aparece junto a los créditos y la energía para que la lista de visitas no lo tape.',
-        'Los visitantes ahora proyectan sombras cuando las tenés activadas.',
-        'La cámara respeta el límite de alejamiento desde el momento en que entrás a la partida.'
+        'Los visitantes ahora proyectan sombras cuando las tienes activadas.',
+        'La cámara respeta el límite de alejamiento desde el momento en que entras a la partida.'
     ]},
     {version:'1.3.0',changes:[
-        'Visitas entre amigos · Abrí Amigos desde tu refugio para invitar a alguien a recorrerlo. Tus cofres y tu mochila siguen siendo privados.',
-        'Pasivas · Podés equipar hasta tres desde Spells. Algunas se activan cuando te queda poca vida y te curan hasta recuperarte.',
+        'Visitas entre amigos · Abre Amigos desde tu refugio para invitar a alguien a recorrerlo. Tus cofres y tu mochila siguen siendo privados.',
+        'Pasivas · Puedes equipar hasta tres desde Spells. Algunas se activan cuando te queda poca vida y te curan hasta recuperarte.',
         'Combate · Algunas habilidades te acercan al enemigo antes de atacar. Otras te curan o aumentan tu resistencia al acertar un golpe.',
         'Resistencias · La esfera naranja indica protección física, la azul indica protección mágica y la blanca combina ambas.',
         'Exploración · Más allá de los muros vas a ver un desierto de tierra roja, rocas y plantas secas. Las puertas tienen una botonera luminosa al costado.',
         'Inicio · Cuando el personaje esté listo, el botón Entrar se pondrá verde. Las cámaras cambian con una transición suave.',
-        'Configuración · Podés bajar el volumen de los efectos sin cambiar la música y activar el suavizado de bordes.'
+        'Configuración · Puedes bajar el volumen de los efectos sin cambiar la música y activar el suavizado de bordes.'
     ],fixes:[
         'La tarjeta del personaje ya no parpadea en rojo al corregirse la vida durante una curación.',
         'Al cancelar un acercamiento, el personaje ya no golpea el aire. Las armas acompañan mejor la carrera.',
@@ -80,19 +93,19 @@ const releases=[
         'Los cables doblan en curva y las puertas ya no sobresalen por encima de la pared.'
     ]},
     {version:'1.2.0',changes:[
-        'Arenas PvP · Elegí 1 vs 1, 2 vs 2 o 5 vs 5 con hasta dos niveles de diferencia. En modo libre pueden jugar hasta 10 personas de cualquier nivel.',
-        'Preparación · Tenés 30 segundos para prepararte. Durante los últimos 5, los equipos vuelven a sus posiciones, a 50 metros entre sí, y quedan inmóviles hasta la señal.',
-        'Terreno · Cada arena empieza con una loseta. Agregá las que quieras para darle forma al terreno. El diseño se guarda automáticamente.',
+        'Arenas PvP · Elige 1 vs 1, 2 vs 2 o 5 vs 5 con hasta dos niveles de diferencia. En modo libre pueden jugar hasta 10 personas de cualquier nivel.',
+        'Preparación · Tienes 30 segundos para prepararte. Durante los últimos 5, los equipos vuelven a sus posiciones, a 50 metros entre sí, y quedan inmóviles hasta la señal.',
+        'Terreno · Cada arena empieza con una loseta. Agrega las que quieras para darle forma al terreno. El diseño se guarda automáticamente.',
         'Mazmorras · Solo el dueño puede colocar spawns, hasta 10 por sala. También puede borrar la mazmorra con su contenido cuando todos hayan salido.',
-        'Exploración · Como invitado podés abrir la tienda y elegir otra mazmorra. Desde Escape podés volver directo al refugio.',
+        'Exploración · Como invitado puedes abrir la tienda y elegir otra mazmorra. Desde Escape puedes volver directo al refugio.',
         'Combate · Nuevos ataques con armas a dos manos y armas dobles. Al correr en combate, el personaje lleva el arma pesada sobre el hombro.',
         'Cápsulas · Todas las calidades comparten la recarga de su tipo. Vida tarda 60 segundos y energía, 30.',
-        'Impresora · Poné varias recetas en cola. Los materiales se descuentan al agregarlas y podés consultar el orden en una sola fila.',
-        'Recicladora · Hacé doble clic en la mochila para cargarla o arrastrá objetos desde un cofre. Podés seguir cargándola mientras trabaja y retirar objetos antes de iniciar el reciclaje.',
-        'Regulador · Elegí Eco, Normal o Deporte. Sin regulador, las máquinas funcionan en modo Normal.',
+        'Impresora · Pon varias recetas en cola. Los materiales se descuentan al agregarlas y puedes consultar el orden en una sola fila.',
+        'Recicladora · Haz doble clic en la mochila para cargarla o arrastra objetos desde un cofre. Puedes seguir cargándola mientras trabaja y retirar objetos antes de iniciar el reciclaje.',
+        'Regulador · Elige Eco, Normal o Deporte. Sin regulador, las máquinas funcionan en modo Normal.',
         'Visitas · Comprar mejora tu reputación con cada comerciante. Alba paga créditos por agua, aloe y resina.',
         'Botín · Se muestran las dos elecciones más recientes. Al resolver una, aparece la siguiente pendiente.',
-        'Objetos · Los ítems sueltos flotan y giran. Pasá el cursor para ver el nombre y hacé clic para recogerlos.'
+        'Objetos · Los ítems sueltos flotan y giran. Pasa el cursor para ver el nombre y haz clic para recogerlos.'
     ],fixes:[
         'Combate · La tarjeta roja avisa al recibir un golpe. Un enemigo detrás de una puerta cerrada ya no activa la alerta por cercanía.',
         'Legibilidad · Los textos de combate aparecen más arriba y separados. Los enemigos también mantienen más distancia entre sí.',
@@ -105,7 +118,7 @@ const releases=[
     ]},
     {version:'1.1.2',changes:[
         'Visión · La niebla deja el escenario al 45 % de luminosidad y oculta a los personajes.',
-        'Cajas · Doble clic para guardar. Arrastrá la pila completa o usá Shift para separarla.',
+        'Cajas · Doble clic para guardar. Arrastra la pila completa o usa Shift para separarla.',
         'Visitas · Los comerciantes inspeccionan máquinas y se despiden tras cinco minutos sin interacción.',
         'Intercambios · La lista muestra qué materiales faltan en la mochila.',
         'Comercio · Una unidad por oferta y visita. Finalizar despide al comerciante.',
@@ -124,25 +137,25 @@ const releases=[
 ];
 
 globalThis.astraTips=[
-    'Abrí Amigos desde tu refugio para invitar a alguien. Tiene dos minutos para aceptar.',
-    'Si tu personaje empieza a acercarse para atacar, hacé clic en otro destino para cancelar el golpe.',
-    '¿Ves una esfera blanca? Tenés resistencia física y mágica al mismo tiempo.',
-    'En Spells podés equipar hasta tres pasivas. Pasá el cursor por sus iconos para ver cuándo se activan.',
+    'Abre Amigos desde tu refugio para invitar a alguien. Tiene dos minutos para aceptar.',
+    'Si tu personaje empieza a acercarse para atacar, haz clic en otro destino para cancelar el golpe.',
+    '¿Ves una esfera blanca? Tienes resistencia física y mágica al mismo tiempo.',
+    'En Spells puedes equipar hasta tres pasivas. Pasa el cursor por sus iconos para ver cuándo se activan.',
     'El símbolo ∞ indica que un efecto no tiene temporizador. Puede terminar al cumplirse una condición.',
     'En la arena libre pueden enfrentarse hasta diez jugadores de cualquier nivel.',
-    'La impresora reserva los materiales al poner una receta en cola. Podés elegir la siguiente mientras trabaja.',
-    'Con la recicladora abierta, hacé doble clic en un objeto de la mochila para cargarlo.',
-    'La luz roja de la puerta indica que está bloqueada. La verde indica que podés pasar.',
-    'Si te cuesta escuchar la música, bajá solo los efectos en Configuración.',
-    'Para ganar fluidez, bajá la resolución de renderizado y la calidad de las sombras.',
+    'La impresora reserva los materiales al poner una receta en cola. Puedes elegir la siguiente mientras trabaja.',
+    'Con la recicladora abierta, haz doble clic en un objeto de la mochila para cargarlo.',
+    'La luz roja de la puerta indica que está bloqueada. La verde indica que puedes pasar.',
+    'Si te cuesta escuchar la música, baja solo los efectos en Configuración.',
+    'Para ganar fluidez, baja la resolución de renderizado y la calidad de las sombras.',
     '¿Sabías que el riego por goteo acelera un 25 % el cultivo de aloe?',
-    'Para acelerar dos impresoras necesitás dos controladores de impresión.',
-    'Bloqueá una puerta antes de acercarte para evitar que entren enemigos.',
+    'Para acelerar dos impresoras necesitas dos controladores de impresión.',
+    'Bloquea una puerta antes de acercarte para evitar que entren enemigos.',
     'El modo ECO permite mantener más máquinas encendidas a menor velocidad.',
-    'Si te movés mientras reciclás a mano, el progreso se pausa. Detenete para continuar.',
-    'Pulsá Enter para hablar con los jugadores de tu sala.',
-    'Cerrá el intercambio con la X para que el comerciante se quede en tu refugio.',
-    'Podés retirar recursos antes de que el recolector se llene sin detenerlo.'
+    'Si te mueves mientras reciclas a mano, el progreso se pausa. Detente para continuar.',
+    'Pulsa Enter para hablar con los jugadores de tu sala.',
+    'Cierra el intercambio con la X para que el comerciante se quede en tu refugio.',
+    'Puedes retirar recursos antes de que el recolector se llene sin detenerlo.'
 ];
 
 function renderWelcomeReleases(panel){
@@ -169,5 +182,5 @@ function renderWelcomeReleases(panel){
     }
 }
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
-    renderWelcomeReleases(document.getElementById('welcome-releases'));
+    renderWelcomeReleases(document.getElementById('release-list'));
 });

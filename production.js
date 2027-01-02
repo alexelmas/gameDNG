@@ -51,7 +51,7 @@ function controllerUpgradeLabel(item){
 }
 function improveMachine() {
     const item=items[selectedWorldItemId];
-    if (!item || !(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item?.utility==='regulator' && (item.location.tier||0)<4)) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acercate a tu módulo.');
+    if (!item || !(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item?.utility==='regulator' && (item.location.tier||0)<4)) || item.ownerId!==myId || !atMachine(item) || worldItemStatus(item).busy) return showToast('Acércate a tu módulo.');
     const {cost,next}=Astra.upgrade(item,serverNow());
     if (item.location.claimUntil>serverNow()) return;
     const updates={};
@@ -132,6 +132,31 @@ function ownMachines(){
 
 // Cambiar la escala del reloj alrededor de ahora (o del instante de pausa).
 // Así se conservan la fracción producida y las unidades que esperan en el depósito.
+// Agrupar los pasos rápidos para recalcular los relojes una sola vez por ajuste.
+let pendingRegulation=null;
+function regulatorValue(id,pool){
+    if(pendingRegulation?.id===id && pendingRegulation.room===activeDungeonId) return pendingRegulation.value;
+    return pool?.regulator===id?Energy.percent(pool):0;
+}
+function stepRegulator(id,direction){
+    const panel=items[id],room=activeDungeonId;
+    if(panel?.utility!=='regulator' || panel.ownerId!==myId) return;
+    const current=regulatorValue(id,currentRoomPower());
+    const value=direction===0?0:Energy.adjust(current,direction,Energy.limits(panel.location.tier));
+    if(value===current) return;
+    if(pendingRegulation) clearTimeout(pendingRegulation.timer);
+    const change=pendingRegulation={id,room,value};
+    function apply(){
+        if(change!==pendingRegulation) return;
+        if(room===activeDungeonId && (tradingNow || savingOutage)){
+            change.timer=setTimeout(apply,100);
+            return;
+        }
+        pendingRegulation=null;
+        if(room===activeDungeonId && items[id]?.ownerId===myId) regulateMachines(id,value);
+    }
+    change.timer=setTimeout(apply,220);
+}
 function regulateMachines(id,mode){
     const panel=items[id],room=activeDungeonId;
     if(panel?.utility!=='regulator' || panel.ownerId!==myId || panel.location?.type!=='world' ||
@@ -164,7 +189,7 @@ function regulateMachines(id,mode){
         if(loc.type==='world' && loc.unitMs && !loc.idle && (loc.operator||record.ownerId)===myId){
             const pivot=loc.pausedAt||now;
             if(loc.readyAt<=pivot) continue;
-            if(loc.claimUntil>now) return showToast('Esperá a que termine la recolección.');
+            if(loc.claimUntil>now) return showToast('Espera a que termine la recolección.');
             if(!loc.guidedGrowth) scaleGrowth(updates,pool,record.id,loc,pivot,ratio);
         }else if(loc.pending && work && !work.manual && record.ownerId===myId &&
             (work.kind==='craft' || work.kind==='recycle')){
@@ -180,7 +205,7 @@ function regulateMachines(id,mode){
     }
     return commitInventory(updates,()=>{
         scheduleRenderUI();
-        showToast('Consumo '+Energy.percent(pool)+'% · Velocidad '+Math.round(200/Energy.timeFactor(pool))+'%','info');
+        showPowerBalance({...powerState,rooms:{[room]:pool}},room);
     },'No se pudo ajustar el consumo.');
 }
 function scaleGrowth(updates,pool,id,loc,pivot,ratio){
@@ -339,7 +364,7 @@ function activeStations(actors,now) {
 // Los resultados se guardan junto con el consumo de materiales. El servidor
 // conserva la fecha de entrega; vencer el plazo nunca vuelve a fabricar nada.
 const stationJobs=new Map();
-let nextJobEnd=Infinity, nextJobFrame=0;
+let nextJobEnd=Infinity, nextJobFrame=0, manualDeliveryPending=false;
 function harvestOf(id){
     const job=stationJobs.get(id);
     return job?.kind==='harvest' ? job : null;
@@ -349,9 +374,14 @@ function restoreStationJobs(now=serverNow()){
     recycleJob=null;
     nextJobEnd=Infinity;
     pendingOutputs=null;
+    manualDeliveryPending=false;
     for(const record of Object.values(instances)){
         const loc=record.location, work=loc?.work;
-        if(!work || !loc.pending || loc.type!=='container' || (!work.pausedAt && work.end<=now)) continue;
+        if(!work || !loc.pending || loc.type!=='container') continue;
+        if(!work.pausedAt && work.end<=now){
+            if(work.manual && record.ownerId===myId && loc.containerId===manualRecycler().id) manualDeliveryPending=true;
+            continue;
+        }
         const id=loc.containerId;
         const current=stationJobs.get(id);
         if(current && work.kind!=='craft' && work.kind!=='recycle') continue;
@@ -390,14 +420,21 @@ function tickStationJobs(now){
             const output=items[job.outputId];
             if(!output || output.ownerId!==myId) continue;
             if(job.kind==='craft' && deliverCraftDestination(output,job)) continue;
-            if(globalThis.Expedition?.active) continue;
-            showToast(({craft:'Item listo en la mesa para recolectar.',recycle:'Materiales listos para recolectar.',
-                harvest:'Cosecha lista para recolectar.'})[job.kind],'ready');
+            if(job.manual || globalThis.Expedition?.active) continue;
+            const machine=items[job.id];
+            const name=machine?.name || ({craft:'Impresora',recycle:'Recicladora',harvest:'Recolectora'})[job.kind];
+            const message=({craft:'Impresión lista',recycle:'Materiales listos',harvest:'Cosecha lista'})[job.kind];
+            showToast(name+' · '+message+' para recolectar.','ready',true);
         }
         scheduleRenderUI();
     }
     if(now<nextJobFrame) return;
     nextJobFrame=now+100;
+    // Una sola tentativa por cambio de inventario, incluso al volver a la sala.
+    if(manualDeliveryPending && !tradingNow && walletOwner===myId){
+        manualDeliveryPending=false;
+        if(!collectRecycleOutputs(manualRecycler().id)) renderManualRecycle(now);
+    }
     const printing=stationJobs.get(stationId);
     if(printing?.kind==='craft') updatePrintProgress(printing,now);
     if(stationJobs.has(recycleMachine)) updateRecycleTimer();
@@ -526,21 +563,21 @@ async function harvestMachine(item) {
             else {
                 let slot=-1;
                 for(let s=0;s<10;s++) if(!occupied.has(s)) { slot=s; break; }
-                if (slot<0) { showToast('La recolectora está llena: pasá la cosecha a la mochila primero.'); return; }
+                if (slot<0) { showToast('La recolectora está llena: pasa la cosecha a la mochila primero.'); return; }
                 placePending(slot,count);
             }
         } else {
             for(let i=0;i<count;i++) {
                 let slot=-1;
                 for(let s=0;s<10;s++) if(!occupied.has(s)) { slot=s; break; }
-                if (slot<0) { showToast('La recolectora está llena: pasá la cosecha a la mochila primero.'); return; }
+                if (slot<0) { showToast('La recolectora está llena: pasa la cosecha a la mochila primero.'); return; }
                 occupied.add(slot);
                 placePending(slot,1);
             }
         }
         commitInventory(updates,()=>{
             if(work) globalThis.gameAudio?.play('start');
-            else if(!globalThis.Expedition?.active) showToast('Cosecha lista para recolectar.', 'ready');
+            else if(!globalThis.Expedition?.active) showToast((item.name||'Recolectora')+' · Cosecha lista para recolectar.', 'ready',true);
         });
     } catch(error) { showToast('No se pudo recolectar. '+error.message); }
 }
@@ -616,13 +653,19 @@ function renderManualRecycle(now){
     const id=manualRecycler().id,job=stationJobs.get(id);
     const button=document.getElementById('manual-recycle');
     const status=document.getElementById('manual-recycle-status');
-    button.disabled=!!job;
+    const cancel=document.getElementById('manual-recycle-cancel');
+    if(cancel){
+        cancel.hidden=!job?.manual || !job.inputs?.length;
+        if(!cancel.hidden) cancel.disabled=tradingNow;
+    }
+    button.disabled=!!job || manualDeliveryPending;
     status.hidden=!job;
     if(!job){
         button.style.removeProperty('--progress');
-        button.textContent=stationOutputReady(id,now)?'RETIRAR RECICLAJE MANUAL':
+        button.textContent=manualDeliveryPending?'GUARDANDO MATERIALES…':
+            stationOutputReady(id,now)?'REINTENTAR GUARDADO':
             recycleInputs(id).length?'RECUPERAR OBJETO ANTERIOR':
-            manualRecycleOpen?'SELECCIONÁ UN ÍTEM A RECICLAR':'RECICLAR A MANO';
+            manualRecycleOpen?'SELECCIONA UN ÍTEM A RECICLAR':'RECICLAR A MANO';
         return;
     }
     const fraction=Math.max(0,Math.min(1,((job.pausedAt||now)-job.start)/job.duration));
@@ -643,6 +686,7 @@ function updateManualRecycle(now,moving){
     // Solo escribir al empezar o terminar el movimiento. También abarca lotes antiguos.
     const shift=moving?0:Math.max(0,now-job.pausedAt);
     const updates={};
+    if(tradingNow) return;
     for(const entry of Object.values(instances)){
         if(entry.ownerId!==myId || entry.location?.containerId!==id || !entry.location.pending) continue;
         const work=entry.location.work;
@@ -655,6 +699,34 @@ function updateManualRecycle(now,moving){
         handRetryAt=serverNow()+3000;
         showToast('No se pudo guardar la pausa del reciclaje.');
     });
+}
+function cancelManualRecycle(){
+    const id=manualRecycler().id,job=stationJobs.get(id);
+    if(tradingNow || !job?.manual || !job.inputs?.length || (!job.pausedAt && job.end<=serverNow())) return;
+    const updates={};
+    for(const entry of Object.values(instances)){
+        const loc=entry.location,w=loc?.work;
+        if(loc?.containerId!==id || !loc.pending || !w?.manual || w.start!==job.start || w.end!==job.end) continue;
+        if(entry.ownerId!==myId) return;
+        updates['instances/items/'+entry.id]=null;
+    }
+    if(!Object.keys(updates).length) return;
+    const refund=[];
+    for(const input of job.inputs){
+        const def=defs[input.defId];
+        if(!def || !Number.isSafeInteger(input.amount) || input.amount<1) return showToast('No se pudo recuperar el objeto original.');
+        const remaining=instances[input.id];
+        if(remaining && remaining.ownerId===myId && remaining.defId===input.defId && def.stackable && isInventoryBagItem(remaining,myId)){
+            updates['instances/items/'+input.id+'/stackCount']=(remaining.stackCount||1)+input.amount;
+            continue;
+        }
+        const restored=input.original || makeCraftInstance(input.defId,{type:'inventory'},0,false).data;
+        const itemId=remaining ? makeCraftInstance(input.defId,{type:'inventory'},0,false).id : input.id;
+        refund.push({...restored,id:itemId,defId:input.defId,stackable:!!def.stackable,stackCount:input.amount});
+    }
+    // Los resultados y la devolución se guardan juntos. Si falta espacio no se cancela.
+    if(refund.length) return collectMachineOutputs(refund,updates);
+    return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo cancelar el reciclaje.');
 }
 function toggleManualRecycle(){
     const id=manualRecycler().id;
@@ -669,7 +741,7 @@ function toggleManualRecycle(){
 function recycleByHand(id){
     const machineId=manualRecycler().id;
     if(!manualRecycleOpen || tradingNow || stationJobs.has(machineId) || recycleContents(machineId).length) return;
-    if(!recycleCandidate(id)) return showToast('Elegí un objeto reciclable sin contenido.');
+    if(!recycleCandidate(id)) return showToast('Elige un objeto reciclable sin contenido.');
     manualRecycleOpen=false;
     const start=serverNow(),inputs=[{id,amount:1,slot:slotOf(items[id]),defId:items[id].defId}];
     return finishRecycling(machineId,inputs,{kind:'recycle',manual:true,start,end:start+30000,inputs});
@@ -730,7 +802,7 @@ function recycleInputs(machineId) {
         .map(entry=>({id:entry.id,amount:recycleStoredAmount(entry)}));
 }
 const recycleCapacity=10;
-const recycleFull='Recicladora llena. Retirá materiales.';
+const recycleFull='Recicladora llena. Retira materiales.';
 function recyclerReservations(id){
     // containerContents solo devuelve lo terminado. Contar también lo que sigue en proceso.
     return Object.values(instances).filter(o=>o.location?.containerId===id && o.location.pending);
@@ -758,10 +830,10 @@ function storeInRecycler(machineId,slot,source,amount) {
     const machine=recyclerFor(machineId);
     if (!machine?.recycler || machine.manual || machine.location?.type!=='world') return false;
     if(tradingNow || !atMachine(machine) || !Number.isInteger(slot) || slot<0 || slot>=recycleCapacity) return false;
-    if(!recycleCandidate(source.id,true)){showToast('Elegí un objeto de tu mochila o cofre cercano.');return false;}
+    if(!recycleCandidate(source.id,true)){showToast('Elige un objeto de tu mochila o cofre cercano.');return false;}
     const job=stationJobs.get(machineId);
     if(job && (job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
-        showToast('Reanudá la recicladora.');return false;
+        showToast('Reanuda la recicladora.');return false;
     }
     if(recyclerReservations(machineId).length>=recycleCapacity){showToast(recycleFull);return false;}
     const contents=recycleContents(machineId);
@@ -875,10 +947,10 @@ function recycleBatch() {
     const machine=recyclerFor(recycleMachine);
     if(!machine?.manual && recycleJob && !recycleJob.manual) return showToast('Ya hay un reciclaje en curso.');
     if (!machine?.recycler || (!machine.manual && (!atMachine(machine) || worldItemStatus(machine).busy)))
-        return showToast('Acercate a la recicladora.');
+        return showToast('Acércate a la recicladora.');
     const inputs=recycleInputs(machine.id);
     if(!inputs.length){
-        if(recyclePending(machine.id).length) showToast('Recolectá los materiales de la recicladora primero.');
+        if(recyclePending(machine.id).length) showToast('Recolecta los materiales de la recicladora primero.');
         return;
     }
     return startRecycleLot(machine,inputs,serverNow());
@@ -900,6 +972,10 @@ function finishRecycling(machineId,inputs,work) {
         const stored=inputs.map(entry=>items[entry.id]).filter(Boolean)
             .map(item=>({...item,stackable:false,slot:-1}));
         const {changes,outputs}=Astra.salvage(inputs,stored,recycleCapacity);
+        if(work.manual) work.inputs=work.inputs.map(input=>{
+            const original=instances[input.id];
+            return original ? {...input,original:{...original,stackCount:input.amount}} : input;
+        });
         const updates={};
         for (const [id,count] of Object.entries(changes))
             updates['instances/items/'+id+(count===null?'':'/stackCount')]=count;
@@ -920,10 +996,48 @@ function finishRecycling(machineId,inputs,work) {
 }
 
 
+function reorderPrintQueue(source,from,to){
+    const job=stationJobs.get(source);
+    if(tradingNow || stationId!==source || !stationReady() || job?.kind!=='craft' || from===to) return;
+    const pivot=job.pausedAt||serverNow();
+    if(job.end<=pivot) return showToast('La cola cambió. Vuelve a seleccionar el trabajo.');
+    const batches=new Map();
+    for(const row of Object.values(instances)){
+        const loc=row.location,w=loc?.work;
+        if(loc?.containerId!==source || !loc.pending || w?.kind!=='craft' || w.start<=job.start) continue;
+        if(row.ownerId!==myId || w.pausedAt!==job.pausedAt) return;
+        if(!batches.has(w.start)) batches.set(w.start,[]);
+        batches.get(w.start).push(row);
+    }
+    const order=[...batches.keys()].sort((a,b)=>a-b);
+    if(!batches.has(from) || !batches.has(to) || order[0]!==job.end) return;
+    const dest=order.indexOf(to);
+    order.splice(order.indexOf(from),1);
+    order.splice(dest,0,from);
+    // El trabajo activo y el fin de la reserva de energía se mantienen intactos.
+    let start=job.end;
+    const updates={};
+    for(const key of order){
+        const batch=batches.get(key),originalEnd=batch[0].location.work.end;
+        const end=key===order.at(-1)?job.queueEnd:start+(originalEnd-key);
+        if(end<=start || Math.abs(end-start-(originalEnd-key))>.01) return;
+        for(const row of batch){
+            const w=row.location.work;
+            if(w.end!==originalEnd) return;
+            if(start!==key) updates['instances/items/'+row.id+'/location/work']={...w,start,end};
+        }
+        start=end;
+    }
+    return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo ordenar la cola.');
+}
+
 function editPrintQueue(source,start,move){
     if(tradingNow || stationId!==source || !stationReady() || powerOwner!==myId || !powerState) return;
     const now=serverNow(),room=activeDungeonId,job=stationJobs.get(source);
-    if(!job || start<=(job.pausedAt||now) || start<=job.start) return showToast('El trabajo ya empezó.');
+    const pivot=job?.pausedAt||now;
+    const current=job && start===job.start;
+    if(!job || job.kind!=='craft' || pivot>=job.end || start<job.start || (move && current))
+        return showToast('La cola cambió. Vuelve a seleccionar el trabajo.');
     const pool=Energy.advance(powerState,now,room,legacyPowerRoom).rooms[room];
     const key='craft_'+source;
     if(!pool || (!job.pausedAt && pool.jobs?.[key]!==job.queueEnd) || (job.pausedAt && pool.jobs?.[key])) return showToast('Esperando sincronización de la impresora.');
@@ -931,7 +1045,8 @@ function editPrintQueue(source,start,move){
     const rows=pending.filter(o=>o.location.containerId===source && o.location.work.start>=start);
     const work=rows.find(o=>o.location.work.start===start)?.location.work;
     if(!work || rows.some(o=>o.ownerId!==myId || o.location.work.pausedAt!==job.pausedAt)) return;
-    const recipe=craftRecipes[work.recipeId],duration=work.end-start;
+    // La siguiente impresión comienza ahora o al reanudar.
+    const recipe=craftRecipes[work.recipeId],duration=work.end-(current ? pivot : start);
     const updates={['playerInventoryState/'+myId+'/energy/rooms/'+room]:pool};
     let target,next;
     if(move){
@@ -947,7 +1062,10 @@ function editPrintQueue(source,start,move){
         pool.jobs??={};
         pool.jobs['craft_'+target.id]=next.end;
     }
-    if(!job.pausedAt) pool.jobs[key]-=duration;
+    if(current && job.queueEnd===work.end){
+        if(pool.jobs) delete pool.jobs[key];
+        if(pool.waiting) delete pool.waiting[key];
+    }else if(!job.pausedAt) pool.jobs[key]-=duration;
     else if(pool.waiting?.[key]) pool.waiting={...pool.waiting,[key]:{...pool.waiting[key],end:job.queueEnd-duration}};
     for(const row of rows){
         const path='instances/items/'+row.id,loc=row.location,w=loc.work;
@@ -964,6 +1082,10 @@ function editPrintQueue(source,start,move){
             const {data}=makeCraftInstance(defId,{type:'inventory'},0,false);
             refund.push({...data,stackable,stackCount:stackable?n:1});
         }
+    }
+    if(!refund.length){
+        if(!work.inputs && !recipe) return showToast('No se pudieron determinar los materiales.');
+        return commitInventory(updates,()=>scheduleRenderUI());
     }
     return collectMachineOutputs(refund,updates);
 }

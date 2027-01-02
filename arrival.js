@@ -3,6 +3,11 @@ const Arrival=(()=>{
     const transit=()=>2*Expedition.crossing+400;
     const runSpeed=()=>movementSpeedFromBonus(0,MOVE_TUNE.moveBase);
     const fightApproach=5/1.5;
+    const openingSeconds=6.5;
+    function runningFace(t){
+        if(t<1.6 || t>=5.8) return -1;
+        return Math.min(2,Math.floor((t-1.6)/1.4));
+    }
     const story=[
         ['Tierra · 5530 d. C.','Iria','Antes, una carretera unía nuestras ciudades. Hoy la arena cubre hasta los edificios.',5],
         ['Superficie','Gael','El polvo provocó las primeras mutaciones. Quedamos aislados. Construimos estos búnkeres para protegernos.',5],
@@ -13,32 +18,35 @@ const Arrival=(()=>{
         ['Patrulla · Fénix','Iria','Sí. Te dejamos cuatro recolectores y una impresora. Ya puedes ponerlos en marcha.',5,0,'close'],
         ['Patrulla · Boreal','Gael','Mi hermana trajo el primer brote de aloe. Hoy lo usamos para fabricar cápsulas médicas.',5.5,1,'close'],
         ['Taller','Iria','El condensador te da agua. La perforadora y el biorreactor producen la mena y la resina que necesita el taller.',7,0],
-        ['Cultivo','Gael','Con más losetas podrás instalar otras máquinas. Guarda recursos para mejorar tu armadura.',5.5,1],
+        ['Cultivo','Gael','En el invernadero puedes cultivar aloe. Combínalo con agua para fabricar un catalizador.',5.5,1],
         ['Mi refugio','Iria','Yo me quedo contigo, {nombre}. Te enseñaré a usar el equipo. Empecemos por el agua.',5,0]
     ];
+    const firstRecipe='plano-astra-red-catalizador';
     const guide=[
-        ['mod-agua','Camina con el clic derecho hasta el condensador. Selecciónalo con el izquierdo.','¡Bien! Encontraste el condensador.'],
+        ['mod-agua','Camina hasta el condensador con el clic derecho y selecciónalo con el izquierdo.'],
         ['mod-agua','Pulsa RECOLECTAR para poner en marcha el condensador.','¡Muy bien! El condensador ya está produciendo agua.'],
-        ['mod-agua','Cuando haya agua, pulsa RETIRAR para guardarla en la bolsa.','¡Perfecto! Ya tienes agua en la bolsa.'],
-        ['mod-forja','La impresora está entre las lámparas. Selecciónala para consultar las recetas.','¡Bien! Aquí puedes ver los materiales de cada receta.'],
-        ['bag-toggle','Abre Bolsa (C) para revisar tus materiales.','¡Muy bien! Aquí se guardan tus recursos.','bag-panel'],
-        ['floor-toggle','Abre Losetas (M) para ver cómo ampliar el refugio.','¡Perfecto! Recuerda dejar libre la escotilla.','floor-panel'],
-        ['equip-toggle','Abre Equipamiento (V) para revisar tu armadura.','¡Bien! Aquí también puedes consultar tus estadísticas.','equip-panel'],
-        ['red-airlock','Puedes salir por la escotilla cuando quieras. Al volver, revisa el botín de Expedición.'],
-        ['dashboard-toggle','En Mazmorras (Z) puedes conseguir equipo. En las arenas competirás contra otros jugadores.'],
-        ['mod-brote','Selecciona el invernadero para ver cómo cultivar aloe.','¡Bien! Pulsa RECOLECTAR y retira el aloe cuando esté listo.'],
-        ['mod-forja','Elige una receta en la impresora y fabrica un objeto. Reúne los materiales que indique la receta.','¡Muy bien! Has fabricado tu primer objeto. Ya puedes continuar por tu cuenta.'],
-        [null,'Gracias por dejarme acompañarte. Si necesitas ayuda, pulsa el signo de interrogación. ¡Nos vemos pronto!']
+        ['mod-agua','Espera la primera unidad de agua.','¡Perfecto! Ya tienes agua en la bolsa.'],
+        ['mod-forja','Selecciona la impresora entre las lámparas para consultar las recetas.','Aquí puedes ver los materiales de cada receta.'],
+        ['bag-toggle','Abre Bolsa (C) para revisar tus materiales.','Aquí se guardan los recursos que retiras.','bag-panel'],
+        null, // El antiguo paso 5 se omite sin cambiar las partidas guardadas.
+        ['equip-toggle','Abre Equipamiento (V) para revisar tu armadura.','Aquí también puedes consultar tus estadísticas.','equip-panel'],
+        ['mod-brote','Selecciona el invernadero de cuarzo. Vamos a cultivar dos brotes de aloe.'],
+        ['mod-brote','Pulsa RECOLECTAR en el invernadero. Necesitamos dos brotes de aloe.','El invernadero está produciendo aloe.'],
+        ['mod-brote','Espera a que estén listos los dos brotes de aloe.','¡Ya tienes los dos brotes de aloe en la bolsa!'],
+        ['mod-forja','Vuelve a la impresora. Con el agua y los dos brotes de aloe vamos a fabricar un Catalizador orgánico.','¡Fabricaste tu primer Catalizador orgánico!'],
+        [null,'¡Primer objeto listo! Ahora vamos a salir juntos. Acércate a la escotilla y haz clic para entrar.'],
+        [null,'Abre Bolsa (C). Te muestro cómo guardar lo que trajimos.'],
+        [null,'¡Botín a salvo! Ya puedes explorar por tu cuenta. Tengo que irme, pero volveré cuando haya una misión para ti. ¡Nos vemos pronto!']
     ];
     let confirmed,continueGuide,typed,letters;
-    let fullLine,craftStart,minimized,firstGuide,reducedMotion;
-    function craftFinished(stationId){
-        // La experiencia también acredita entregas directas o ya retiradas.
-        if(workshop.level>craftStart.level || workshop.xp>craftStart.xp) return true;
+    let fullLine,minimized,firstGuide,reducedMotion,notice;
+    function craftFinished(){
+        const result=Astra.recipes[firstRecipe].resultId;
         return Object.values(instances).some(o=>{
+            if(o.ownerId!==myId || o.defId!==result) return false;
             const loc=o.location;
-            return o.ownerId===myId && loc?.containerId===stationId && loc.craftDest &&
-                !loc.work?.pausedAt && (!loc.work || loc.work.end<=serverNow());
+            return loc?.type==='inventory' || (loc?.craftDest && !loc.work?.pausedAt &&
+                (!loc.work || loc.work.end<=serverNow()));
         });
     }
     function typeLine(node,text){
@@ -65,6 +73,30 @@ const Arrival=(()=>{
             m.location?.type==='world' && m.location.x===1 && m.location.z===9);
         return gate && worldItemMeshes[gate.id];
     }
+    function visitGuide(){
+        if(ui) return !film && index===guide.length ? 'skip' : 'wait';
+        return localStorage.getItem(key(myId))==='done' ? 'ready' : 'skip';
+    }
+    async function radioPortrait(){
+        const design=armorDesignById('Fenix');
+        const [ready]=await Promise.all([loadCharacterTemplate(),loadSuit(design)]);
+        if(!ready) return '';
+        // El retrato se dibuja una sola vez, sin añadir a Iria al refugio.
+        const stage=new THREE.Scene(),rig=survivor({},design);
+        try{
+            const light=new THREE.DirectionalLight(0xffddb1,1.55);
+            light.position.set(4,4,3);
+            const rim=new THREE.DirectionalLight(0x75ffe0,2);
+            rim.position.set(-2,2,-3);
+            stage.add(rig.root,light,rim,new THREE.HemisphereLight(0xe4fffb,0x76675b,1.45));
+            const center=new THREE.Box3().setFromObject(rig.headG).getCenter(new THREE.Vector3());
+            const lens=new THREE.OrthographicCamera(-.39,.39,.39,-.39,.01,12);
+            center.y-=.08;
+            lens.position.set(4,center.y+.28,1.2);
+            lens.lookAt(center);
+            return renderPortrait(stage,lens,216,216);
+        }finally{disposeActor({character:rig});}
+    }
     function canReplay(){
         return !film && gameReady && activeDungeonId===Dungeon.lobby(myId) && !Expedition.active &&
             !isStartScreenOpen() && !!entrance();
@@ -83,7 +115,9 @@ const Arrival=(()=>{
         // Los personajes que completaron la guía anterior ya no tienen una marca local.
         const previous=items['starter_'+id+'_astra-red-airlock']?.ownerId===id;
         const step=replaying?'story':localStorage.getItem(key(id)) || (previous?'companion':null);
-        if(!step) return;
+        if(!step || step==='done') return;
+        leaving=shot=null;
+        watchOnly=replaying && localStorage.getItem(key(id))==='done';
         minimized=false;
         restoreAt=0;
         firstGuide=!replaying && step!=='companion' && !localStorage.getItem(key(id)+':completed');
@@ -108,21 +142,30 @@ const Arrival=(()=>{
         ui.className='arrival-loading';
         film={loading:true};
         show(0);
-        const pending=film;
+        let pending=film;
         const suits=['Fenix','Boreal','Recluta'].map(armorDesignById);
+        if(typeof failedModels!=='undefined') failedModels.delete('monster-goleling');
         const ready=Promise.all([loadModelTemplate('monster-goleling'),...suits.map(loadSuit)]);
-        Promise.race([ready,new Promise(resolve=>setTimeout(resolve,15000))]).then(result=>{
+        if(typeof showGameLoading==='function'){
+            if(byId('game-loading').hidden) showGameLoading('Preparando la patrulla…');
+            gameLoadStep(93,'Preparando la patrulla de Iria y Gael…');
+        }
+        ready.then(result=>{
             if(film!==pending) return;
             if(!result?.[0] || suits.some(d=>!armorNode(d.id,'casco') || !armorNode(d.id,'torso')))
                 throw Error('No se pudieron cargar los modelos de la llegada.');
             const gate=entrance();
             if(!gate) throw Error('No se encontró la escotilla inicial.');
-            film=stage(result[0],suits,gate);
+            pending=film=stage(result[0],suits,gate);
             ui.className='arrival-film';
-            next.disabled=false;
+            ui.style.setProperty('--fade',reducedMotion?'0':'1');
+            gameLoadStep(100,'Patrulla lista. Entrando al desierto…');
+            show(0);
         }).catch(error=>{if(film===pending) fallback(error);});
+        return true;
     }
     function fallback(error){
+        hideGameLoading();
         console.warn('Prólogo interrumpido',error);
         if(!film) return finish();
         film.dispose?.();
@@ -153,11 +196,12 @@ const Arrival=(()=>{
         // No mostrar una frase nueva sobre el último fotograma de la anterior.
         bubble.style.visibility='hidden';
         next.hidden=index===2;
-        next.disabled=film.loading || index===2;
+        next.disabled=film.loading || index===2 || (i===0 && !reducedMotion);
         const line=story[i],personal=text=>text.replace('{nombre}',()=>myName);
         title.textContent=line[0];
         name.textContent=personal(line[1]);
         typeLine(caption,personal(line[2]));
+        if(reducedMotion) typeTick(fullLine.length);
         back.disabled=!i;
         skip.textContent='Saltar historia';
         next.textContent=i<story.length-1?'Siguiente':'Entrar';
@@ -173,6 +217,7 @@ const Arrival=(()=>{
         else teach();
     }
     function leaveFilm(){
+        if(typeof hideGameLoading==='function') hideGameLoading();
         film?.dispose?.();
         film=null;
         window.removeEventListener('keydown',keys,true);
@@ -180,6 +225,7 @@ const Arrival=(()=>{
         ui.style.removeProperty('--fade');
     }
     function teach(i=0){
+        if(watchOnly) return finish();
         leaveFilm();
         ui.className='arrival-guide';
         ui.hidden=true;
@@ -192,7 +238,14 @@ const Arrival=(()=>{
             bubble.title='Reanudar explicación';
         };
         continueGuide=bubble.querySelector('.guide-next');
-        continueGuide.onclick=()=>{if(energyLesson) resumeGuide();else if(confirmed) explain(index+1);};
+        continueGuide.onclick=()=>{if(energyLesson) resumeGuide();else if(confirmed){
+                if(index===farewellStep){
+                    localStorage.setItem(key(myId),'done');
+                    leaving={time:0};
+                    confirmed=false;
+                    bubble.hidden=true;
+                }else explain(index+1);
+            }};
         bubble.onclick=event=>{
             if(event.target!==bubble) return;
             minimized=false;
@@ -259,18 +312,28 @@ const Arrival=(()=>{
         bubble.classList.toggle('quiet',index===guide.length);
         continueGuide.hidden=!confirmed;
         continueGuide.textContent=index===guide.length-1?'Terminar':'Siguiente';
+        notice='';
         const step=guide[index];
         typeLine(bubble.querySelector('p'),step ? (confirmed && step[2]) || step[1] : '');
     }
     function explain(i){
-        index=Math.min(guide.length,Math.max(0,i));
+        index=i===5 ? 6 : Math.min(guide.length,Math.max(0,i));
         elapsed=0;
         const quiet=index===guide.length;
-        if(quiet){
+        if(index>=fieldStep){
             firstGuide=false;
             localStorage.setItem(key(myId)+':completed','1');
         }
-        if(guide[index]?.[0]==='floor-toggle'){
+        if(index===3 || index===10){
+            for(const id of ['bag-panel','floor-panel','equip-panel','container-panel','inspect-panel','recycler-panel'])
+                setWindowVisible(id,false);
+            syncMenuButtons();
+        }
+        if(index===6 || index===7){
+            setWindowVisible(index===6?'floor-panel':'equip-panel',false);
+            syncMenuButtons();
+        }
+        if(index===fieldStep || index===6){
             setWindowVisible('craft-panel',false);
             setWindowVisible('bag-panel',false);
             manualRecycleOpen=false;
@@ -278,15 +341,17 @@ const Arrival=(()=>{
         }
         localStorage.setItem(key(myId),quiet?'companion':'guide:'+index);
         highlightTarget();
-        bubble.classList.toggle('quiet',quiet);
-        if(index===10) craftStart={level:workshop.level,xp:workshop.xp};
-        confirmed=!quiet && !guide[index][2];
+        bubble.classList.toggle('quiet',quiet || minimized);
+        notice='';
+        confirmed=index===guide.length-1;
         continueGuide.hidden=!confirmed;
         continueGuide.textContent=index===guide.length-1?'Terminar':'Siguiente';
         typeLine(bubble.querySelector('p'),quiet?'':guide[index][1]);
-        bubble.title=quiet?'Pedir ayuda a Iria':'';
+        bubble.title=minimized?'Reanudar explicación':quiet?'Pedir ayuda a Iria':'';
     }
     function finish(){
+        if(leaving?.passage) Expedition.releaseVisit(leaving.passage);
+        leaving=shot=null;
         highlightTarget();
         energyLesson=false;
         leaveFilm();
@@ -296,7 +361,7 @@ const Arrival=(()=>{
             disposeActor(iria);
             iria=null;
         }
-        document.body.classList.remove('iria-speaking');
+        document.body.classList.remove('iria-speaking','iria-printing');
         ui.remove();
         ui=null;
     }
@@ -311,63 +376,342 @@ const Arrival=(()=>{
         if(Math.hypot(goal.x-guide.x,goal.z-guide.z)<.12 && !blockedByHitbox(guide.x,guide.z,.32)) return guide;
         return npcNextStep(guide,goal.x,goal.z,dt*.85,.32);
     }
+    function sayOnce(text,reopen=false){
+        if(notice===text) return;
+        notice=text;
+        if(reopen){
+            minimized=false;
+            bubble.classList.toggle('quiet',false);
+            bubble.title='';
+        }
+        typeLine(bubble.querySelector('p'),text);
+    }
+
+    function completeStep(){
+        confirmed=true;
+        highlightTarget();
+        continueGuide.hidden=false;
+        sayOnce(guide[index][2],true);
+    }
+
+    // El progreso depende del inventario y de la máquina, incluso con el diálogo minimizado.
+    function resourceStep(machine,selected,base){
+        const water=base===0;
+        const need=water?1:2;
+        const have=craftBagCounts().get(machine.collectInto)||0;
+        const stored=Astra.stock(machine.location,serverNow());
+        const running=!machine.location.idle;
+        const collect=selected?byId('collect-item'):undefined;
+        if(have>=need){
+            if(index!==base+2) explain(base+2);
+            completeStep();
+            return;
+        }
+        if(stored>0 && have+stored>=need){
+            if(index!==base+2) explain(base+2);
+            sayOnce(water?'¡Ya hay agua! Pulsa RETIRAR. El condensador puede seguir funcionando.':
+                '¡El aloe está listo! Pulsa RETIRAR para guardarlo en la bolsa.',true);
+            highlightTarget(machine.id,collect);
+            return;
+        }
+        if(running){
+            highlightTarget();
+            if(index===base) explain(base+1);
+            if(index===base+1 && water){
+                if(!confirmed) completeStep();
+            }else{
+                if(index!==base+2) explain(base+2);
+                if(machine.location.pausedAt) {
+                    sayOnce('La máquina está en pausa. Reanúdala para seguir.');
+                    highlightTarget(machine.id,collect);
+                }else if(!water){
+                    sayOnce(have+stored===1?'Ya hay un brote. Espera el segundo para poder fabricar.':guide[index][1]);
+                }
+            }
+            return;
+        }
+        if(selected && index===base) explain(base+1);
+        if(index===base+2 || confirmed) explain(base+1);
+        highlightTarget(machine.id,index===base?undefined:collect);
+    }
+
+    function trackStep(){
+        if(index>=fieldStep || (confirmed && index!==1)) return;
+        const [target,,,panel]=guide[index];
+        if(panel){
+            const button=byId(target);
+            if(!byId(panel).hidden) completeStep();
+            else highlightTarget(undefined,button.offsetWidth?button:byId('mobile-menu'));
+            return;
+        }
+        const machine=Object.values(items).find(m=>m.ownerId===myId && m.defId==='astra-'+target && m.location?.type==='world');
+        if(!machine){
+            highlightTarget();
+            sayOnce('Para seguir, vuelve a instalar la máquina en tu refugio.');
+            return;
+        }
+        const controls=byId('world-item-controls');
+        const selected=!controls.hidden && controls.controlId===machine.id;
+        if(target==='mod-agua' || target==='mod-brote'){
+            resourceStep(machine,selected,target==='mod-agua'?0:7);
+            return;
+        }
+        const open=!byId('craft-panel').hidden;
+        if(index===10 && craftFinished()){
+            minimized=false;
+            explain(fieldStep);
+            return;
+        }
+        if(index===3 && open){
+            completeStep();
+            return;
+        }
+        if(index===10 && open){
+            const printing=Object.values(instances).some(o=>o.ownerId===myId && o.location?.work?.recipeId===firstRecipe);
+            sayOnce(printing?'La impresora está trabajando. Espera a que termine.':
+                'Elige Catalizador orgánico y pulsa FABRICAR. Necesitas una unidad de agua y dos brotes de aloe.');
+            highlightTarget(undefined,printing?undefined:byId('craft-submit'));
+        }else{
+            if(index===10) sayOnce(guide[index][1]);
+            highlightTarget(machine.id);
+        }
+    }
+
+    const fieldStep=11,storeStep=12,farewellStep=13;
+    let shot,leaving,fieldLens,watchOnly;
+    function fieldReady(){
+        return !!(ui && iria && !film && index===fieldStep && activeDungeonId===Dungeon.lobby(myId));
+    }
+    function backWithLoot(){
+        if(!fieldReady()) return;
+        iria.impact=0;
+        minimized=false;
+        explain(storeStep);
+    }
+    function hatch(){
+        return Object.values(items).find(m=>m.ownerId===myId && m.utility==='airlock' && m.location?.type==='world');
+    }
+    function atHome(dt){
+        if(leaving){
+            leaving.time+=dt;
+            const now=serverNow();
+            if(leaving.passage){
+                const t=leaving.passage;
+                if(Expedition.passage(t,now,p=>{
+                    walk(iria,p.x,p.z,Math.atan2(t.home.z-t.exit.z,t.exit.x-t.home.x),dt);
+                    iria.mesh.position.y=.15;
+                })) finish();
+                return;
+            }
+            const gate=Expedition.visitorGates()[0];
+            const point=gate?.home || iria.home;
+            const next=npcNextStep(iria,point.x,point.z,dt*2.7,.32);
+            walk(iria,next.x,next.z,Math.atan2(next.z-point.z,point.x-next.x),dt);
+            iria.mesh.position.y=terrainHeightAt(next.x,next.z);
+            if(gap(point,next)<.3 || leaving.time>7){
+                if(gate && gap(point,next)<.3) leaving.passage=Expedition.beginVisit(gate,'Iria',false,now);
+                else finish();
+            }
+            return;
+        }
+        if(index===fieldStep && !Expedition.cargoCount){
+            const gate=hatch();
+            highlightTarget(gate?.id);
+            sayOnce(gate?guide[fieldStep][1]:'Instala una escotilla en el borde del refugio para que podamos salir.',true);
+        }else if(index!==farewellStep){
+            if(Expedition.cargoCount===0 && !tradingNow){
+                minimized=false;
+                explain(farewellStep);
+            }else{
+                const bag=byId('bag-panel');
+                const slot=byId('expedition-slots').firstElementChild;
+                highlightTarget(undefined,bag.hidden?byId('bag-toggle'):slot);
+                sayOnce(bag.hidden?'Abre Bolsa (C). Te muestro cómo guardar lo que trajimos.':
+                    'En EXPEDICIÓN, haz clic en cada objeto para pasarlo a tu bolsa.',true);
+            }
+        }
+    }
+    const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    function desertStep(from,goal,step,stop){
+        const d=gap(from,goal);
+        if(d<=stop) return from;
+        const stride=Math.min(step,d-stop);
+        return npcNextStep(from,goal.x,goal.z,stride,.31,[]);
+    }
+    function defend(enemy,now){
+        const reach=gap(iria,enemy);
+        if(iria.impact && now>=iria.impact){
+            iria.impact=0;
+            if(iria.target===enemy.id && reach<1.65 && enemy.health>0 && !desertRockBlocks(iria,enemy.x,enemy.z,.1)){
+                const damage=Math.max(5,Math.round(enemy.maxHealth*.1));
+                damageEnemyById(enemy.id,damage,myId,{companion:true});
+            }
+        }
+        if(enemy.health>0 && reach<1.2 && now>=(iria.cooldown||0)){
+            iria.target=enemy.id;
+            iria.syncedPunch=now;
+            iria.syncedPunchDur=.56;
+            iria.syncedPunchSide=iria.syncedPunchSide==='R'?'L':'R';
+            iria.impact=now+245;
+            iria.cooldown=now+1350;
+        }
+    }
+    // Cámara independiente para no tocar el zoom ni el bloqueo de cámara del jugador.
+    function conversation(me,dx,dz,inside,progress){
+        if(reducedMotion) return;
+        const x=(me.x+iria.x)/2,z=(me.z+iria.z)/2,y=iria.mesh.position.y;
+        fieldLens??=new THREE.PerspectiveCamera(47,1,.025,1000);
+        const lens=shot=fieldLens;
+        lens.aspect=innerWidth/innerHeight;
+        lens.fov=inside?Math.min(112,Math.max(69,2*Math.atan(.78/lens.aspect)*180/Math.PI)):47;
+        lens.updateProjectionMatrix();
+        const distance=inside ? .79:Math.max(3.5,2.2/lens.aspect,gap(me,iria)*1.4);
+        const angle=Math.atan2(dz,dx)+(progress-.5)*(inside ? .16:.55);
+        lens.position.set(x+Math.cos(angle)*distance,y+(inside?1.06:2.1),z+Math.sin(angle)*distance);
+        lens.lookAt(x,y+(inside?1.09:.94),z);
+        lens.updateMatrixWorld();
+    }
+    function excursion(t,me,dt){
+        const now=serverNow(),lesson=t.lesson;
+        const dx=(t.exit.x-t.out.x)/2,dz=(t.exit.z-t.out.z)/2;
+        if(!t.outside){
+            highlightTarget();
+            const inside=now>=t.entered+Expedition.crossing && now<t.until;
+            const sign=t.returning?1:-1;
+            const along=inside ? .58:.48;
+            const x=me.x+sign*dx*along,z=me.z+sign*dz*along;
+            walk(iria,x,z,Math.atan2(z-me.z,me.x-x),dt);
+            iria.mesh.position.y=.15;
+            bubble.hidden=!inside || t.returning;
+            if(!bubble.hidden){
+                const u=(now-t.entered-Expedition.crossing)/(t.until-t.entered-Expedition.crossing);
+                sayOnce(u<.52?'La esclusa se despresuriza para que el aire contaminado no entre al refugio.':
+                    'Te acompañaré al exterior. Si algo se acerca, te cubro. ¡Peleamos juntos!',true);
+                conversation(me,dz,-dx,true,u);
+            }
+            return;
+        }
+        const enemy=enemies[t.enemyId];
+        const fighting=enemy?.health>0 && gap(enemy,me)<9;
+        const since=lesson.killedAt?(now-lesson.killedAt)/1000:-1;
+        const returning=lesson.retreat || t.cargo.includes(lesson.collected);
+        const chest=lesson.chest?.position;
+        let goal=me,stop=1.18,speed=4.4,button;
+        if(fighting && !lesson.retreat){
+            goal=enemy;stop=.85;
+            defend(enemy,now);
+            sayOnce('¡Un gólem! Atácalo conmigo. Sal de su área cuando prepare un golpe.',true);
+        }else if(returning){
+            if(fighting) defend(enemy,now);
+            const near=gap(me,t.out)<=2.6;
+            sayOnce(lesson.retreat?'¡Nos queda poco oxígeno! Regresemos ahora. Sigue la flecha hasta la escotilla.':
+                near?'Entra a la escotilla. Voy detrás de ti.':'¡Lo tenemos! Sígueme de regreso al refugio.',true);
+            if(gap(iria,me)<3.4){goal=t.exit;stop=.45;speed=2.55;}
+            else if(gap(iria,me)<5) goal=iria;
+        }else if(since<0){
+            sayOnce('Mantente cerca. Si aparece algo, te voy a proteger.',true);
+        }else if(since<8){
+            sayOnce(since<2.6?'¡Muy bien! Lo vencimos juntos.':
+                'Mira la barra de oxígeno. Se agota mientras estamos afuera. Te avisaré cuando sea hora de volver.',true);
+        }else if(chest){
+            const near=gap(me,chest)<=2.6;
+            if(t.viewing){
+                sayOnce('Pulsa Recoger todo para llevarte el botín.',true);
+                button=byId('salvage-all');
+            }else if(near){
+                sayOnce(lesson.chest.userData?.unlocked?'Vuelve a abrir la caja para retirar el botín.':'¡Aquí está! Pulsa Abrir caja.',true);
+                button=byId('expedition-action');
+            }else sayOnce('Encontré un cofre. ¡Sígueme!',true);
+            if(gap(iria,me)<3.4){goal=chest;stop=1.15;speed=2.55;}
+            else if(gap(iria,me)<5) goal=iria;
+        }else sayOnce('Caminemos un poco más para buscar un cofre.',true);
+        highlightTarget(undefined,button);
+        const pos=desertStep(iria,goal,speed*dt,stop);
+        const face=goal===iria?me:goal;
+        walk(iria,pos.x,pos.z,Math.atan2(pos.z-face.z,face.x-pos.x),dt);
+        iria.mesh.position.y=desertHeight(pos.x,pos.z);
+        if(!returning && since>=2.6 && since<8 && gap(iria,me)<4)
+            conversation(me,iria.z-me.z,me.x-iria.x,false,(since-2.6)/5.4);
+        bubble.hidden=false;
+    }
+
     function point(dt){
+        shot=null;
+        const trip=Expedition.guidedTrip;
         const me=players[myId];
-        ui.hidden=!iria || !me || isStartScreenOpen() || Expedition.active || byId('leave-dungeon').open || me.health<=0;
-        document.body.classList.toggle('iria-speaking',!ui.hidden && !minimized && index<guide.length);
+        ui.hidden=!iria || !me || isStartScreenOpen() || (Expedition.active && !trip) || byId('leave-dungeon').open || me.health<=0;
         if(!iria) return;
         iria.mesh.visible=!ui.hidden;
-        if(ui.hidden){highlightTarget();return;}
-        const step=guidePosition(iria,me,dt);
+        if(ui.hidden && leaving?.passage && serverNow()>=leaving.passage.ends) return finish();
+        if(ui.hidden){highlightTarget();document.body.classList.remove('iria-printing','iria-speaking');return;}
+        iria.expedition=iria.mesh.userData.desert=!!trip;
+        if(trip){
+            document.body.classList.remove('iria-printing');
+            excursion(trip,me,dt);
+            document.body.classList.toggle('iria-speaking',!minimized && !bubble.hidden);
+            bubble.classList.remove('beside','below');
+            if(trip.outside){
+                const lens=shot || camera;
+                lens.updateMatrixWorld();
+                const p=iria.mesh.position.clone();
+                p.y+=2.15;
+                p.project(lens);
+                const half=bubble.offsetWidth/2+6;
+                bubble.style.left=Math.max(half,Math.min(innerWidth-half,(1+p.x)*innerWidth/2))+'px';
+                bubble.style.top=Math.max(bubble.offsetHeight+8,Math.min(innerHeight-10,(1-p.y)*innerHeight/2-14))+'px';
+            }else{
+                bubble.style.left='50%';
+                bubble.style.top=Math.min(innerHeight-10,Math.max(bubble.offsetHeight+16,innerHeight*.29))+'px';
+            }
+            if(!minimized && !bubble.hidden) typeTick(dt);
+            return;
+        }
+        if(index>=fieldStep && index<guide.length){
+            if(!leaving && !hasFloorAt(iria.x,iria.z)){
+                const safe=nearestSafeNpcPoint(me,.32);
+                if(safe) walk(iria,safe.x,safe.z,0,dt);
+            }
+            atHome(dt);
+            if(leaving || !ui) return;
+        }else{
+            if(!minimized && energyPending) showEnergyLesson();
+            if(!energyLesson) trackStep();
+        }
+        document.body.classList.toggle('iria-speaking',!minimized && index<guide.length);
+        const step=index===fieldStep && gap(iria,me)>1.3 ?
+            npcNextStep(iria,me.x,me.z,dt*3.6,.32) :
+            index===fieldStep ? iria : guidePosition(iria,me,dt);
         walk(iria,step.x,step.z,Math.atan2(step.z-me.z,me.x-step.x),dt);
         iria.mesh.position.y=terrainHeightAt(iria.x,iria.z);
         camera.updateMatrixWorld();
         const p=iria.mesh.position.clone();
         p.y+=2.15;
         p.project(camera);
-        bubble.hidden=!!worldPlacement || !sight.visible(iria) || Math.abs(p.x)>1 || Math.abs(p.y)>1 || p.z>1;
-        if(bubble.hidden){highlightTarget();return;}
-        if(!minimized && energyPending) showEnergyLesson();
+        const printer=byId('craft-panel');
+        const beside=(!printer.hidden && guidingPrinter()) ||
+            (index>=fieldStep && index<=farewellStep && !byId('bag-panel').hidden);
+        bubble.hidden=!!worldPlacement || (!beside && (!sight.visible(iria) || Math.abs(p.x)>1 || Math.abs(p.y)>1 || p.z>1));
+        const panels=byId('inventory-panels');
+        const rect=beside && panels.getBoundingClientRect();
+        const side=beside && rect.right+310<innerWidth;
+        bubble.classList.toggle('beside',!!side);
+        bubble.classList.toggle('below',!!beside && !side);
+        document.body.classList.toggle('iria-printing',beside && !side);
+        if(bubble.hidden) return;
+        if(beside && !side){
+            const available=Math.max(90,innerHeight-rect.top-bubble.offsetHeight-34);
+            panels.style.setProperty('--iria-printer-height',available+'px');
+        }
         const half=bubble.offsetWidth/2+6;
-        bubble.style.left=Math.max(half,Math.min(innerWidth-half,(1+p.x)*innerWidth/2))+'px';
-        bubble.style.top=Math.max(bubble.offsetHeight+8,(1-p.y)*innerHeight/2-14)+'px';
-        if(minimized) return;
-        if(energyLesson){typeTick(dt);return;}
-        if(index===guide.length) return;
-        typeTick(dt);
-        if(!guide[index][0] || (confirmed && guide[index][2])) return;
-        const [target,,success,panel]=guide[index],button=byId(target);
-        let done=false;
-        if(button){
-            highlightTarget(undefined,button.offsetWidth?button:byId('mobile-menu'));
-            done=panel && !byId(panel).hidden;
-        }else{
-            const item=Object.values(items).find(m=>m.ownerId===myId && m.defId==='astra-'+target && m.location?.type==='world');
-            if(!item){
-                highlightTarget();
-                confirmed=true;
-                continueGuide.hidden=false;
-                return;
-            }
-            const controls=byId('world-item-controls');
-            const selected=!controls.hidden && controls.controlId===item.id;
-            if(index===1) done=!item.location.idle;
-            else if(index===2) done=Object.values(items).some(o=>o.ownerId===myId && o.defId===item.collectInto && o.location?.type==='inventory');
-            else if(index===3) done=!byId('craft-panel').hidden;
-            else if(index===10) done=craftFinished(item.id);
-            else done=selected;
-            highlightTarget(item.id,(index===1 || index===2) && selected?byId('collect-item'):undefined);
-        }
-        if(done && success){
-            confirmed=true;
-            highlightTarget();
-            continueGuide.hidden=false;
-            typeLine(bubble.querySelector('p'),success);
-            return;
-        }
+        const left=side?rect.right+12+half:beside?innerWidth/2:(1+p.x)*innerWidth/2;
+        const top=side?Math.min(innerHeight-14,rect.top+48+bubble.offsetHeight):beside?innerHeight-10:(1-p.y)*innerHeight/2-14;
+        bubble.style.left=Math.max(half,Math.min(innerWidth-half,left))+'px';
+        bubble.style.top=Math.max(bubble.offsetHeight+8,top)+'px';
+        if(!minimized && (energyLesson || index<guide.length)) typeTick(dt);
     }
     let restoreAt=0;
     function updateGuide(dt){
+        shot=null;
         if(!ui || film) return;
         if(!firstGuide && restoreAt!==Infinity && activeDungeonId===Dungeon.lobby(myId)){
             const now=serverNow();
@@ -382,7 +726,12 @@ const Arrival=(()=>{
             if(film.loading) return true;
             if(!manual) elapsed+=dt;
             const delta=manual?0:dt;
-            typeTick(delta);
+            const opening=index===0 && !reducedMotion && elapsed<openingSeconds;
+            if(index===0){
+                next.disabled=opening;
+                ui.style.setProperty('--fade',opening?String(Math.max(0,1-elapsed/1.35)):'0');
+            }
+            if(!opening) typeTick(index===0 && !reducedMotion?Math.min(delta,elapsed-openingSeconds):delta);
             if(index===2){
                 const crossing=transit()/1000,seconds=elapsed-1;
                 if(seconds<0) film.draw(1,elapsed<0?(fightApproach+elapsed)/5:1+elapsed,delta,true);
@@ -391,7 +740,11 @@ const Arrival=(()=>{
                 else show(3);
             }else{
                 const t=index===0?elapsed:index===3?1:Math.min(1,elapsed/story[index][3]);
-                film.draw(index,t,delta,false);
+                film.draw(index,t,delta,opening);
+                if(film.firstFrame){
+                    film.firstFrame=false;
+                    hideGameLoading();
+                }
             }
             return true;
         }catch(error){fallback(error);return false;}
@@ -399,7 +752,7 @@ const Arrival=(()=>{
     function actorFor(player,design,j){
         const character=survivor(player,design),mesh=new THREE.Group();
         mesh.add(character.root);
-        return {id:'arrival-'+j,mesh,character,runPhase:0,runAmp:0};
+        return {id:'arrival-'+j,npc:true,mesh,character,runPhase:0,runAmp:0};
     }
     function disposeActor({character:rig}){
         clearPlayerArmor(rig);
@@ -577,10 +930,17 @@ const Arrival=(()=>{
                 previous=i;
                 updatePlayerFlashes();
                 lens.aspect=innerWidth/innerHeight;
-                lens.fov=close?34:45;
+                const face=i===0 && silent?runningFace(t):-1;
+                lens.fov=face>=0?31:close?34:45;
                 lens.updateProjectionMatrix();
                 const actor=party[speaker??2],bubble=name.parentElement;
-                if(i===2){
+                if(face>=0){
+                    const runner=party[face].mesh.position;
+                    const side=face===1?1:-1;
+                    const distance=1.38/Math.min(1,lens.aspect);
+                    lens.position.set(runner.x+side*.35,runner.y+1.22,runner.z+distance);
+                    lens.lookAt(runner.x,runner.y+1.12,runner.z);
+                }else if(i===2){
                     // Desde el pasillo interior, mirando hacia la puerta.
                     lens.position.set(2.4,3.65,3.1);
                     lens.lookAt(1,.95,7.9);
@@ -652,7 +1012,7 @@ const Arrival=(()=>{
                 sand.exposure.value=exposure;
             }
         }
-        return {draw,dispose(){
+        return {draw,firstFrame:true,dispose(){
             if(previous===0) terrainAt(player);
             storm.children[0].material.dispose();
             storm.children[0].geometry.dispose();
@@ -664,5 +1024,11 @@ const Arrival=(()=>{
         return !!(firstGuide && ui && !film && index<guide.length &&
             activeDungeonId===Dungeon.lobby(myId) && !Expedition.active);
     }
-    return {register,start,render,canReplay,replay,updateGuide,powerLost,guided};
+    function guidingPrinter(){
+        return !!ui && !film && [3,4,10].includes(index);
+    }
+    function printerRecipe(){
+        return guidingPrinter() && index!==4 && !confirmed ? firstRecipe : null;
+    }
+    return {register,start,render,canReplay,replay,updateGuide,powerLost,guided,printerRecipe,guidingPrinter,fieldReady,backWithLoot,visitGuide,radioPortrait,get shot(){return shot;}};
 })();

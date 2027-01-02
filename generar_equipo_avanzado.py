@@ -166,20 +166,23 @@ def melee(n):
     plate(frame,.015,-.197,.07,.056,.082,.038)
     size=.182+n*.009
     if n%3==1:
-        bead(panel,.059,-.224,.136,size,size,.052)
-        for j in range(16):
-            a=j*pi/8
-            bead(edge,.059+size*cos(a),-.224+size*sin(a),.144,.04,.04,.026)
+        # Escudo de cometa con contorno biselado y dos placas de protección.
+        for color,scale,z,depth in [(edge,1,.128,.035),(frame,.91,.164,.018),(panel,.81,.184,.012)]:
+            profile=[(-1.33,.05),(-.64,.79),(.46,1),(.84,.78),(1,.4)]
+            form(color,[(-.205+y*size*scale,w*size*scale,depth) for y,w in profile],.053,z,8,.35)
+        for side in [-1,1]:
+            plate(edge,.053+side*size*.54,-.17,.202,.012,.092,.009)
+            for k in range(1+n//3):
+                plate(glow,.053+side*size*.54,-.108-k*.038,.214,.016,.007,.005)
     else:
         form(panel,[(-.27-size,.022,.028),(-.225,size,.036),(-.103,size,.036),(.023,size*(1 if n%3 else .62),.032)],.053,.142,8,.4)
         for sign in [-1,1]:
             plate(edge,.053+sign*size*.9,-.14,.171,.017,.165,.014)
             if n>4:spike(edge,.053+sign*size*.73,0,.14,.028,.143)
     begin('holo')
-    bead(glow,.051,-.206,.209,.049,.059,.021)
-    for j in range(n+2):
-        a=2*pi*j/(n+2)
-        bead(edge,.051+.103*cos(a),-.206+.103*sin(a),.203,.018,.021,.012)
+    # Insignia en relieve con un núcleo de luz vertical.
+    form(edge,[(-.367,.005,.008),(-.19,.062,.018),(-.074,.032,.012)],.053,.218,6)
+    form(glow,[(-.31,.003,.005),(-.188,.025,.01),(-.103,.011,.005)],.053,.235,6)
 
 def cannon(n):
     begin('arma')

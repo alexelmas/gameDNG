@@ -3,7 +3,7 @@ const Visitors=(()=>{
     const people=[
         ['Vega','Cosmos','Suministros',['Acabo de aterrizar. ¿Te queda agua?','Las nubes de polvo se ven hasta desde órbita.']],
         ['Bruno','Bastion','Armaduras',['Traje equipo de tu talla.','Este maletín pesa más que yo.']],
-        ['Tano','Cobre','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por acá!']],
+        ['Tano','Cobre','Armas',['Con un poco de mena arreglo casi cualquier cosa.','¡Qué bien vendría un taller por aquí!']],
         ['Alba','Junco','Cultivos',['Las plantas también necesitan descansar.','Tengo semillas que sobrevivieron a la tormenta.']],
         ['Luz','Eclipse','Compras',['Busco repuestos para el viaje.','¿Te sobran piezas? Pago en créditos.']]
     ];
@@ -15,14 +15,14 @@ const Visitors=(()=>{
         return r;
     }
     const routes=[
-        [['Reserva de oxígeno','agua','filtro'],['Baliza de emergencia','celda','lente'],['Botiquín orbital','brote','valvula']],
-        [['Blindaje de prueba','mena','placa'],['Visor nocturno','lente','chip'],['Arnés reforzado','resina','fibra']],
-        [['Generador averiado','mena','bobina'],['Grúa del taller','servo','placa'],['Red de emergencia','chip','celda']],
-        [['Riego por goteo','agua','resina'],['Semillero','brote','agua'],['Invernadero sellado','resina','brote']],
-        [['Radio de campaña','bobina','chip'],['Mapa de las dunas','fibra','lente'],['Motor de regreso','nucleo','servo']]
+        [['Reserva de oxígeno','agua','filtro'],['Baliza de emergencia','celda','lente'],['Botiquín orbital','brote','valvula'],['Cisternas de reserva','agua','placa'],['Balizas de rescate','lente','bobina']],
+        [['Blindaje de prueba','mena','placa'],['Visor nocturno','lente','chip'],['Arnés reforzado','resina','fibra'],['Sellos del casco','filtro','resina'],['Guanteletes asistidos','servo','mena']],
+        [['Generador averiado','mena','bobina'],['Grúa del taller','servo','placa'],['Red de emergencia','chip','celda'],['Mira de precisión','lente','placa'],['Banco de calibración','nucleo','chip']],
+        [['Riego por goteo','agua','resina'],['Semillero','brote','agua'],['Invernadero sellado','resina','brote'],['Bomba de riego','valvula','celda'],['Cultivo hidropónico','agua','fibra']],
+        [['Radio de campaña','bobina','chip'],['Mapa de las dunas','fibra','lente'],['Motor de regreso','nucleo','servo'],['Refugio de campaña','fibra','placa'],['Purificador portátil','filtro','brote']]
     ];
-    function mission(index,done,level,points,defs){
-        const route=routes[index], [title,a,b]=route[done%route.length];
+    function mission(index,done,level,points,defs,offset=0){
+        const route=routes[index], [title,a,b]=route[(done+offset)%route.length];
         const difficulty=rank(points)+Math.floor(done/3)+Math.floor((level-1)/5);
         const need=[a,b].map((part,i)=>({
             id:'astra-'+part,qty:Math.min(40,(i?1:2)+Math.floor(difficulty/(i?3:2))+
@@ -105,18 +105,121 @@ if(typeof document!=='undefined') (()=>{
         const el=document.createElement(tag);el.className=cls;parent.append(el);return el;
     };
     const input=make('input','room-chat'),clock=make('div','visit-clock',document.getElementById('status-stack')),shop=make('section','visit-shop');
+    const actions=make('div','visit-actions',shop),content=make('div','visit-content',shop);
     const remaining=make('div','visit-clock visit-remaining',document.getElementById('status-stack'));
     const journal=make('details','visit-journal',document.getElementById('status-stack'));
     const summary=make('summary','',journal);
     const activeList=make('div','visit-clock',journal);
     journal.open=false;
     input.hidden=clock.hidden=remaining.hidden=shop.hidden=journal.hidden=true;
-    input.maxLength=120;input.placeholder='Mensaje a la sala · Enter para enviar';
+    input.maxLength=1008;input.placeholder='Mensaje a la sala · Enter para enviar';
     input.autocomplete='off';
     const bubbles=new Map(),point=new THREE.Vector3();
     const guests=new Map();
     let hovered=null,visitorRing=null,layout='';
     let room='',chat,selected,plans,key,previous=0,second=0,lastSent=0;
+    let intro,radioKey,announced;
+    function closeIntro(){
+        if(!intro) return;
+        intro.panel.remove();
+        intro.root.parent?.remove(intro.root);
+        intro.actor.dispose();
+        intro=null;
+    }
+    let supplyGuideDue=false;
+    globalThis.recordSupplyTrip=()=>{
+        if(!plans || activeDungeonId!==Dungeon.lobby(myId)) return;
+        const countKey=key+'.unprepared';
+        if(localStorage.getItem(key+'.supplies')==='done') return;
+        const bag=getZoneItems('bag');
+        if(Object.values(consumableBar).some(slot=>slot?.defId && bag.some(it=>it.defId===slot.defId && isInventoryBagItem(it,myId)))) return;
+        const count=Math.min(3,1+(Number(localStorage.getItem(countKey))||0));
+        localStorage.setItem(countKey,String(count));
+        supplyGuideDue=count===3;
+    };
+    function startIntro(me,supplies=false){
+        const safe=nearestSafeNpcPoint({x:me.x+1.6,z:me.z+1},.32);
+        if(!safe) return;
+        const actor=visitorActor('Fenix');
+        if(!actor) return;
+        const root=actor.root;
+        root.position.set(safe.x,terrainHeightAt(safe.x,safe.z),safe.z);
+        scene.add(root);
+        const progressKey=supplies?key+'.supplies':radioKey;
+        const messages=supplies?[
+            'Ya saliste tres veces sin consumibles listos. Antes de salir, abre la mochila y busca una cápsula, oxígeno o un filtro.',
+            'Abre el candado de la barra inferior y arrastra el consumible desde la mochila hasta una casilla de consumibles.',
+            'Haz clic en esa casilla. Cuando diga TECLA, pulsa una tecla libre para asignarla.',
+            'Cierra el candado. Usa el consumible con esa tecla o con un clic en la casilla. Antes de salir, comprueba que te queden unidades.'
+        ]:[
+            'Pronto llegarán visitantes al refugio. Quienes tengan un signo de exclamación amarillo te pedirán materiales.',
+            'Habla con ellos y pulsa «Aceptar misión». Sigue el encargo en Misiones y vuelve con los materiales para entregarlos.',
+            'Recibirás créditos, reputación y experiencia si aún puedes subir de nivel. Algunos encargos también dan armas o armaduras.',
+            'Las entregas y las compras mejoran tu reputación con cada visitante. Así podrás acceder a nuevas y mejores ofertas. ¡Hasta pronto!'
+        ];
+        const panel=make('div','visit-intro');
+        const button=make('button','quest-marker',panel);
+        button.textContent='!';
+        button.setAttribute('aria-label','Hablar con Iria');
+        const bubble=make('div','room-bubble',panel);
+        make('strong','',bubble).textContent='Iria';
+        const line=make('p','',bubble);
+        const next=make('button','',bubble);
+        let page=Math.min(messages.length,Number(localStorage.getItem(progressKey))||(supplies?1:0));
+        intro={root,actor,panel,button,supplies};
+        function show(){
+            button.hidden=page>0;
+            bubble.hidden=!page;
+            line.textContent=messages[page-1]||'';
+            next.textContent=page===messages.length?'Entendido':'Siguiente';
+        }
+        button.onclick=next.onclick=()=>{
+            if(intro?.panel!==panel || panel.hidden) return;
+            if(page<messages.length){
+                localStorage.setItem(progressKey,String(++page));
+                show();
+                return;
+            }
+            localStorage.setItem(progressKey,'done');
+            if(supplies){
+                supplyGuideDue=false;
+                closeIntro();
+                return;
+            }
+            announced=true;
+            closeIntro();
+            Visitors.spread(plans,serverNow()+3000);
+            save();
+            second=0;
+        };
+        show();
+        globalThis.gameAudio?.play('ready');
+    }
+    function waitForIntro(me,now){
+        if(announced) return false;
+        const stage=Arrival.visitGuide();
+        if(stage==='skip' || Object.keys(visitorMissions).length || Object.keys(visitorReputation).length){
+            closeIntro();
+            announced=true;
+            return false;
+        }
+        if(!intro && stage==='ready' && !Expedition.active && me.health>0 && plans.some(plan=>plan.at<=now+30000) && Expedition.visitorGates().length) startIntro(me);
+        return true;
+    }
+    function drawIntro(me,dt){
+        const {root,actor,panel}=intro;
+        const p=root.position;
+        root.visible=(intro.supplies || Arrival.visitGuide()==='ready') && !Expedition.active && me.health>0;
+        panel.hidden=!root.visible || !!document.querySelector('dialog[open]');
+        if(panel.hidden) return;
+        root.rotation.y=Math.atan2(me.x-p.x,me.z-p.z);
+        actor.play('Idle',dt);
+        point.set(p.x,p.y+1.7,p.z).project(camera);
+        panel.hidden=Math.abs(point.z)>1 || Math.abs(point.x)>1 || Math.abs(point.y)>1 || !!(sight && !sight.visible(p));
+        const half=panel.offsetWidth/2+8;
+        panel.style.left=Math.max(half,Math.min(innerWidth-half,(point.x+1)*innerWidth/2))+'px';
+        panel.style.top=Math.max(panel.offsetHeight+8,(1-point.y)*innerHeight/2)+'px';
+    }
     function say(id,text,at){
         if(typeof text!=='string' || !Number.isFinite(at) || Math.abs(serverNow()-at)>6000) return;
         const el=bubbles.get(id)?.el || make('div','room-bubble');
@@ -129,13 +232,24 @@ if(typeof document!=='undefined') (()=>{
     }
     function hideInput(){input.value='';input.hidden=true;input.blur();}
     window.addEventListener('keydown',e=>{
-        if(!room || e.isComposing) return;
+        if(!room || e.isComposing || intro?.panel.contains(e.target) || e.target.closest?.('#local-changes')) return;
         if(!input.hidden){
             e.stopImmediatePropagation();
             if(e.key==='Escape'){e.preventDefault();hideInput();}
             if(e.key!=='Enter' || e.repeat) return;
             e.preventDefault();
-            const text=input.value.trim(),at=serverNow();
+            const raw=input.value.trim();
+            if(/^\/change(?:\s|$)/i.test(raw)){
+                hideInput();
+                if(!isAdmin) return showToast('Solo para administradores.');
+                LocalChanges.run(raw.slice(7).trim()).catch(error=>{
+                    showToast(error.message);
+                    if(room && isAdmin && input.hidden){input.value=raw;input.hidden=false;input.focus();}
+                });
+                return;
+            }
+            if(raw.length>120) return showToast('El mensaje de sala admite hasta 120 caracteres.');
+            const text=raw,at=serverNow();
             if(text && at-lastSent<850) return;
             hideInput();
             if(!text) return;
@@ -166,7 +280,7 @@ if(typeof document!=='undefined') (()=>{
     }
     function finish(v,expired=false){
         if(!guests.has(v.id)) return;
-        if(tradingNow && !expired) return showToast('Esperá a que termine el intercambio.');
+        if(tradingNow && !expired) return showToast('Espera a que termine el intercambio.');
         const now=serverNow();
         plans[v.index]=Visitors.schedule(now,v.index);
         Visitors.spread(plans,now);
@@ -178,10 +292,11 @@ if(typeof document!=='undefined') (()=>{
         v.next=v.talk=Infinity;
         delete npcPathCache[v.id];
         v.goal=null;
-        say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuidá esas plantas!','¡Hasta pronto!'][v.index],now);
+        say(v.id,expired?'Bueno, vendré la próxima. ¡Hasta pronto!':['¡Hasta la próxima!','¡Buen viaje!','Nos vemos en la próxima ronda.','¡Cuida esas plantas!','¡Hasta pronto!'][v.index],now);
         second=0;
     }
     function setRoom(id,now){
+        closeIntro();
         if(chat){chat.off('child_added',receive);chat.off('child_changed',receive);}
         chat=null;room=id;for(const v of guests.values()) leave(v);
         hideInput();clock.hidden=remaining.hidden=journal.hidden=true;
@@ -195,6 +310,11 @@ if(typeof document!=='undefined') (()=>{
         let saved;
         try{saved=JSON.parse(localStorage.getItem(key));}catch{}
         plans=Visitors.schedules(now,saved);
+        radioKey=key+'.radio';
+        supplyGuideDue=activeDungeonId===Dungeon.lobby(myId) && Number(localStorage.getItem(key+'.unprepared'))>=3 &&
+            localStorage.getItem(key+'.supplies')!=='done';
+        announced=typeof Arrival==='undefined' || activeDungeonId!==Dungeon.lobby(myId) ||
+            localStorage.getItem(radioKey)==='done' || plans.some(p=>p.until);
         save();
         second=0;
     }
@@ -227,7 +347,7 @@ if(typeof document!=='undefined') (()=>{
             if(stack) updates['instances/items/'+stack.id+'/stackCount']=(stack.stackCount||1)+1;
             else{
                 const slot=free??freeBagSlots(1)[0];
-                if(slot==null) return showToast('Necesitás espacio en la mochila.');
+                if(slot==null) return showToast('Necesitas espacio en la mochila.');
                 const made=makeCraftInstance(give,{type:'inventory'},slot,false);
                 updates['instances/items/'+made.id]=made.data;
             }
@@ -260,9 +380,9 @@ if(typeof document!=='undefined') (()=>{
     function missionCard(v,plan,points){
         const name=v.info[0],state=visitorMissions[name]||{},done=state.done||0;
         if(state.lastVisit===plan.at) return;
-        const task=state.active || Visitors.mission(v.index,done,players[myId].level||1,points,defs);
+        const task=state.active || Visitors.mission(v.index,done,players[myId].level||1,points,defs,state.offset);
         if(task.need.some(req=>!defs[req.id])) return;
-        const card=make('div','visit-mission',shop);
+        const card=make('div','visit-mission',content);
         make('strong','',card).textContent=(state.active?'En curso · ':'! Misión · ')+task.title;
         card.progress=make('span','',card);
         card.task=task;
@@ -273,17 +393,27 @@ if(typeof document!=='undefined') (()=>{
             prize.append(craftSquare(task.armor));
             make('span','',prize).textContent=defs[task.armor]?.name;
         }
-        const button=make('button','',card);
+        const decline=make('button','visit-decline',actions);
+        decline.textContent='No me interesa';
+        const button=make('button','visit-accept',actions);
         button.textContent=state.active?'Entregar materiales':'Aceptar misión';
-        button.onclick=()=>{
+        decline.onclick=()=>respond(true);
+        button.onclick=()=>respond(false);
+        function respond(reject){
             if(tradingNow || !playerReady || shop.hidden || selected!==v || v.leaving || plans?.[v.index]!==plan) return;
             const current=visitorMissions[name]||{};
             if((current.done||0)!==done || !!current.active!==!!state.active || current.lastVisit===plan.at) return openShop(v);
             const owner=myId,path='playerInventoryState/'+owner+'/',updates={};
-            const next=state.active?{done:done+1,lastVisit:plan.at}:{done,active:task};
+            // Una misión aceptada puede proceder de una versión con menos encargos.
+            const route=Visitors.routes[v.index];
+            const offered=route.findIndex(([title])=>title===task.title);
+            const offset=offered<0 ? (state.offset||0) : (offered+route.length-done%route.length)%route.length;
+            const deliver=!reject && !!state.active;
+            const next=reject?{done,lastVisit:plan.at,offset:(offset+1)%Visitors.routes[v.index].length}:
+                deliver?{done:done+1,offset,lastVisit:plan.at}:{done,offset,active:task};
             updates[path+'visitorMissions/'+name]=next;
             let reward;
-            if(state.active){
+            if(deliver){
                 if(!exchangeItems(updates,task.need,task.armor)) return;
                 reward=Dungeon.gainXp(players[owner],task.xp);
                 if(reward) Object.assign(updates,progressPatch(reward.next));
@@ -292,12 +422,14 @@ if(typeof document!=='undefined') (()=>{
             commitInventory(updates,()=>{
                 if(myId!==owner) return;
                 visitorMissions[name]=next;
-                if(state.active) visitorReputation[name]=updates[path+'visitorReputation/'+name];
+                if(deliver) visitorReputation[name]=updates[path+'visitorReputation/'+name];
                 second=0;
                 if(v===selected && !shop.hidden) openShop(v);
-                const paid=state.active?' · '+task.credits+' CR'+(reward?' · '+reward.gained+' XP':''):'';
-                showToast((state.active?'Misión completada':'Misión aceptada')+paid,'ready');
-            },'No se pudo guardar la misión.',state.active?-task.credits:0);
+                if(reject) return say(v.id,'Está bien. La próxima vez te traeré otro encargo.',serverNow());
+                const paid=deliver?' · '+task.credits+' CR'+(reward?' · '+reward.gained+' XP':''):'';
+                if(deliver) globalThis.gameAudio?.play('mission');
+                showToast((deliver?'Misión completada':'Misión aceptada')+paid,deliver?'mission':'ready');
+            },'No se pudo guardar la misión.',deliver?-task.credits:0);
         };
     }
     const readyMissions=new Set();
@@ -310,14 +442,14 @@ if(typeof document!=='undefined') (()=>{
             if(task.need.every(req=>availableCount(req.id,bag)>=req.qty)) readyMissions.add(name);
             active.push(name+' · '+task.title+'\n'+objective(task,bag));
         }
-        journal.hidden=!!globalThis.Expedition?.active || !active.length;
+        journal.hidden=!active.length;
         summary.textContent='Misiones · '+active.length;
         activeList.textContent='Misiones activas\n'+active.join('\n');
     }
     function refreshRequirements(){
         if(shop.hidden) return;
         const bag=getZoneItems('bag');
-        for(const btn of shop.children){
+        for(const btn of content.children){
             if(btn.task) btn.progress.textContent=objective(btn.task,bag);
             const o=btn.requirement;
             if(!o) continue;
@@ -325,12 +457,12 @@ if(typeof document!=='undefined') (()=>{
             // Mantener los slots accesibles al mouse aunque falten materiales.
             btn.setAttribute('aria-disabled',String(have<o.qty));
             btn.notice.hidden=have>=o.qty;
-            btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tenés '+defs[o.take].name;
+            btn.notice.textContent=have?'Te falta '+(o.qty-have)+' × '+defs[o.take].name:'No tienes '+defs[o.take].name;
         }
     }
     function openShop(v){
         selected=v;
-        shop.replaceChildren();shop.hidden=false;
+        actions.replaceChildren();content.replaceChildren();shop.hidden=false;
         const plan=plans[v.index];
         plan.until=serverNow()+Visitors.stay;
         second=0;
@@ -343,19 +475,20 @@ if(typeof document!=='undefined') (()=>{
         const rank=Visitors.rank(points);
         const offers=Visitors.stock(plan,plan.level,defs,Astra,points).filter(o=>
             !plan.sold.includes(o.give||o.take) && (!o.take||defs[o.take]) && (!o.give||defs[o.give]));
-        const close=make('button','visit-close',shop);close.textContent='×';close.onclick=()=>shop.hidden=true;
-        make('strong','',shop).textContent=v.info[0]+' · '+v.info[2];
-        make('span','visit-reputation',shop).textContent='Reputación · Nv '+(rank+1)+' · '+
+        const close=make('button','visit-close',actions);close.textContent='×';close.setAttribute('aria-label','Cerrar');close.onclick=()=>shop.hidden=true;
+        make('strong','',content).textContent=v.info[0]+' · '+v.info[2];
+        make('span','visit-reputation',content).textContent='Reputación · Nv '+(rank+1)+' · '+
             (points-Visitors.threshold(rank))+'/'+(Visitors.threshold(rank+1)-Visitors.threshold(rank))+' para subir';
+        make('small','visit-reputation',content).textContent='Compras e intercambios +1 · Misiones +2. Sube tu reputación para desbloquear nuevas y mejores ofertas.';
         missionCard(v,plan,points);
-        if(!offers.length) make('p','',shop).textContent='Ofertas agotadas.';
+        if(!offers.length) make('p','',content).textContent='Ofertas agotadas.';
         if(offers.length){
-            const headings=make('div','visit-headings',shop);
-            make('span','',headings).textContent='Entregás';
-            make('span','',headings).textContent='Recibís';
+            const headings=make('div','visit-headings',content);
+            make('span','',headings).textContent='Entregas';
+            make('span','',headings).textContent='Recibes';
         }
         for(const o of offers){
-            const btn=make('button','visit-offer',shop);
+            const btn=make('button','visit-offer',content);
             const side=(id,qty,credits)=>{
                 const block=make('span','visit-side',btn);
                 if(!id){block.textContent=credits+' CR';return;}
@@ -372,7 +505,7 @@ if(typeof document!=='undefined') (()=>{
             btn.onclick=()=>{if(!btn.notice || btn.notice.hidden) trade(v,o);};
         }
         refreshRequirements();
-        const end=make('button','visit-offer visit-end',shop);
+        const end=make('button','visit-end',actions);
         end.textContent='Finalizar';end.onclick=()=>finish(v);
     }
     // Cápsula de selección independiente de los huesos animados del GLB.
@@ -389,7 +522,7 @@ if(typeof document!=='undefined') (()=>{
         }
         return hit;
     }
-    globalThis.hoverVisitor=()=>{hovered=visitorUnderPointer();return !!hovered;};
+    globalThis.hoverVisitor=()=>{hovered=visitorUnderPointer();return hovered?.info[0] || false;};
     globalThis.clickVisitor=()=>{
         const hit=visitorUnderPointer();
         if(!hit) return false;
@@ -398,7 +531,7 @@ if(typeof document!=='undefined') (()=>{
     function spots(me,visitor){
         const places=[];
         const world=Object.values(items).filter(m=>m.location?.type==='world' && !m.location.picking);
-        const tech=world.filter(m=>Astra.machine(m));
+        const tech=world.filter(m=>m.utility!=='airlock' && Astra.machine(m));
         const spawns=world.filter(m=>m.npcId);
         const distance=(p,x,z)=>Math.hypot(p.location.x-x,p.location.z-z);
         for(const key of Object.keys(floorTiles)){
@@ -447,6 +580,8 @@ if(typeof document!=='undefined') (()=>{
             v.transit=Expedition.beginVisit(gate,v.info[0],false,now);
         }
     }
+    const aloneLines=['Por fin solo.','Qué silencio… Lo necesitaba.','Un rato de paz para mí.','Otra vez el refugio para mí solo.','Ahora sí puedo concentrarme.'];
+    let lastAlone=-1;
     function crossGate(v,now,dt){
         const t=v.transit,pos=v.root.position;
         const loc=items[t.id]?.location;
@@ -464,7 +599,15 @@ if(typeof document!=='undefined') (()=>{
         animateVisitor(v,x!==pos.x || z!==pos.z,dt);
         if(!done) return;
         v.transit=null;
-        if(!t.returning) return leave(v);
+        if(!t.returning){
+            leave(v);
+            if(!guests.size && !intro && !Expedition.active && players[myId]?.health>0 &&
+                !Object.values(items).some(m=>m.npcId && m.location?.type==='world' && !m.location.picking)){
+                lastAlone=(lastAlone+1+Math.floor(Math.random()*(aloneLines.length-(lastAlone<0?0:1))))%aloneLines.length;
+                say(myId,aloneLines[lastAlone],now);
+            }
+            return;
+        }
         const plan=plans[v.index];
         if(!plan.until){
             plan.until=now+Visitors.stay;
@@ -477,25 +620,31 @@ if(typeof document!=='undefined') (()=>{
     }
     function tour(v,me,now){
         const pos=v.root.position;
-        const places=spots(me,v);
+        const places=spots(me,v).filter(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>.6);
         const nearby=places.filter(p=>p.machine && p.near<=CELL_SIZE*1.3 && Math.hypot(p.x-pos.x,p.z-pos.z)<=CELL_SIZE*2 &&
             !npcLineBlocked(pos,p,.32));
-        const stop=nearby[Math.floor(Math.random()*nearby.length)] || places.find(p=>!npcLineBlocked(pos,p,.32) || npcPath(pos,p,.32)?.length);
+        const choices=nearby.length?nearby:places;
+        if(!choices.length){v.next=now+3000;return;}
+        const start=Math.floor(Math.random()*choices.length);
+        const stop=choices.slice(start).concat(choices.slice(0,start)).find(p=>!npcLineBlocked(pos,p,.32) || npcPath(pos,p,.32)?.length);
         v.next=now+30000+Math.random()*30000;
-        if(!stop) return;
+        if(!stop){v.next=now+3000;return;}
         v.machine=stop.machine?.id;
-        v.goal=null;
-        if(Math.hypot(stop.x-pos.x,stop.z-pos.z)>.3){
-            v.goal=stop;
-        }
+        v.goal=stop;
         delete npcPathCache[v.id];
     }
     function observation(m){
-        if(m.craftStation) return '¡Con esta impresora podría fabricar repuestos para mi nave!';
-        if(m.recycler) return 'Me vendría bien una recicladora así en el taller.';
-        if(m.battery) return 'Esta batería genera '+(1+(m.location.tier||0))+' de energía por segundo.';
-        if(m.renewable) return 'Mirá cómo funciona el módulo de '+(defs[m.collectInto]?.name||'recolección')+'…';
-        return 'Qué buena instalación. ¿Cómo conectaron '+m.name+'?';
+        if(m.craftStation) return 'Puedes cancelar una impresión en curso y recuperar los materiales. Deja espacio en la mochila.';
+        if(m.recycler) return 'La recicladora acepta lotes. Retira los materiales terminados para hacer sitio.';
+        if(m.battery) return 'Mejora la batería para generar más energía por segundo y mantener más máquinas en marcha.';
+        if(m.renewable) return 'Puedes retirar '+(defs[m.collectInto]?.name||'recursos')+' sin esperar a que se llenen los '+Astra.capacity+' espacios.';
+        if(m.boostTarget) return m.name+' acelera la producción. Colocar dos para la misma máquina no suma sus efectos.';
+        if(m.utility==='regulator') return 'Si falta energía, baja el consumo con el regulador. Tus máquinas tardarán más en terminar.';
+        if(m.utility==='relay') return 'Vincula recolectoras del mismo recurso para retirar la producción desde este controlador.';
+        if(m.utility==='restart') return 'El relé puede reanudar el trabajo tras un corte. Las máquinas que pausaste a mano seguirán detenidas.';
+        if(m.utility==='stabilizer') return 'Marca las prioridades del estabilizador antes de que la reserva baje al 20 %.';
+        if(m.containerSlots) return 'Guarda en '+m.name+' lo que no uses para liberar espacio en la mochila.';
+        return m.lore || 'Selecciona '+m.name+' para ver sus controles.';
     }
     function walk(v,me,now,dt){
         const pos=v.root.position;
@@ -546,11 +695,24 @@ if(typeof document!=='undefined') (()=>{
         animateVisitor(v,moving,dt);
     }
     function animateVisitor(v,moving,dt){
-        v.actor.play(moving?'Run':'Idle',dt);
+        v.actor.play(moving?'Walk':'Idle',dt);
     }
+    let lastPower=null;
     globalThis.updateSocial=now=>{
         const me=players[myId],id=playerReady && me && activeDungeonId && !isStartScreenOpen()?activeDungeonId+'/'+myId:'';
-        if(id!==room) setRoom(id,now);
+        if(id!==room){lastPower=null;setRoom(id,now);}
+        const powered=typeof shelterLightsOn==='function' && !Expedition.active ? shelterLightsOn() : null;
+        if(powered!==null && lastPower!==null && powered!==lastPower){
+            const lines=powered?['¡Volvió la luz!','¡Eso! ¡Tenemos energía!','¡Por fin! ¡Qué alegría!']:
+                ['¡Se cortó la luz!','¿Apagón? No veo nada.','¡Nos quedamos a oscuras!'];
+            let i=0;
+            for(const v of guests.values()){
+                if(v.transit || v.leaving) continue;
+                say(v.id,lines[i++%lines.length],now);
+                v.talk=Math.max(v.talk||0,now+6000);
+            }
+        }
+        lastPower=powered;
         if(!id) return;
         const dt=Math.min(.1,Math.max(0,now-previous)/1000);previous=now;
         if(now>=second){
@@ -571,25 +733,29 @@ if(typeof document!=='undefined') (()=>{
                 layout=current;
                 for(const v of guests.values()) if(!v.leaving) v.next=now;
             }
+            const waiting=waitForIntro(me,now);
+            if(supplyGuideDue && !waiting && !intro && !Expedition.active && me.health>0 && Arrival.visitGuide()!=='wait')
+                startIntro(me,true);
             for(const plan of [...plans].sort((a,b)=>a.at-b.at)){
                 const id='@'+plan.index,name=Visitors.people[plan.index][0];
-                if(now>=plan.at && !guests.has(id)) arrive(now,plan,id);
+                if(!waiting && now>=plan.at && !guests.has(id)) arrive(now,plan,id);
                 const v=guests.get(id);
                 if(v && !v.transit && !v.leaving && now>=plan.until && !(tradingNow && selected===v)) finish(v,true);
                 if(v?.transit) here.push(name+(v.leaving?' · Saliendo':' · Entrando')+' · '+duration(v.transit.ends-now));
                 else if(v?.leaving && v.retry && !v.goal) here.push(name+' · Esperando escotilla');
                 else if(v) here.push(name+(v.leaving?' · Despidiéndose':' · '+duration(plan.until-now)));
-                else rows.push(name+(plan.at>now?' · '+duration(plan.at-now):' · Esperando escotilla'));
+                else rows.push(name+(waiting && plan.at<=now?' · En espera':plan.at>now?' · '+duration(plan.at-now):' · Esperando escotilla'));
             }
-            clock.hidden=!!globalThis.Expedition?.active || !rows.length;
-            remaining.hidden=!!globalThis.Expedition?.active || !here.length;
+            clock.hidden=!rows.length;
+            remaining.hidden=!here.length;
             clock.textContent='Próximas visitas\n'+rows.join('\n');
             remaining.textContent='Tiempo de visita\n'+here.join('\n');
         }
+        if(intro) drawIntro(me,dt);
         for(const v of guests.values()){
             walk(v,me,now,dt);
             if(!guests.has(v.id)) continue;
-            if(v.transit){v.marker.hidden=true;continue;}
+            if(v.transit || Expedition.active){v.marker.hidden=true;continue;}
             const state=visitorMissions[v.info[0]],p=v.root.position;
             const ready=state?.active && readyMissions.has(v.info[0]);
             const offered=!state?.active && state?.lastVisit!==plans[v.index].at;
@@ -609,7 +775,7 @@ if(typeof document!=='undefined') (()=>{
             const p=guests.get(key)?.root.position||players[key];
             if(!p || now>=b.until){b.el.remove();bubbles.delete(key);continue;}
             point.set(p.x,(p.y||0)+(guests.has(key)?1.94:(p.healthBar?.sprite?.position.y??1.6)+.4),p.z).project(camera);
-            b.el.hidden=!!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
+            b.el.hidden=!!(Expedition.active && guests.has(key)) || !!(key!==myId && sight && !sight.visible(p)) || !!(players[key] && key!==myId && players[key].mesh?.visible===false) || point.z>1 || point.z< -1 || Math.abs(point.x)>1 || Math.abs(point.y)>1;
             b.el.style.left=(point.x+1)*innerWidth/2+'px';b.el.style.top=(1-point.y)*innerHeight/2+'px';
         }
     };

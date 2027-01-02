@@ -34,6 +34,7 @@
     <script src="impact.js"></script>
     <script src="motor.js"></script>
     <script src="music-list.js"></script>
+    <script src="power-fx.js"></script>
     <script src="audio.js"></script>
     <script src="production.js"></script>
     <script src="firebase-config.js"></script>
@@ -45,6 +46,7 @@
     <script src="expedition.js"></script>
     <script src="technology.js"></script>
     <script defer src="mobile.js"></script>
+    <script defer src="changes.js"></script>
     <script defer src="social.js"></script>
     <script src="auth.js"></script>
     <script src="friends.js"></script>
@@ -78,35 +80,23 @@
             background: rgba(0, 0, 0, 0.85);
             z-index: 200;
         }
+        #game-loading[hidden]{display:none}
         #game-loading {
-            position: fixed;
-            inset: 0;
-            z-index: 10000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: rgba(0, 0, 0, 0.9);
-            color: #ffffff;
-            font: 14px monospace;
-            letter-spacing: 1px;
+            position:fixed;inset:0;z-index:1000001;display:grid;place-items:center;
+            background:radial-gradient(ellipse at 50% 45%,#142238 0%,#070e19 46%,#030609 84%);
+            color:#f5f9ff;font:13px/1.5 system-ui,sans-serif;
         }
-        #game-loading .game-loading-card {
-            min-width: 220px;
-            padding: 22px 26px;
-            border: 1px solid var(--gold-dim);
-            background: #080808;
-            text-align: center;
-        }
-        #game-loading .game-loading-mark {
-            width: 26px;
-            height: 26px;
-            margin: 0 auto 12px;
-            border: 2px solid #444444;
-            border-top-color: var(--gold);
-            border-radius: 50%;
-            animation: game-loading-spin 0.8s linear infinite;
-        }
-        @keyframes game-loading-spin { to { transform: rotate(360deg); } }
+        .game-loading-card{width:min(410px,82vw);text-align:center}
+        .game-loading-card img{display:block;width:min(100%,46vh);margin:0 auto clamp(16px,5vh,42px);max-height:39dvh;object-fit:contain}
+        .game-loading-card header{display:flex;align-items:center;justify-content:space-between;font:bold 12px monospace;letter-spacing:2px}
+        #game-loading-percent{color:#81edff}
+        #game-loading progress{display:block;appearance:none;width:100%;height:6px;background:#273447;border:0;border-radius:6px;overflow:hidden;margin:12px 0 18px;accent-color:#81edff}
+        #game-loading progress::-webkit-progress-bar{background:#273447}
+        #game-loading progress::-webkit-progress-value{background:linear-gradient(90deg,#428ebf,#8ef6ff);transition:width .35s}
+        #game-loading progress::-moz-progress-bar{background:#81edff}
+        #game-loading-message{font-weight:600}
+        #game-loading-joke{margin-top:5px;color:#acbfd5;min-height:3em}
+
         #login-modal .modal-content {
             width: min(420px, 92vw);
             max-height: 90vh;
@@ -282,7 +272,7 @@
         /* Avisos dentro del juego (reemplazan a los alert del navegador). */
         #toast, #error-toast {
             position: fixed;
-            top: max(56px, env(safe-area-inset-top));
+            top: calc(max(56px, env(safe-area-inset-top)) + 50px);
             left: 50%;
             transform: translateX(-50%);
             background: #000000;
@@ -299,7 +289,7 @@
             text-overflow: ellipsis;
         }
         #error-toast {
-            top: max(16px, env(safe-area-inset-top));
+            top: calc(max(16px, env(safe-area-inset-top)) + 50px);
             bottom: auto;
             z-index: 10000;
             color: #ff5252;
@@ -810,7 +800,6 @@
         #tooltip.paired, #comparison-tooltip {width:min(220px,calc(50vw - 12px))}
         .tip-heading {font-weight:bold;color:#fff;font-size:14px;margin-bottom:5px}
         .tip-tag {font: bold 10px monospace;letter-spacing:1px;color:var(--signal);margin-bottom:6px}
-        .tip-cost {color:#ffd34e;font-weight:bold;margin-top:9px;padding-top:7px;border-top:1px solid #354247}
         #recycler-panel .slots {grid-template-columns:repeat(5,44px);margin:8px 0}
         #recycler-panel button, #recycle-timer {width:100%}
         #recycle-timer {margin-bottom:8px;accent-color:#ddd}
@@ -1094,7 +1083,7 @@
         <h2 id="feedback-title"></h2>
         <div id="feedback-list"></div>
         <form>
-            <textarea required maxlength="600" rows="3" aria-label="Mensaje público" placeholder="Mensaje público · Evitá incluir datos personales"></textarea>
+            <textarea required maxlength="600" rows="3" aria-label="Mensaje público" placeholder="Mensaje público · Evita incluir datos personales"></textarea>
             <button>Publicar</button>
             <span role="status"></span>
         </form>
@@ -1103,9 +1092,10 @@
     <div id="login-modal">
         <div class="modal-content welcome-content">
             <div id="welcome-tools">
+                <button id="welcome-motion" type="button" hidden>Reproducir animación</button>
                 <button type="button" data-feedback="bugs">Bugs</button>
                 <button type="button" data-feedback="ideas">Ideas</button>
-                <button id="settings-toggle" type="button" aria-controls="color-filter-panel" aria-expanded="false" aria-label="Configuración">
+                <button id="settings-toggle" hidden type="button" aria-controls="color-filter-panel" aria-expanded="false" aria-label="Configuración">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>
                     <span>Configuración</span>
                 </button>
@@ -1141,7 +1131,7 @@
                         <button type="button" id="auth-reset">Recuperar contraseña</button>
                         <button type="button" id="auth-verify">Reenviar verificación</button>
                     </div>
-                    <p style="font-size:12px;color:#ccc">¿Jugabas antes? Registrá el mismo correo con una contraseña nueva y verificalo para recuperar tus personajes.</p>
+                    <p style="font-size:12px;color:#ccc">¿Jugabas antes? Registra el mismo correo con una contraseña nueva y verifícalo para recuperar tus personajes.</p>
         
                         <div id="auth-status" role="status"></div>
                     </div>
@@ -1171,11 +1161,11 @@
                     <div id="welcome-storm" hidden></div>
                     <meter id="welcome-air" aria-label="Oxígeno" min="0" max="1" low=".22" high=".55" optimum="1" hidden></meter>
                     <div id="welcome-reward" hidden></div>
-                    <aside id="welcome-releases" aria-label="Notas de versión"></aside>
+                    <aside id="welcome-releases" aria-label="Notas de versión"><div id="release-list"></div></aside>
                     <div id="welcome-links" aria-label="Próximamente">
                         <button disabled>Donar · Próximamente</button>
                         <button disabled>Wiki</button>
-                        <button disabled>Envianos un correo</button>
+                        <button disabled>Envíanos un correo</button>
                     </div>
                     <div id="welcome-tip"><div id="welcome-armor" aria-label="Armaduras destacadas"></div><b>TIPS</b><span id="welcome-tip-text"></span></div>
                     <canvas id="welcome-sky"></canvas>
@@ -1230,8 +1220,11 @@
 
     <div id="game-loading" hidden role="status" aria-live="polite">
         <div class="game-loading-card">
-            <div class="game-loading-mark" aria-hidden="true"></div>
-            <div id="game-loading-message">Cargando...</div>
+            <img src="assets/logo.png" alt="PBE Dungeons">
+            <header><label for="game-loading-bar">CARGANDO</label><span id="game-loading-percent"></span></header>
+            <progress id="game-loading-bar" max="100" value="0"></progress>
+            <div id="game-loading-message"></div>
+            <div id="game-loading-joke" aria-live="off"></div>
         </div>
     </div>
 
@@ -1242,7 +1235,6 @@
         <button id="mobile-menu" aria-expanded="false">MENÚ</button>
         <div id="move-stick" aria-label="Movimiento"><i></i></div>
         <div id="top-buttons">
-            <button id="dashboard-toggle" hidden>MAZMORRAS</button>
             <button id="shop-toggle" hidden>TIENDA</button>
             <button id="bag-toggle">BOLSA</button>
             <button id="equip-toggle">EQUIPAMIENTO</button>
@@ -1274,7 +1266,6 @@
                 <div class="form-fields" id="display-fields">
                     <button id="fullscreen-toggle" type="button">Pantalla completa</button>
                     <button id="replay-arrival" type="button" hidden>Ver introducción</button>
-                    <label>Edificios <select id="building-trigger"><option value="click">Al hacer clic</option><option value="hover">Al pasar el mouse</option></select></label>
                     <label><input type="checkbox" id="show-fps" checked> Mostrar FPS durante la partida</label>
                     <div><label for="sound-volume">Volumen del juego</label> <input id="sound-volume" type="range" min="0" max="100" value="55"> <span id="sound-value">55%</span></div>
                     <div><label for="effects-volume">Efectos de sonido</label> <input id="effects-volume" type="range" min="0" max="100" value="100"> <span id="effects-value">100%</span></div>
@@ -1282,27 +1273,14 @@
                     <div><label for="music-volume">Música</label> <input id="music-volume" type="range" min="0" max="100" value="35"> <span id="music-value">35%</span></div>
                     <div><label for="zoom-speed">Sensibilidad del zoom</label> <input id="zoom-speed" type="range" min="25" max="200" step="5" value="100"> <span id="zoom-speed-v"></span></div>
                 </div>
-                <div class="window-title">AJUSTE DE COLOR</div>
-                <div class="form-fields" id="color-filter-fields">
-                    <div><label><input type="checkbox" id="filter-enabled" /> Activado</label></div>
-                    <div><label for="filter-sepia">C&aacute;lido:</label> <input type="range" id="filter-sepia" min="0" max="100" step="1" value="35" /> <span id="filter-sepia-v">35%</span></div>
-                    <div><label for="filter-saturate">Saturaci&oacute;n:</label> <input type="range" id="filter-saturate" min="0" max="200" step="1" value="82" /> <span id="filter-saturate-v">82%</span></div>
-                    <div><label for="filter-brightness">Brillo:</label> <input type="range" id="filter-brightness" min="50" max="150" step="1" value="104" /> <span id="filter-brightness-v">104%</span></div>
-                    <div><label for="filter-contrast">Contraste:</label> <input type="range" id="filter-contrast" min="50" max="150" step="1" value="96" /> <span id="filter-contrast-v">96%</span></div>
-                    <div><label for="filter-hue">Matiz:</label> <input type="range" id="filter-hue" min="-40" max="40" step="1" value="-5" /> <span id="filter-hue-v">-5&deg;</span></div>
-                </div>
                 <div class="window-title">CALIDAD VISUAL</div>
                 <div class="form-fields" id="visual-quality-fields">
                     <div><label for="visual-shadow-quality">Sombras:</label> <select id="visual-shadow-quality"><option value="low">Baja</option><option value="medium">Media</option><option value="high" selected>Alta</option></select></div>
                     <div><label for="render-scale">Resoluci&oacute;n:</label> <input type="range" id="render-scale" min="50" max="150" step="5" value="120" /> <span id="render-scale-v">120%</span></div>
+                    <small id="lighting-scope">Iluminación compartida con todos los jugadores</small>
                     <div><label for="visual-ambient">Luz ambiente:</label> <input type="range" id="visual-ambient" min="50" max="150" step="5" value="100" /> <span id="visual-ambient-v">100%</span></div>
-                    <div><label for="neon-color">Neón de esquina</label> <input type="color" id="neon-color" value="#31edff" /></div>
+                    <div><label for="machine-light">Luz de máquinas</label> <input type="range" id="machine-light" min="0" max="200" step="5" value="100" /> <span id="machine-light-v">100%</span></div>
                     <div><label for="neon-range">Alcance neón</label> <input type="range" id="neon-range" min="0" max="250" step="5" value="100" /> <span id="neon-range-v">100%</span></div>
-                </div>
-                <div id="color-filter-actions">
-                    <button id="filter-preset" type="button">DESIERTO</button>
-                    <button id="filter-off" type="button">SIN FILTRO</button>
-                    <button id="settings-reset" type="button">RESTABLECER</button>
                 </div>
             </div>
         </div>
@@ -1319,7 +1297,7 @@
             </div>
 
             <div id="balances"><output id="fps-counter" hidden></output><output id="coin-count" hidden></output><output id="energy-count"></output>
-                <button id="color-filter-toggle" type="button" title="Configuración" aria-label="Configuración" aria-controls="color-filter-panel" aria-expanded="false">
+                <button id="color-filter-toggle" hidden type="button" title="Configuración" aria-label="Configuración" aria-controls="color-filter-panel" aria-expanded="false">
                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
                         <path fill-rule="evenodd" d="M10 0h4l.6 3.3 1.8.8 2.8-2 2.8 2.8-2 2.8.8 1.8L24 10v4l-3.2.5-.8 1.8 2 2.8-2.8 2.8-2.8-2-1.8.8L14 24h-4l-.6-3.3-1.8-.8-2.8 2L2 19.1l2-2.8-.8-1.8L0 14v-4l3.2-.5L4 7.7 2 4.9l2.8-2.8 2.8 2 1.8-.8ZM16.5 12a4.5 4.5 0 1 0-9 0 4.5 4.5 0 1 0 9 0"/>
                     </svg>
@@ -1362,6 +1340,7 @@
                                 <span id="craft-job-state"></span>
                                 <progress id="craft-timer" aria-label="Progreso de impresión" hidden></progress>
                             </div>
+                            <button id="craft-cancel" type="button" aria-label="Cancelar impresión" title="Cancelar la impresión actual y recuperar los materiales">×</button>
                             <button id="craft-resume" hidden>REANUDAR</button>
                         </div>
                         <div id="print-ready" hidden>
@@ -1402,7 +1381,7 @@
                                     <path d="M12 2 15 8.5 22 9.3 16.8 14.2 18.2 21.4 12 17.8 5.8 21.4 7.2 14.2 2 9.3 9 8.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                                 </svg>
                             </button>
-                            <div class="recipe-heading"><div id="craft-selected-name">Elegí una receta</div><button id="craft-back" hidden>Volver</button></div>
+                            <div class="recipe-heading"><div id="craft-selected-name">Elige una receta</div><button id="craft-back" hidden>Volver</button></div>
                             <div class="craft-caption" id="craft-material-label">MATERIALES · MOCHILA + IMPRESORAS / NECESARIOS</div>
                             <div id="craft-ingredients"></div>
                             <div id="craft-result-row">
@@ -1422,8 +1401,11 @@
                 <div class="window" id="bag-panel" hidden>
                     <div class="window-title">MOCHILA</div>
                     <div class="slots" id="bag-window"></div>
+                    <div class="manual-actions">
                     <button id="manual-recycle" type="button" style="width:100%;margin-top:8px">RECICLAR A MANO</button>
+                    <button type="button" id="manual-recycle-cancel" hidden>Cancelar reciclaje</button>
                     <div id="manual-recycle-status" role="status" hidden></div>
+                    </div>
                 </div>
                 <div class="window" id="salvage-panel" hidden>
                     <div class="window-title">CAJA <button id="salvage-close" aria-label="Cerrar caja">×</button></div>
@@ -1613,7 +1595,7 @@
             </div>
 
             <div class="window" id="friends-panel" hidden>
-                <div class="window-title">AMIGOS</div>
+                <div class="window-title">AMIGOS <button id="dashboard-toggle" type="button" hidden>MAZMORRAS</button></div>
                 <form id="friend-search">
                     <input required maxlength="15" placeholder="Nombre exacto del personaje" aria-label="Nombre del personaje" autocomplete="off">
                     <button>Agregar</button>
@@ -1755,16 +1737,17 @@
                 <button type="button" id="leave-confirm">Sí</button>
             </div>
         </dialog>
+        <span id="world-hover-name" hidden></span>
         <div id="bottom-ui">
             <div id="loot-cards"><div id="loot-results"></div><div id="loot-queue"></div></div>
             <div id="bottom-panels">
                 <div id="player-info-panel">
-                    <details id="combat-history"><summary>DAÑO RECIBIDO</summary><div id="combat-log"></div></details>
                     <div id="skill-recharges"></div>
                     <div id="player-effects" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;"></div>
                     <div><span class="level">LVL <span id="player-level">1 · R0</span></span> <span id="player-tag"></span></div>
                     <div id="player-health-bar" class="plate-health-bar"><div id="player-health-fill" class="plate-health-fill"></div><span id="player-health-text" class="plate-health-text">100/100</span></div>
                     <div id="player-energy-bar" class="plate-energy-bar"><div id="player-energy-fill" class="plate-energy-fill"></div><span id="player-energy-text" class="plate-energy-text"></span></div>
+                    <details id="combat-history"><summary>DAÑO RECIBIDO</summary><div id="combat-log"></div></details>
                     
                 </div>
                 <div id="selected-info" class="window" hidden>
@@ -1815,6 +1798,11 @@
             <button data-mode="up" aria-label="Subir consumo">+</button>
         </div>
         <select id="restart-percent" aria-label="Carga para el autoencendido" title="Reanudar al alcanzar esta carga" hidden></select>
+        <div id="rgb-panel" hidden>
+            <label>Neones <input type="color" id="rgb-wall"></label>
+            <label>Lámparas <input type="color" id="rgb-lamp"></label>
+            <label><input type="checkbox" id="rgb-pulse"> Pulso suave</label>
+        </div>
         <button id="pause-machine" hidden>PAUSAR</button>
         <button id="upgrade-machine" hidden></button>
         <button id="collect-item" title="Recoger" hidden>RECOGER</button>
@@ -1840,7 +1828,7 @@
         const ROLE_DESCRIPTIONS = {
             tanque: 'Más vida y defensa; menos daño.',
             caster: 'Mucho más daño mágico; poca vida y defensa.',
-            healer: 'Resistente, con poco daño físico. La curación viene de las skills.'
+            healer: 'DPS mágico. Sus disparos le devuelven vida y Amparo lo cura y protege.'
         };
         const ROLE_STAT_FIELDS = [
             ['health', 'Vida', 1, 10000, 1],
@@ -1852,7 +1840,7 @@
         const DEFAULT_ROLE_STATS = {
             tanque: { health: 150, physicalDamage: 0, magicDamage: 0, physicalDefense: 20, magicDefense: 20 },
             caster: { health: 70, physicalDamage: 10, magicDamage: 40, physicalDefense: 0, magicDefense: 0 },
-            healer: { health: 120, physicalDamage: 5, magicDamage: 0, physicalDefense: 10, magicDefense: 15 }
+            healer: { health: 70, physicalDamage: 10, magicDamage: 40, physicalDefense: 0, magicDefense: 0 }
         };
         let ROLE_STATS = JSON.parse(JSON.stringify(DEFAULT_ROLE_STATS));
         let pendingRole = 'tanque';
@@ -2066,10 +2054,6 @@
         const mouseNdc = new THREE.Vector2();
         let freeCamera = false;
         let freeLookTarget = null;
-        let cameraMode = 'follow'; // follow | free | locked
-        let lockedCameraPos = null;
-        let lockedCameraQuat = null;
-        let lockedLookTarget = null;
         const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
         let aimCone = null;
         let enemyMeshes = {};
@@ -2104,13 +2088,7 @@
         let cameraZoom = MAX_CAMERA_DISTANCE_RATIO;
         let desertZoomBlend=0;
         let entryZoomElapsed = null;
-        const COLOR_FILTER_DEFAULTS = { enabled: false, sepia: 35, saturate: 82, brightness: 104, contrast: 96, hue: -5 };
-        let colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS);
-        try {
-            const savedFilter = JSON.parse(localStorage.getItem('reset_color_filter') || 'null');
-            if (savedFilter && typeof savedFilter === 'object') colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS, savedFilter);
-        } catch (error) {}
-        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'high', renderScale: 120, ambient: 100, neonColor:'#31edff', neonRange:100, zoomSpeed:100, buildingHover:false, fps:true, antialias:true };
+        const VISUAL_SETTINGS_DEFAULTS = { shadowQuality: 'high', renderScale: 120, ambient: 100, machineLight: 100, neonColor:'#31edff', neonRange:100, zoomSpeed:100, fps:true, antialias:true };
         const SHADOW_MAP_SIZES = { low: 512, medium: 1024, high: 2048 };
         let visualSettings = Object.assign({}, VISUAL_SETTINGS_DEFAULTS);
         try {
@@ -2119,7 +2097,6 @@
                 if (Object.prototype.hasOwnProperty.call(SHADOW_MAP_SIZES, savedVisualSettings.shadowQuality)) {
                     visualSettings.shadowQuality = savedVisualSettings.shadowQuality;
                 }
-                visualSettings.buildingHover = savedVisualSettings.buildingHover === true;
                 visualSettings.fps = savedVisualSettings.fps !== false;
                 visualSettings.antialias = savedVisualSettings.antialias !== false;
                 visualSettings.zoomSpeed = Math.max(25,Math.min(200,Number(savedVisualSettings.zoomSpeed)||100));
@@ -2127,41 +2104,38 @@
                 if(Number.isFinite(savedVisualSettings.neonRange)) visualSettings.neonRange=Math.max(0,Math.min(250,savedVisualSettings.neonRange));
                 const renderScale = Number(savedVisualSettings.renderScale);
                 if (Number.isFinite(renderScale)) visualSettings.renderScale = Math.max(50, Math.min(150, renderScale));
+                if(Number.isFinite(savedVisualSettings.machineLight)) visualSettings.machineLight=Math.max(0,Math.min(200,savedVisualSettings.machineLight));
                 const ambient = Number(savedVisualSettings.ambient);
                 if (Number.isFinite(ambient)) visualSettings.ambient = Math.max(50, Math.min(150, ambient));
             }
         } catch (error) {}
-        function applyColorFilter() {
-            if (renderer?.domElement) renderer.domElement.style.filter = colorFilter.enabled
-                ? 'sepia(' + colorFilter.sepia + '%) saturate(' + colorFilter.saturate + '%) brightness(' + colorFilter.brightness + '%) contrast(' + colorFilter.contrast + '%) hue-rotate(' + colorFilter.hue + 'deg)'
-                : '';
-            const enabledEl = document.getElementById('filter-enabled');
-            if (enabledEl) enabledEl.checked = !!colorFilter.enabled;
-            [['sepia', '%'], ['saturate', '%'], ['brightness', '%'], ['contrast', '%'], ['hue', '°']].forEach(([key, suffix]) => {
-                const input = document.getElementById('filter-' + key);
-                if (input) input.value = String(colorFilter[key]);
-                const label = document.getElementById('filter-' + key + '-v');
-                if (label) label.textContent = String(colorFilter[key]) + suffix;
-            });
+        let lastSceneFade=1;
+        function updateHelmetLight(light,actor,charge){
+            const head=actor?.character?.headG;
+            const on=head && actor.health>0 && charge<.4 && !Expedition.active;
+            light.intensity=on?2.6:0;
+            if(!on) return;
+            // El rig mira hacia +X. El haz sigue el casco, incluso al apuntar.
+            head.localToWorld(light.position.set(.24,.17,0));
+            head.localToWorld(light.target.position.set(4,-1.6,0));
+            light.target.updateMatrixWorld();
         }
-        function saveColorFilter() {
-            try { localStorage.setItem('reset_color_filter', JSON.stringify(colorFilter)); } catch (error) {}
-            applyColorFilter();
+        function updateAmbientLight() {
+            const ambient=shelterAmbient();
+            const level=visualSettings.ambient/100*ambient;
+            if(mainDirectionalLight) mainDirectionalLight.intensity=.9*ambient;
+            sight?.setAmbient(ambient);
+            if(scene?.background?.isColor) scene.background.setHex(0x562f26).multiplyScalar(ambient);
+            // El fundido se aplica solo al lienzo 3D, por encima de cualquier material emisivo.
+            const fade=shelterFade(performance.now());
+            if(renderer && fade!==lastSceneFade){
+                renderer.domElement.style.filter=fade===1?'':' brightness('+fade+')';
+                lastSceneFade=fade;
+            }
+            if(ambientLightRef) ambientLightRef.intensity=.55*level;
+            if(hemisphereLightRef) hemisphereLightRef.intensity=.5*level;
         }
-        function readColorFilterFromUI() {
-            const num = (id, fallback) => {
-                const el = document.getElementById(id);
-                const v = el ? Number(el.value) : NaN;
-                return Number.isFinite(v) ? v : fallback;
-            };
-            colorFilter.enabled = !!(document.getElementById('filter-enabled') || {}).checked;
-            colorFilter.sepia = num('filter-sepia', colorFilter.sepia);
-            colorFilter.saturate = num('filter-saturate', colorFilter.saturate);
-            colorFilter.brightness = num('filter-brightness', colorFilter.brightness);
-            colorFilter.contrast = num('filter-contrast', colorFilter.contrast);
-            colorFilter.hue = num('filter-hue', colorFilter.hue);
-            saveColorFilter();
-        }
+
         function applyVisualSettings() {
             const shadowSize = SHADOW_MAP_SIZES[visualSettings.shadowQuality] || SHADOW_MAP_SIZES.medium;
             if (mainDirectionalLight && mainDirectionalLight.shadow) {
@@ -2178,16 +2152,13 @@
                 const pixelRatio = deviceRatio * visualSettings.renderScale / 100;
                 if (Math.abs(renderer.getPixelRatio() - pixelRatio) > 0.001) renderer.setPixelRatio(pixelRatio);
             }
-            if (ambientLightRef) ambientLightRef.intensity = 0.55 * visualSettings.ambient / 100;
-            if (hemisphereLightRef) hemisphereLightRef.intensity = 0.5 * visualSettings.ambient / 100;
+            updateAmbientLight();
             const shadowQuality = document.getElementById('visual-shadow-quality');
             if (shadowQuality) shadowQuality.value = visualSettings.shadowQuality;
-            document.getElementById('building-trigger').value = visualSettings.buildingHover ? 'hover' : 'click';
             document.getElementById('show-fps').checked = visualSettings.fps;
             document.getElementById('antialias').checked=visualSettings.antialias;
             document.getElementById('fps-counter').hidden = !visualSettings.fps;
-            document.getElementById('neon-color').value=visualSettings.neonColor;
-            [['neon-range',visualSettings.neonRange,'%'],['zoom-speed',visualSettings.zoomSpeed,'%'],['render-scale', visualSettings.renderScale, '%'], ['visual-ambient', visualSettings.ambient, '%']].forEach(([id, value, suffix]) => {
+            [['machine-light',visualSettings.machineLight,'%'],['neon-range',visualSettings.neonRange,'%'],['zoom-speed',visualSettings.zoomSpeed,'%'],['render-scale', visualSettings.renderScale, '%'], ['visual-ambient', visualSettings.ambient, '%']].forEach(([id, value, suffix]) => {
                 const input = document.getElementById(id);
                 const label = document.getElementById(id + '-v');
                 if (input) input.value = String(value);
@@ -2199,10 +2170,9 @@
             applyVisualSettings();
         }
         function readVisualSettingsFromUI() {
-            visualSettings.buildingHover = document.getElementById('building-trigger').value === 'hover';
             visualSettings.fps = document.getElementById('show-fps').checked;
             visualSettings.antialias=document.getElementById('antialias').checked;
-            visualSettings.neonColor=document.getElementById('neon-color').value;
+            visualSettings.machineLight=Number(document.getElementById('machine-light').value);
             visualSettings.neonRange=Number(document.getElementById('neon-range').value);
             visualSettings.zoomSpeed = Number(document.getElementById('zoom-speed').value);
             const shadowQuality = document.getElementById('visual-shadow-quality');
@@ -2353,7 +2323,33 @@
             if (!window._gameStarted) document.getElementById('ui').hidden = true;
         }
 
+        // /meta ya limita la escritura al administrador. Solo se comparten
+        // los ajustes de luz, sin sobrescribir audio ni rendimiento del dispositivo.
+        let lightingRef=null;
+        function syncShelterLighting(){
+            const admin=!!currentUser && isAdmin;
+            for(const id of ['settings-toggle','color-filter-toggle']) document.getElementById(id).hidden=!admin;
+            if(!admin) document.getElementById('color-filter-panel').hidden=true;
+            if(!currentUser || lightingRef) return;
+            lightingRef=db.ref('meta/shelterLighting');
+            lightingRef.on('value',snapshot=>{
+                const values=snapshot.val();
+                if(!values) return;
+                for(const [key,min,max] of [['ambient',50,150],['machineLight',0,200],['neonRange',0,250]]){
+                    if(Number.isFinite(values[key])) visualSettings[key]=Math.max(min,Math.min(max,values[key]));
+                }
+                if(/^#[0-9a-f]{6}$/i.test(values.neonColor)) visualSettings.neonColor=values.neonColor;
+                applyVisualSettings();
+            },()=>showToast('No se pudo cargar la iluminación compartida.'));
+        }
+        function publishShelterLighting(){
+            if(!currentUser || !isAdmin || !lightingRef) return;
+            const {ambient,machineLight,neonRange,neonColor}=visualSettings;
+            lightingRef.set({ambient,machineLight,neonRange,neonColor})
+                .catch(()=>showToast('No se pudo guardar la iluminación compartida.'));
+        }
         function syncHeaderAccount() {
+            syncShelterLighting();
             const email=currentUser?.email || '';
             document.getElementById('account-menu-wrap').hidden=!currentUser;
             document.getElementById('account-name').textContent=email.split('@')[0] || 'Mi cuenta';
@@ -2623,16 +2619,34 @@
             status.classList.toggle('error', !!isError);
         }
 
+        const loadingLines=[
+            'Despertando a los NPC… cinco minutitos más.',
+            'Sacudiendo la arena de los circuitos.',
+            'Convenciendo a los gólems de que esperen afuera.',
+            'Buscando el tornillo que sobró al armar el búnker.',
+            'Poniendo el agua a condensar. Los vasos no están incluidos.',
+            'Contando los brotes de aloe. Uno, dos… ¿quién se comió el tercero?'
+        ];
+        let loadingTimer,loadingLine=0;
+        function gameLoadStep(percent,message){
+            document.getElementById('game-loading-message').textContent=message;
+            document.getElementById('game-loading-bar').value=percent;
+            document.getElementById('game-loading-percent').textContent=percent+' %';
+        }
         function showGameLoading(message) {
-            const overlay = document.getElementById('game-loading');
-            const label = document.getElementById('game-loading-message');
-            if (label) label.textContent = message || 'Cargando...';
-            if (overlay) overlay.hidden = false;
+            const overlay=document.getElementById('game-loading');
+            const joke=()=>document.getElementById('game-loading-joke').textContent=loadingLines[loadingLine++%loadingLines.length];
+            if(overlay.hidden){
+                joke();
+                loadingTimer=setInterval(joke,2800);
+            }
+            overlay.hidden=false;
+            gameLoadStep(8,message || 'Preparando la partida…');
         }
 
         function hideGameLoading() {
-            const overlay = document.getElementById('game-loading');
-            if (overlay) overlay.hidden = true;
+            clearInterval(loadingTimer);
+            document.getElementById('game-loading').hidden=true;
         }
 
         function openDungeonDashboard(account) {
@@ -2668,7 +2682,7 @@
             } catch (error) {
                 const snapshot=await db.ref('dungeonCatalog/'+room.id+'/members').once('value').catch(()=>null);
                 setDungeonStatus(snapshot?.exists()?'Todavía hay jugadores en la sala.':
-                    /permission/i.test(error.code||error.message)?'Firebase rechazó el borrado. Revisá los permisos de la sala.':'No se pudo borrar. Revisá la conexión.',true);
+                    /permission/i.test(error.code||error.message)?'Firebase rechazó el borrado. Revisa los permisos de la sala.':'No se pudo borrar. Revisa la conexión.',true);
             }
         }
 
@@ -2691,7 +2705,7 @@
                 if (!dungeons.some(r=>!r.arena)) {
                     const empty = document.createElement('div');
                     empty.className = 'dungeon-card-info';
-                    empty.textContent = 'Todavía no hay mazmorras. Creá una para empezar.';
+                    empty.textContent = 'Todavía no hay mazmorras. Crea una para empezar.';
                     list.appendChild(empty);
                 }
                 dungeons.forEach((room) => {
@@ -2727,7 +2741,7 @@
                                 await db.ref('dungeonCatalog/'+room.id+'/arena').set(mode.value);
                             }catch{
                                 mode.value=room.arena;
-                                setDungeonStatus('No se pudo cambiar la modalidad. Comprobá que no haya jugadores.',true);
+                                setDungeonStatus('No se pudo cambiar la modalidad. Comprueba que no haya jugadores.',true);
                             }finally{mode.disabled=false;}
                         };
                         info.append(mode);
@@ -2927,7 +2941,7 @@
                 try {
                     if (activeDungeonId && myId) await syncDungeonBagToUniversal(myId, activeDungeonId);
                 } catch(error) {
-                    showToast('No se pudo guardar la mochila. Intentá volver de nuevo.');
+                    showToast('No se pudo guardar la mochila. Inténtalo de nuevo.');
                     return;
                 }
                 sessionStorage.removeItem('reset_pending_dungeon_entry');
@@ -2943,12 +2957,13 @@
             account = Object.assign({}, account, { key: account.key || accountKeyFor(account.name) });
             const lobbyId = Dungeon.lobby(account.id);
             gameReady = false;
-            showGameLoading('Cargando Mi refugio...');
+            showGameLoading('Preparando tu refugio…');
             try {
                 activeDungeonId = lobbyId;
                 activeCharacterAccount = account;
                 myId = account.id;
                 await ensureCharacterLobby(currentUser.id,account.id);
+                gameLoadStep(24,'Abriendo la escotilla…');
                 await configureEditor(lobbyId);
                 myName = account.name;
                 myRole = account.role || null;
@@ -2961,10 +2976,11 @@
                 const floorRef = db.ref('world/tiles/0_0');
                 const floorSnapshot = await floorRef.once('value');
                 if (!floorSnapshot.exists()) await floorRef.set('grid');
+                gameLoadStep(42,'Revisando la bolsa y la armadura…');
                 await syncUniversalBagToDungeon(account.id, lobbyId);
+                gameLoadStep(58,'Instalando las máquinas del refugio…');
                 await initFirebaseAndGame();
-                hideGameLoading();
-                Arrival.start(account.id);
+                if(!Arrival.start(account.id)) hideGameLoading();
                 setCharacterStatus('');
             } catch (error) {
                 hideGameLoading();
@@ -3026,7 +3042,7 @@
                 const identity = firebase.auth().currentUser;
                 if (!identity || identity.uid !== currentUser.uid) return;
                 if (Date.now() - Date.parse(identity.metadata.lastSignInTime) > 240000) {
-                    throw Error('Volvé a iniciar sesión antes de borrar la cuenta.');
+                    throw Error('Vuelve a iniciar sesión antes de borrar la cuenta.');
                 }
                 const [accountsSnap, catalogSnap] = await Promise.all([
                     ownedAccounts(), db.ref('dungeonCatalog').once('value')
@@ -3166,7 +3182,7 @@
 
             const summary = document.createElement('section');
             summary.id = 'character-summary';
-            summary.innerHTML = '<div class="character-summary-info"><strong id="character-summary-name">Elegí un personaje</strong><div id="character-summary-role">Rol: —</div><div>Nivel <span id="summary-level">—</span></div></div>';
+            summary.innerHTML = '<div class="character-summary-info"><strong id="character-summary-name">Elige un personaje</strong><div id="character-summary-role">Rol: —</div><div>Nivel <span id="summary-level">—</span></div></div>';
             const portrait=document.createElement('canvas');
             portrait.id='character-portrait';
             portrait.hidden=true;
@@ -3203,7 +3219,7 @@
             if(portrait) portrait.hidden=true;
             const roleEl = document.getElementById('character-summary-role');
             const role = account && ROLE_IDS.indexOf(account.role) !== -1 ? account.role : '';
-            nameEl.textContent = account ? (account.name || 'Personaje') : 'Elegí un personaje';
+            nameEl.textContent = account ? (account.name || 'Personaje') : 'Elige un personaje';
             if (roleEl) roleEl.textContent = 'Rol: ' + (ROLE_LABELS[role] || 'Legacy');
             renderLobbyStats();
             renderUniversalEquipment();
@@ -3230,6 +3246,7 @@
             replay.onclick=()=>{display(null);Arrival.replay();};
             document.body.append(panel);
             function display(button) {
+                if((button===settings || button===hud) && (!isAdmin || !currentUser)) return;
                 replay.hidden=button!==hud || !Arrival.canReplay();
                 menu.hidden=button!==account;
                 panel.hidden=button!==settings && button!==hud;
@@ -3255,7 +3272,7 @@
                 password.disabled=true;
                 try {
                     await firebase.auth().sendPasswordResetEmail(currentUser.email);
-                    status.textContent='Revisá tu correo para cambiar la contraseña.';
+                    status.textContent='Revisa tu correo para cambiar la contraseña.';
                 } catch(error) {status.textContent=authMessage(error);}
                 finally {password.disabled=false;}
             };
@@ -3270,24 +3287,12 @@
             document.addEventListener('fullscreenchange',()=>{
                 full.textContent=document.fullscreenElement?'Salir de pantalla completa':'Pantalla completa';
             });
-            for(const id of ['zoom-speed','neon-color','neon-range']) document.getElementById(id).oninput=readVisualSettingsFromUI;
-            document.getElementById('building-trigger').onchange=()=>{
-                dismissWorldControls();
-                readVisualSettingsFromUI();
-            };
+            for(const id of ['zoom-speed','neon-range','machine-light']) document.getElementById(id).oninput=readVisualSettingsFromUI;
             document.getElementById('show-fps').onchange=readVisualSettingsFromUI;
             document.getElementById('antialias').onchange=readVisualSettingsFromUI;
-            document.getElementById('settings-reset').onclick=()=>{
-                colorFilter={...COLOR_FILTER_DEFAULTS};
-                visualSettings={...VISUAL_SETTINGS_DEFAULTS};
-                saveColorFilter();
-                saveVisualSettings();
-            };
-            applyColorFilter();
-            ['filter-enabled', 'filter-sepia', 'filter-saturate', 'filter-brightness', 'filter-contrast', 'filter-hue'].forEach((id) => {
-                const el = document.getElementById(id);
-                if (el) el.addEventListener('input', readColorFilterFromUI);
-            });
+            // El evento change evita escribir en Firebase en cada paso del deslizador.
+            for(const id of ['visual-ambient','neon-range','machine-light'])
+                document.getElementById(id).addEventListener('change',publishShelterLighting);
             const shadowQualityInput = document.getElementById('visual-shadow-quality');
             if (shadowQualityInput) shadowQualityInput.addEventListener('change', readVisualSettingsFromUI);
             const renderScaleInput = document.getElementById('render-scale');
@@ -3301,14 +3306,6 @@
             const ambientInput = document.getElementById('visual-ambient');
             if (ambientInput) ambientInput.addEventListener('input', readVisualSettingsFromUI);
             applyVisualSettings();
-            document.getElementById('filter-preset').addEventListener('click', () => {
-                colorFilter = Object.assign({}, COLOR_FILTER_DEFAULTS, { enabled: true });
-                saveColorFilter();
-            });
-            document.getElementById('filter-off').addEventListener('click', () => {
-                colorFilter.enabled = false;
-                saveColorFilter();
-            });
         }
 
         function initAuthUI() {
@@ -3379,6 +3376,15 @@
         }
 
         function initGameWelcome() {
+            window.addEventListener('online',()=>{
+                failedModels.clear();
+                if(window._gameStarted){
+                    if(!characterTemplate) loadCharacterTemplate();
+                    refreshAllArmor(true);
+                    updateWorldItemMeshes();
+                    updateEnemyMeshes();
+                }
+            });
             initAuthUI();
             initTooltips();
             try {
@@ -3438,7 +3444,6 @@
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             document.body.appendChild(renderer.domElement);
-            applyColorFilter();
 
             raycaster = new THREE.Raycaster();
             clock = new THREE.Clock();
@@ -3471,6 +3476,9 @@
             playerLight.position.set(0, 18, 0);
             scene.add(playerLight);
             window._playerLight = playerLight;
+            const helmetLight=new THREE.SpotLight(0xfff2cc,0,8,Math.PI/6,.65,1.2);
+            scene.add(helmetLight,helmetLight.target);
+            window._helmetLight=helmetLight;
             if(visit) return renderRefugeVisit(visit);
 
             document.addEventListener('contextmenu', (e) => {
@@ -3512,7 +3520,7 @@
                         e.preventDefault();
                         const home=Dungeon.isLobby(activeDungeonId);
                         prompt.classList.toggle('leave-home',home);
-                        document.getElementById('leave-title').textContent=home?'¿Quieres cambiar de personaje?':'¿Adónde querés ir?';
+                        document.getElementById('leave-title').textContent=home?'¿Quieres cambiar de personaje?':'¿Adónde quieres ir?';
                         document.getElementById('leave-cancel').textContent=home?'No':'Elegir personaje';
                         document.getElementById('leave-confirm').textContent=home?'Sí':'Volver a mi refugio';
                         prompt.showModal();
@@ -3599,6 +3607,7 @@
             window.addEventListener('mousemove', onMouseMove);
             renderer.domElement.addEventListener('mouseleave', () => {
                 pointerOnCanvas=false;
+                showWorldName(null);
                 hoverEnemyId=null;
                 setHoveredWorldItem(null);
             });
@@ -3672,6 +3681,7 @@
                     db.ref('enemies').once('value')
                 ]);
 
+                gameLoadStep(78,'Montando el equipo y las losetas…');
                 instances = instancesSnapshot.val() || {};
                 bagSnapshot=null;
                 floorTiles = arenaBase ? Arenas.floor(tilesSnapshot.val()) : (tilesSnapshot.val()||{});
@@ -3750,12 +3760,21 @@
         // Avisos dentro del juego (reemplazan a los alert del navegador):
         // Los errores y las confirmaciones se ocultan de forma independiente.
         const toastTimers = {};
-        function showToast(msg, type = 'error') {
+        function showToast(msg, type = 'error', shelter=false) {
+            if(shelter && globalThis.Expedition?.active) return;
             const id = type === 'error' ? 'error-toast' : 'toast';
             const el = document.getElementById(id);
             if (!el) return;
             if (type === 'error' || type === 'ready') globalThis.gameAudio?.play(type);
+            const balance={surplus:'#68e6a1',stable:'#8fdcff',deficit:'#ff6969'}[type];
+            if(balance){
+                const error=document.getElementById('error-toast');
+                clearTimeout(toastTimers['error-toast']);
+                if(error) error.hidden=true;
+            }
+            if(el.style) el.style.color=balance || '';
             el.textContent = String(msg);
+            el.shelter=shelter;
             el.hidden = false;
             clearTimeout(toastTimers[id]);
             toastTimers[id] = setTimeout(() => { el.hidden = true; }, 5200);
@@ -4029,7 +4048,7 @@ function connectFirebaseMultiplayer() {
                 const playerData = {
                     id:myId, name:myName, x:spawn.x, z:spawn.z, y:terrainHeightAt(spawn.x,spawn.z),
                     color:existingData.color || '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0'),
-                    online:true, aim:null, brake:null, standYaw:null, charge:null, stationWork:null
+                    online:true, outfit:null, aim:null, brake:null, standYaw:null, charge:null, stationWork:null
                 };
 
                 const initialHealth = initialRole
@@ -4152,6 +4171,11 @@ function connectFirebaseMultiplayer() {
             updateHealthBar(players[id]);
             for (const key of ['damage','physicalDamage','magicDamage','physicalDefense','magicDefense','critChance','critDamage'])
                 players[id][key] = Number(p[key]) || 0;
+            const outfit=typeof p.outfit==='string'?p.outfit:undefined;
+            if(players[id].outfit!==outfit){
+                players[id].outfit=outfit;
+                if(id!==myId) refreshPlayerArmor(players[id]);
+            }
             players[id].actionBar = p.actionBar || null;
             players[id].cooldowns = p.cooldowns || null;
             players[id].syncedAim = p.aim || null;
@@ -4256,6 +4280,7 @@ function connectFirebaseMultiplayer() {
         // Coloca el marcador y deforma su anillo al terreno (como el borde del cono).
         function placeMoveMarker(x, z) {
             ensureMoveMarker();
+            moveMarker.userData.desert=!!globalThis.Expedition?.outside;
             moveMarker.position.set(x, terrainHeightAt(x, z) + 0.05, z);
             deformPaintedFloorMesh(moveMarker, false);
             moveMarker.visible = true;
@@ -5015,7 +5040,7 @@ function connectFirebaseMultiplayer() {
             const enemy = enemies[targetId];
             if (!enemy || !(Number(amount) > 0)) return false;
             if(enemy.expedition && (!enemy.health || sourcePlayerId!==myId || !Expedition.outside)) return false;
-            if(players[sourcePlayerId]){
+            if(!meta?.companion && players[sourcePlayerId]){
                 const attacker=players[sourcePlayerId];
                 attacker.combatUntil=serverNow()+(attacker.character?.twoHanded?2000:6000);
             }
@@ -5307,31 +5332,17 @@ function connectFirebaseMultiplayer() {
 
         function toggleFreeCamera() {
             entryZoomElapsed = null;
-            // Ciclo con Y: seguimiento -> libre -> libre bloqueada -> seguimiento...
-            if (cameraMode === 'follow') {
-                cameraMode = 'free';
-                freeCamera = true;
+            freeCamera=!freeCamera;
+            if(freeCamera){
                 if (camera) {
                     const direction = new THREE.Vector3();
                     camera.getWorldDirection(direction);
                     freeLookTarget = camera.position.clone().add(direction.multiplyScalar(10));
                 }
-            } else if (cameraMode === 'free') {
-                cameraMode = 'locked';
-                freeCamera = true;
-                if (camera) {
-                    lockedCameraPos = camera.position.clone();
-                    lockedCameraQuat = camera.quaternion.clone();
-                    lockedLookTarget = freeLookTarget ? freeLookTarget.clone() : null;
-                }
-            } else {
-                cameraMode = 'follow';
-                freeCamera = false;
             }
             const label = document.getElementById('camera-mode');
             if (label) {
-                label.textContent = cameraMode === 'locked' ? 'LIBRE BLOQUEADA (Y)'
-                    : cameraMode === 'free' ? 'LIBRE (Y)' : 'SEGUIMIENTO (Y)';
+                label.textContent = freeCamera ? 'LIBRE (Y)' : 'FIJA (Y)';
             }
         }
 
@@ -5339,21 +5350,30 @@ function connectFirebaseMultiplayer() {
         function onCanvasWheel(event) {
             if (!camera) return;
             event.preventDefault();
+            if(globalThis.Expedition?.exterior) return;
             entryZoomElapsed = null;
             const previous = cameraZoom;
             const next = previous * Math.exp(event.deltaY * visualSettings.zoomSpeed / 100000);
             cameraZoom = Math.max(MIN_CAMERA_DISTANCE_RATIO, Math.min(MAX_CAMERA_DISTANCE_RATIO, next));
             if (cameraZoom === previous) return;
-            if (cameraMode === 'locked' && lockedCameraPos && lockedLookTarget) {
-                // La rueda sigue acercando/alejando sobre el mismo eje, sin desbloquear.
-                const offset = new THREE.Vector3().subVectors(lockedCameraPos, lockedLookTarget);
-                lockedCameraPos.copy(lockedLookTarget).addScaledVector(offset, cameraZoom / previous);
-                camera.position.copy(lockedCameraPos);
-            } else if (freeCamera && freeLookTarget) {
+            if (freeCamera && freeLookTarget) {
                 const offset = new THREE.Vector3().subVectors(camera.position, freeLookTarget);
                 camera.position.copy(freeLookTarget).addScaledVector(offset, cameraZoom / previous);
             }
             applyCameraZoom();
+        }
+
+        function updateExteriorZoom(dt,outside){
+            const target=outside?1:0;
+            const span=MAX_CAMERA_DISTANCE_RATIO-cameraZoom;
+            const before=cameraZoom+span*desertZoomBlend;
+            desertZoomBlend=target+(desertZoomBlend-target)*Math.exp(-4*dt);
+            if(Math.abs(target-desertZoomBlend)<.001) desertZoomBlend=target;
+            const zoom=cameraZoom+span*desertZoomBlend;
+            if(freeCamera && before!==zoom){
+                if(freeLookTarget) camera.position.sub(freeLookTarget).multiplyScalar(zoom/before).add(freeLookTarget);
+            }
+            return zoom;
         }
 
         function followCamera(lens,me,zoom){
@@ -5530,6 +5550,7 @@ function connectFirebaseMultiplayer() {
             if (window._playerLight && myId && players[myId]) {
                 window._playerLight.position.set(players[myId].x, players[myId].y + 18, players[myId].z);
             }
+            if(window._helmetLight) updateHelmetLight(window._helmetLight,players[myId],shelterAmbient());
             // La luz direccional (sombras) tambien sigue al jugador: su camara
             // de sombras cubre solo la zona visible alrededor del jugador.
             if (window._dirLight && myId && players[myId]) {
@@ -5541,6 +5562,7 @@ function connectFirebaseMultiplayer() {
 
             sight.update(players[myId]);
             animateGates(frameDelta);
+            updateAmbientLight();
             animateFloorDetails();
             updateDecorAuras(players[myId]);
             updateWorldItemScale();
@@ -5590,18 +5612,15 @@ function connectFirebaseMultiplayer() {
                 updateCooldownLabels();
             }
 
-            if (cameraMode === 'locked' && lockedCameraPos && lockedCameraQuat) {
-                camera.position.copy(lockedCameraPos);
-                camera.quaternion.copy(lockedCameraQuat);
-            } else if (freeCamera) {
+            if (freeCamera) {
+                updateExteriorZoom(frameDelta,Expedition.exterior);
                 updateFreeCamera();
             } else if (myId && players[myId]) {
                 updateEntryZoom(frameDelta);
                 // Camara 100% fija: posicion exacta y orientacion constante (el
                 // suavizado anterior producia pequenos giros de rotacion).
                 const me = players[myId];
-                desertZoomBlend+=((Expedition.exterior?1:0)-desertZoomBlend)*(1-Math.exp(-4*frameDelta));
-                const zoom=cameraZoom+(Math.min(cameraZoom,.48,.96/camera.aspect)-cameraZoom)*desertZoomBlend;
+                const zoom=updateExteriorZoom(frameDelta,Expedition.exterior);
                 followCamera(camera,me,zoom);
             }
 
@@ -5612,7 +5631,7 @@ function connectFirebaseMultiplayer() {
             updatePlayerFlashes();
             Expedition.tick();
             Arrival.updateGuide(frameDelta);
-            sight.render(scene, camera, renderer, worldPlacement?.ghost);
+            sight.render(scene, Arrival.shot || camera, renderer, worldPlacement?.ghost);
             if(!document.getElementById('equip-panel').hidden) drawCharacterPortrait(players[myId]);
         }
 
@@ -5639,12 +5658,13 @@ function connectFirebaseMultiplayer() {
             return null;
         }
 
-        function decorationBounds(root){
+        function worldModelBounds(root){
             // Los vértices rotados dan un ajuste preciso incluso en cilindros y aros.
             const box=new THREE.Box3(),point=new THREE.Vector3();
             root.updateWorldMatrix(true,true);
             root.traverseVisible(node=>{
-                if(!node.isMesh || node.userData.floorHalo || node.userData.isHitbox || node.userData.isPaintedFloor) return;
+                if(!node.isMesh || node.userData.isHitbox || node.userData.isHoverBox ||
+                    node.userData.isPaintedFloor || node.userData.stationGlow) return;
                 const positions=node.geometry.getAttribute('position');
                 for(let i=0;i<positions.count;i++)
                     box.expandByPoint(point.fromBufferAttribute(positions,i).applyMatrix4(node.matrixWorld));
@@ -5654,11 +5674,9 @@ function connectFirebaseMultiplayer() {
 
         function setHoveredWorldItem(id) {
             if (id === hoverWorldItemId) return;
-            if(visualSettings.buildingHover && hoverWorldItemId && hoverWorldItemId===hoverControlId && !worldControlsDismissed)
-                worldControlsHoverUntil=performance.now()+WORLD_CONTROLS_HIDE_MS;
             hoverWorldItemId = id;
             removeWorldBox(hoverWorldBox);
-            hoverWorldBox=makeWorldBox(id,0xffffff,.5);
+            hoverWorldBox=makeWorldBox(id,0xffffff,.25,.09);
         }
         function removeWorldBox(box){
             if(!box) return;
@@ -5668,7 +5686,7 @@ function connectFirebaseMultiplayer() {
                 o.material?.dispose();
             });
         }
-        function makeWorldBox(id,color,opacity=1){
+        function makeWorldBox(id,color,opacity=1,fill=.18){
             if (!id || !scene || !worldItemMeshes[id]) return;
             if(looseItem(items[id])) return;
             // El cubo de hover es la caja blanca configurada (no la hitbox violeta del editor).
@@ -5679,8 +5697,7 @@ function connectFirebaseMultiplayer() {
                     box = box ? box.union(hb) : hb;
                 }
             });
-            if(!box && items[id]?.decorative) box=decorationBounds(worldItemMeshes[id]);
-            if (!box) box = new THREE.Box3().setFromObject(worldItemMeshes[id]);
+            if(!box) box=worldModelBounds(worldItemMeshes[id]);
             if (box.isEmpty()) return;
             const size = new THREE.Vector3();
             box.getSize(size);
@@ -5689,7 +5706,7 @@ function connectFirebaseMultiplayer() {
             const outline = new THREE.Group();
             const layer = new THREE.Mesh(
                 new THREE.BoxGeometry(Math.max(0.01, size.x), Math.max(0.01, size.y), Math.max(0.01, size.z)),
-                new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false })
+                new THREE.MeshBasicMaterial({ color, transparent: true, opacity: fill, depthWrite: false })
             );
             layer.position.copy(center);
             layer.renderOrder = 5;
@@ -5752,8 +5769,20 @@ function connectFirebaseMultiplayer() {
             document.getElementById('world-item-controls').hidden=true;
         }
 
+        function showWorldName(name){
+            const label=document.getElementById('world-hover-name');
+            if(!label) return;
+            label.hidden=!name;
+            if(!name) return;
+            if(label.textContent!==name) label.textContent=name;
+            const x=(1+mouseNdc.x)*window.innerWidth/2,y=(1-mouseNdc.y)*window.innerHeight/2;
+            label.style.left=x+'px';
+            label.style.top=y+'px';
+            label.style.transform='translate('+(mouseNdc.x>0?'calc(-100% - 14px)':'14px')+', '+(mouseNdc.y<0?'calc(-100% - 12px)':'16px')+')';
+        }
         function updateHoveredWorldItem() {
             if (!scene || !camera || !raycaster || draggingItemId || worldPlacement || !pointerOnCanvas || isStartScreenOpen()) {
+                showWorldName(null);
                 hoverEnemyId=null;
                 setHoveredWorldItem(null);
                 return;
@@ -5763,15 +5792,25 @@ function connectFirebaseMultiplayer() {
             if (now - _hoverCheckAt < 60) return;
             _hoverCheckAt = now;
             raycaster.setFromCamera(mouseNdc, camera);
-            if(globalThis.hoverVisitor?.()){
+            const visitor=globalThis.hoverVisitor?.();
+            if(visitor){
+                showWorldName(visitor);
                 hoverEnemyId=null;
                 setHoveredWorldItem(null);
                 return;
             }
             hoverEnemyId=enemyUnderPointer();
-            if(hoverEnemyId){ setHoveredWorldItem(null); return; }
-            const meshes = Object.values(worldItemMeshes).filter(root => !sight || sight.seen(root));
-            if (!meshes.length) { setHoveredWorldItem(null); return; }
+            if(hoverEnemyId){
+                showWorldName(enemies[hoverEnemyId]?.name || 'Enemigo');
+                setHoveredWorldItem(null);
+                return;
+            }
+            if(globalThis.Expedition?.exterior){
+                showWorldName(Expedition.hoverName(raycaster));
+                setHoveredWorldItem(null);
+                return;
+            }
+            const meshes = Object.values(worldItemMeshes).filter(root => root.visible!==false && (!sight || sight.seen(root)));
             const hits = raycaster.intersectObjects(meshes, true);
             let id = null;
             for (const hit of hits) {
@@ -5779,13 +5818,9 @@ function connectFirebaseMultiplayer() {
                 if (id) break;
             }
             const hoveredItem = id ? items[id] : null;
-            if(visualSettings.buildingHover && looseItem(hoveredItem)) hoverControlId=null;
-            if (isDecorLocked(hoveredItem)) { setHoveredWorldItem(null); return; }
+            showWorldName(hoveredItem?.name || players[playerAtPointer()]?.name);
+            if (isDecorLocked(hoveredItem,true)) { setHoveredWorldItem(null); return; }
             setHoveredWorldItem(id);
-            if(visualSettings.buildingHover && id && !worldControlsDismissed && !worldControlsMouseOver && !looseItem(hoveredItem)){
-                hoverControlId=id;
-                worldControlsHoverUntil=now+WORLD_CONTROLS_HIDE_MS;
-            }
         }
 
         function onMouseMove(event) {
@@ -6314,27 +6349,43 @@ function connectFirebaseMultiplayer() {
                 const itemId=worldItemRootOf(worldHits[0].object);
                 if (!itemId) return;
                 const worldItem = items[itemId];
+                if (Astra.machine(worldItem) && !atMachine(worldItem))
+                    return showToast('Tienes que acercarte más.', 'error');
                 if(globalThis.Expedition?.interact(worldItem)) return;
+                if(worldItem?.utility==='regulator' && worldItem.ownerId===myId && powerState)
+                    showPowerBalance(powerState,activeDungeonId);
                 globalThis.gameAudio?.play('tab');
                 selectedEnemyId = selectedPlayerId = null;
-                if (!visualSettings.buildingHover && !looseItem(worldItem) && !isDecorLocked(worldItem)) {
+                if (!looseItem(worldItem) && !isDecorLocked(worldItem,true)) {
                     hoverControlId=itemId;
                     worldControlsHoverUntil=Infinity;
                 }
-                if (worldItem?.recycler && (!atMachine(worldItem) || worldItemStatus(worldItem).busy))
-                    return showToast('Acercate a la recicladora terminada.');
+                if (worldItem?.recycler && worldItemStatus(worldItem).busy)
+                    return showToast('La recicladora todavía está en construcción.');
                 if (worldItem?.craftStation) {
-                    if(!atMachine(worldItem)) return showToast('Acercate a la impresora para usarla.');
                     if(worldItemStatus(worldItem).busy) return showToast('La impresora todavía está en construcción.');
                     stationId = itemId;
-                    if (visualSettings.buildingHover) dismissWorldControls();
                     selectedWorldItemId = !isDecorLocked(worldItem) ? itemId : null;
+                    const guidedRecipe=craftRecipes[Arrival.printerRecipe()];
+                    if(guidedRecipe){
+                        for(const id of ['bag-panel','equip-panel','floor-panel','container-panel','inspect-panel','recycler-panel']){
+                            setWindowVisible(id,false);
+                        }
+                        syncMenuButtons();
+                        selectedCraftRecipeId=guidedRecipe.id;
+                        craftGroup=Astra.craftGroup(guidedRecipe,defs);
+                        favoritesOnly=false;
+                        craftHistory.length=0;
+                        document.getElementById('craft-search').value='';
+                        document.getElementById('craft-quantity').value='1';
+                        document.getElementById('craft-recipes').scrollTop=0;
+                    }
                     setWindowVisible('craft-panel', true);
                     renderCraftPlayerPanel();
                     scheduleRenderUI();
                     return;
                 }
-                if (isDecorLocked(worldItem)) return;
+                if (isDecorLocked(worldItem,true)) return;
             if(worldItem?.model?.startsWith('astra-caja-') && worldItem.ownerId && worldItem.ownerId!==myId)
                 return showToast('Esta caja pertenece a otro personaje.');
                 if (looseItem(worldItem)) {
@@ -6351,9 +6402,7 @@ function connectFirebaseMultiplayer() {
                     setWindowVisible('bag-panel',true);
                 }
                 selectedPlayerId = null;
-                // Al seleccionar, los controles flotantes arrancan visibles (el
-                // hover los mantiene; si el mouse se va, se ocultan a los 3 s).
-                worldControlsHoverUntil = visualSettings.buildingHover ? performance.now() + WORLD_CONTROLS_HIDE_MS : Infinity;
+                worldControlsHoverUntil = Infinity;
                 updateContainerPanel();
                 scheduleRenderUI();
                 return;
@@ -6374,7 +6423,7 @@ function connectFirebaseMultiplayer() {
         }
 
         function playerAtPointer(){
-            const targets = Object.values(players).filter(p => p.id !== myId && (!sight || sight.visible(p))).map(p => p.character?.root || p.diamond);
+            const targets = Object.values(players).filter(p => p.id !== myId && (!sight || sight.visible(p))).map(p => p.character?.root || p.diamond).filter(Boolean);
             let hit = raycaster.intersectObjects(targets,true)[0]?.object;
             while(hit && !hit.userData.playerId) hit=hit.parent;
             const id=hit?.userData.playerId;
@@ -6435,6 +6484,7 @@ function connectFirebaseMultiplayer() {
                         if (pair[0] === 'creator-toggle') restoreLastItemForm();
                         if (pair[0] === 'skill-toggle') restoreLastSkillForm();
                         if(pair[0]==='dashboard-toggle'){
+                            document.getElementById('friends-panel').hidden=true;
                             pendingDungeonAccount=activeCharacterAccount;
                             document.getElementById('character-shop').hidden=true;
                             watchDungeonCatalog();
@@ -6690,7 +6740,7 @@ function connectFirebaseMultiplayer() {
             for(let n=10;n<=100;n+=10) restartPercent.add(new Option('Al '+n+' %',n));
             restartPercent.onchange=()=>setAutoStart(restartPercent.device,Number(restartPercent.value));
             for(const button of document.querySelectorAll('#power-modes button'))
-                button.onclick=()=>regulateMachines(selectedWorldItemId,Number(button.dataset.value));
+                button.onclick=()=>stepRegulator(selectedWorldItemId,button.dataset.mode==='current'?0:button.dataset.mode==='up'?1:-1);
             document.getElementById('network-control').onclick=()=>switchMachines(selectedWorldItemId);
             document.getElementById('pause-machine').onclick=()=>toggleMachinePause(selectedWorldItemId);
             document.getElementById('upgrade-machine').onclick=improveMachine;
@@ -6708,6 +6758,7 @@ function connectFirebaseMultiplayer() {
             document.getElementById('npc-cancel').addEventListener('click', resetNpcForm);
             document.getElementById('add-mechanic').onclick=()=>addMechanic();
             document.getElementById('manual-recycle').onclick=toggleManualRecycle;
+            document.getElementById('manual-recycle-cancel').onclick=cancelManualRecycle;
             const npcLootAdd = document.getElementById('npc-loot-add');
             if (npcLootAdd) npcLootAdd.addEventListener('click', () => addNpcLootRow('', 100));
             document.getElementById('npc-loot-rule').onclick=()=>addCategoryLootRow();
@@ -6725,13 +6776,13 @@ function connectFirebaseMultiplayer() {
                 if(items[id].permanent || (!canBuild && !(items[id].npcId && ownsDungeon))) return;
                 if(items[id].utility==='airlock' && Expedition.visitorBusy(id)) return;
                 if(items[id].utility==='restart' && currentRoomPower()?.autoStart?.id===id)
-                    return showToast('Desactivá el relé antes de borrarlo.');
+                    return showToast('Desactiva el relé antes de borrarlo.');
                 if(items[id].utility==='regulator' && currentRoomPower()?.regulator===id)
-                    return showToast('Desactivá el regulador antes de borrarlo.');
+                    return showToast('Desactiva el regulador antes de borrarlo.');
                 if(isContainerItem(items[id]) && containerContents(id).length)
-                    return showToast('Vaciá la caja antes de borrarla.');
+                    return showToast('Vacía la caja antes de borrarla.');
                 if (stationJobs.has(id) || containerContents(id).some(entry=>entry.location.pending))
-                    return showToast('Esperá y recolectá los productos antes de borrar la máquina.');
+                    return showToast('Espera y recolecta los productos antes de borrar la máquina.');
                 if (isDecorLocked(items[id])) { showToast('Decoración bloqueada.'); return; }
                 if (String(items[id].ownerId || '') !== String(myId || '')) { showToast('No es tu item.'); return; }
                 if (!confirm('Borrar "' + (items[id].name || 'item') + '" colocado? Se borra tambien su contenido.')) return;
@@ -6755,7 +6806,7 @@ function connectFirebaseMultiplayer() {
                         // sin localStorage no se conserva el estado
                     }
                     syncDecorLockButton();
-                    showToast(decorLocked ? 'Decoraciones fijas. Hacé clic para cambiar el color.' : 'Decoraciones desbloqueadas.', 'info');
+                    showToast(decorLocked ? 'Decoraciones fijas. Haz clic para cambiar el color.' : 'Decoraciones desbloqueadas.', 'info');
                 });
                 syncDecorLockButton();
             }
@@ -6774,9 +6825,8 @@ function connectFirebaseMultiplayer() {
             // al salir, tiene WORLD_CONTROLS_HIDE_MS para volver (ir a hacer clic).
             const worldControlsBar = document.getElementById('world-item-controls');
             if (worldControlsBar) {
-                // El hover solo muestra acciones. No abrir inventarios ni cambiar de estación hasta el clic.
                 document.addEventListener('click',event=>{
-                    if(!visualSettings.buildingHover && !worldControlsBar.contains(event.target)) dismissWorldControls();
+                    if(!worldControlsBar.contains(event.target)) dismissWorldControls();
                 },true);
                 worldControlsBar.addEventListener('click',()=>{
                     if(worldControlsBar.controlId) selectedWorldItemId=worldControlsBar.controlId;
@@ -6784,7 +6834,6 @@ function connectFirebaseMultiplayer() {
                 worldControlsBar.addEventListener('mouseenter', () => { worldControlsMouseOver = true; });
                 worldControlsBar.addEventListener('mouseleave', () => {
                     worldControlsMouseOver = false;
-                    if(visualSettings.buildingHover && !worldControlsBar.hidden) worldControlsHoverUntil = performance.now() + WORLD_CONTROLS_HIDE_MS;
                 });
             }
 
@@ -8137,6 +8186,7 @@ function connectFirebaseMultiplayer() {
         const npcClips={Run:/run|walk|move|sprint/i,Death:/death|die|dead/i,Punch:/attack|punch|strike|slash|bite|hit/i,Spawn:/spawn|appear|emerge|summon/i,Idle:/idle|stand|rest/i};
         function autoNpcClip(clips,action){
             const byName=pattern=>clips.find(c=>pattern.test(c.name.split('|').pop()));
+            if(action==='Walk') return byName(/walk|caminar/i);
             if(action==='Run') return byName(/run|sprint/i) || byName(npcClips.Run);
             return byName(npcClips[action]);
         }
@@ -8376,7 +8426,7 @@ function connectFirebaseMultiplayer() {
             const frame = document.getElementById('item-armor-preview');
             const armorPart = document.getElementById('item-armor-part').value;
             const armorDesign = document.getElementById('item-armor-design').value;
-            frame.textContent = 'Elegí una parte y un diseño';
+            frame.textContent = 'Elige una parte y un diseño';
             if (!armorPart || !armorDesign) return;
             const item = {armorPart,armorDesign};
             const design = armorDesignById(armorDesign);
@@ -8657,7 +8707,7 @@ function connectFirebaseMultiplayer() {
             pendingSkillSlotImage = data;
             if (p === 'skill') {
                 showSkillSlotPreview();
-                setSkillCropStatus('Recorte listo. Guardá la habilidad para aplicarlo.');
+                setSkillCropStatus('Recorte listo. Guarda la habilidad para aplicarlo.');
                 return;
             }
             loadSkillCropImage(data, 'Recorte listo. Guarda el ' + (p === 'item' ? 'item' : 'skill') + ' para aplicarlo.', p);
@@ -8789,7 +8839,7 @@ function connectFirebaseMultiplayer() {
             const armorPart = sectionEnabled('armor-part') && document.getElementById('item-armor-part').value || '';
             const armorDesign = armorPart ? (document.getElementById('item-armor-design').value || '') : '';
             if(armorDesign && !armorStages.includes(armorDesign) && !['arma','brasalete'].includes(armorPart))
-                return showToast('Elegí arma o brazalete para este diseño.');
+                return showToast('Elige arma o brazalete para este diseño.');
             if (armorPart && !armorDesign) {
                 showToast('Elige un diseño para la parte del cuerpo.');
                 return;
@@ -8844,11 +8894,11 @@ function connectFirebaseMultiplayer() {
             const recycler = sectionEnabled('buildtime') && document.getElementById('recycler').checked;
             const restoreHp = Math.max(0,Math.floor(+document.getElementById('restore-hp').value || 0));
             const maxLevel = Math.min(30,Math.max(0,Math.floor(+document.getElementById('max-use-level').value || 0)));
-            if (restoreHp && maxLevel && maxLevel < levelReq) return showToast('Revisá los niveles de uso.');
+            if (restoreHp && maxLevel && maxLevel < levelReq) return showToast('Revisa los niveles de uso.');
             const harvestTime = renewable ? Number(document.getElementById('item-harvest-time').value) : 0;
-            if (renewable && (!collectInto || !(harvestTime>=1))) return showToast('Elegí el recurso y un tiempo de cosecha de al menos 1 segundo.');
+            if (renewable && (!collectInto || !(harvestTime>=1))) return showToast('Elige el recurso y un tiempo de cosecha de al menos 1 segundo.');
             if ((renewable || recycler) && (stackable || containerSlots || document.getElementById('item-station').checked || (recycler && collectInto)))
-                return showToast('Usá una estación sin apilar, sin contenedor y con una sola función.');
+                return showToast('Usa una estación sin apilar, sin contenedor y con una sola función.');
             const savedData = {
                 renewable, harvestTime, recycler, restoreHp, maxLevel,
                 lore:document.getElementById('item-lore').value.trim(),
@@ -8875,7 +8925,7 @@ function connectFirebaseMultiplayer() {
                 buildTime:0, collectTime:0, stackable:false, gridWidth:1, collectInto:null,
                 containerSlots:0, npcId:null, decorative:false, noHitbox:false, craftStation:false
             });
-            if (categorySelectValue === '__new' && !category) return showToast('Ingresá una categoría.');
+            if (categorySelectValue === '__new' && !category) return showToast('Ingresa una categoría.');
             if (categorySelectValue === '__new' && !await saveCategoryOptions()) return;
             if (editingItemId) {
                 const item = items[editingItemId] || defs[editingItemId];
@@ -8921,7 +8971,7 @@ function connectFirebaseMultiplayer() {
             }
 
             const spell=readSpellFields();
-            if(spell.passive && !spell.skillRole) return showToast('Elegí un rol para la pasiva.');
+            if(spell.passive && !spell.skillRole) return showToast('Elige un rol para la pasiva.');
             const savedData={...spell,...readVisuals('skill-fx'),...skillKit.read(),price:readPrice('skill'),
                 name,category:document.getElementById('skill-category').value.trim(),slotImage:pendingSkillSlotImage||null,health:0};
             if (editingSkillId && items[editingSkillId]) {
@@ -9558,7 +9608,7 @@ function connectFirebaseMultiplayer() {
                 const blocked = player && ((player.level || 1) < item.levelReq || (item.maxLevel && player.level > item.maxLevel));
                 const message = 'Nivel requerido: ' + item.levelReq + (item.maxLevel ? '–'+item.maxLevel : '');
                 line(blocked ? 'tip-down' : 'tip-requirement',
-                    blocked ? message + '\nNo tenés el nivel para usar este ítem.' : message);
+                    blocked ? message + '\nNo tienes el nivel para usar este ítem.' : message);
             }
             if(body.length) line('tip-body',body.join('\n'));
             if(item.armorPart){
@@ -9573,7 +9623,6 @@ function connectFirebaseMultiplayer() {
                 }
             }
             if(item.lore) line('tip-lore',item.lore);
-            if(!item.skillRole) line('tip-cost',Dungeon.price(defs[item.defId]||item)+' CR');
         }
 
         function initTooltips(){
@@ -9686,14 +9735,14 @@ function connectFirebaseMultiplayer() {
             if (!playerReady || tradingNow || walletOwner !== myId || !players[myId]) return;
             const plan = Dungeon.resetPlan(players[myId],wallet);
             const cost = Dungeon.settings.resetPrice.toLocaleString('es-AR') + ' CR';
-            if (!plan) return showToast('Necesitás nivel ' + Dungeon.settings.maxLevel + ' y ' + cost + ' para el reset.');
-            if (!confirm('¿Gastar ' + cost + ' para volver al nivel 1 sin XP? Conservás el equipo, los puntos y las pasivas. Las skills activas y las piezas que vuelvas a equipar requieren su nivel habitual.')) return;
+            if (!plan) return showToast('Necesitas nivel ' + Dungeon.settings.maxLevel + ' y ' + cost + ' para el reset.');
+            if (!confirm('¿Gastar ' + cost + ' para volver al nivel 1 sin XP? Conservas el equipo, los puntos y las pasivas. Las skills activas y las piezas que vuelvas a equipar requieren su nivel habitual.')) return;
             tradingNow = true;
             try {
                 await saveProgress(plan.next, plan.wallet);
                 showToast('Nivel 1 · Resets: ' + plan.next.resets, 'info');
             } catch (error) {
-                showToast('No se pudo completar el reset. Revisá el saldo y el nivel.');
+                showToast('No se pudo completar el reset. Revisa el saldo y el nivel.');
             } finally {
                 tradingNow = false;
             }
@@ -9739,6 +9788,10 @@ function connectFirebaseMultiplayer() {
             syncEnergy(stats);
             const me = players[myId];
             const updates = {};
+            if(catalogReady && roomPowerReady){
+                const outfit=outfitSignature(equippedArmorFor(myId));
+                if(me.outfit!==outfit) updates.outfit=outfit;
+            }
 
             ['damage', 'physicalDamage', 'magicDamage', 'physicalDefense', 'magicDefense', 'critChance', 'critDamage'].forEach((field) => {
                 if (!me || !Number.isFinite(Number(me[field])) || Number(me[field]) !== stats[field]) {
@@ -9828,11 +9881,11 @@ function connectFirebaseMultiplayer() {
             const qty = stackQuantity(item);
             if (!item?.stackable || qty<=1) return qty;
             if (!payload?.split) return qty;
-            const raw=prompt('¿Cuántas unidades querés separar? (1–'+(qty-1)+')','1');
+            const raw=prompt('¿Cuántas unidades quieres separar? (1–'+(qty-1)+')','1');
             if(raw===null) return null;
             const amount=Number(raw);
             if(!Number.isInteger(amount) || amount<1 || amount>=qty){
-                showToast('Elegí una cantidad entre 1 y '+(qty-1)+'.');
+                showToast('Elige una cantidad entre 1 y '+(qty-1)+'.');
                 return null;
             }
             return amount;
@@ -10131,7 +10184,7 @@ function connectFirebaseMultiplayer() {
         const SLOT_HARD_MAX = 200;
         function slotOf(item) {
             const slot = Number(item.slot);
-            return Number.isFinite(slot) && slot >= 0 && slot < SLOT_HARD_MAX ? slot : 0;
+            return Number.isFinite(slot) && slot >= 0 && slot < SLOT_HARD_MAX + CONSUMABLE_SLOTS ? slot : 0;
         }
 
         function zoneSlotCapacity(zone, containerItem) {
@@ -10165,7 +10218,7 @@ function connectFirebaseMultiplayer() {
 
         function canUseItemByLevel(item, player=players[myId] || {}) {
             if ((player.level || 1) < item.levelReq) {
-                showToast('Necesitás nivel ' + item.levelReq + ' para equipar esta pieza.');
+                showToast('Necesitas nivel ' + item.levelReq + ' para equipar esta pieza.');
                 return false;
             }
             if (!item.requirements) return true;
@@ -10413,6 +10466,23 @@ function connectFirebaseMultiplayer() {
             if(prefix!=='inspect-') renderStatPointsPanel(prefix);
         }
 
+        function updateExperienceFill(fill,owner,level,xp,percent){
+            const last=fill.experience;
+            if(last && last.owner===owner && last.level===level && last.xp===xp) return;
+            fill.experience={owner,level,xp,percent};
+            fill.gain?.cancel();
+            fill.style.width=percent+'%';
+            if(!last || last.owner!==owner || level<last.level || (level===last.level && xp<=last.xp) ||
+               window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+            const frames=[{width:last.percent+'%',filter:'brightness(1)'}];
+            if(level>last.level){
+                frames.push({offset:.42,width:'100%',filter:'brightness(2.5)'});
+                if(percent<100) frames.push({offset:.43,width:'0%',filter:'brightness(2)'});
+            }
+            frames.push({offset:.72,width:percent+'%',filter:'brightness(2)'},{width:percent+'%',filter:'brightness(1)'});
+            fill.gain=fill.animate?.(frames,{duration:720,easing:'ease-out'});
+        }
+
         function renderUI() {
             updateContainerPanel();
             const stats = computeStats();
@@ -10430,7 +10500,7 @@ function connectFirebaseMultiplayer() {
                 const fill = document.getElementById('xp-fill');
                 const txt = document.getElementById('xp-text');
                 const capped = lvl >= Dungeon.settings.maxLevel;
-                if (fill) fill.style.width = (capped ? 100 : Math.min(100, (xpVal / need) * 100)) + '%';
+                if(fill && meNow) updateExperienceFill(fill,myId,lvl,xpVal,capped ? 100 : Math.min(100,xpVal/need*100));
                 if (txt) txt.textContent = 'Nv ' + Dungeon.levelLabel(meNow) + (capped ? ' · MÁXIMO' : ' · ' + Math.floor(xpVal) + '/' + need);
             }
             renderEquipmentStats(stats);
@@ -10661,7 +10731,7 @@ function connectFirebaseMultiplayer() {
 
             key=key.length===1 ? key.toLowerCase() : key;
             if(['Shift','Control','Meta','Alt'].includes(key)) return;
-            if(!barKey(key)) return showToast('Tecla reservada. Elegí otra.');
+            if(!barKey(key)) return showToast('Tecla reservada. Elige otra.');
             const slots=actionBarSlots(), quick={...consumableBar};
             const index=bindingSlot-ACTION_SLOT_COUNT;
             const entry=index>=0 ? quick[index] : slots[bindingSlot];
@@ -10769,7 +10839,7 @@ function connectFirebaseMultiplayer() {
                 if(globalThis.arenaMode) return prepareRush(skill,target?.id);
                 if(!lockedTargetId) selectedEnemyId=target?.type==='enemy'?target.id:null;
                 if(lockedTargetId && !isTargetInCone(enemies[lockedTargetId],players[myId],getAimDirection(),AIM_RANGE,AIM_ANGLE,'enemy',lockedTargetId))
-                    return showToast('Apuntá al enemigo fijado.');
+                    return showToast('Apunta al enemigo fijado.');
                 return prepareRush(skill);
             }
             if (skill.targetMode === 'circle') return beginTargetCast(skill, areaPoint(skill));
@@ -11257,7 +11327,7 @@ function connectFirebaseMultiplayer() {
             if(item.permanent){
                 if(from!=='bag' || !isInventoryBagItem(item,myId)) return false;
                 if(activeDungeonId!==Dungeon.lobby(myId)){
-                    showToast('Colocá las máquinas iniciales en tu refugio.');
+                    showToast('Coloca las máquinas iniciales en tu refugio.');
                     return;
                 }
             }
@@ -11287,7 +11357,7 @@ function connectFirebaseMultiplayer() {
             const posZ = freePlace ? rawZ : Math.round((rawZ - footprint / 2) / CELL_SIZE) * CELL_SIZE + footprint / 2;
             if(globalThis.Expedition?.active) return false;
             if(!freePlace && !supportsPlacement(item,posX,posZ,gridWidth)){
-                if(item.utility==='airlock') return showToast('Colocá la escotilla afuera, pegada a una pared del refugio.');
+                if(item.utility==='airlock') return showToast('Coloca la escotilla afuera, pegada a una pared del refugio.');
                 return false;
             }
             if (!freePlace && placementOverlapsItem(posX, posZ, footprint, item.id)) return false;
@@ -11381,6 +11451,10 @@ function connectFirebaseMultiplayer() {
         }
 
         function handleDrop(zone, slot, payload) {
+            if(payload?.from==='consumable'){
+                if(zone==='bag') return returnConsumable(payload.slot,slot);
+                return;
+            }
             if(payload?.from==='recycler'){
                 if(zone==='container' && selectedWorldItemId)
                     return takeFromRecycler(recycleMachine,items[payload.itemId],slot,selectedWorldItemId);
@@ -11404,7 +11478,7 @@ function connectFirebaseMultiplayer() {
             const from = payload.from;
             if(item.permanent && (from!=='bag' || zone!=='bag')) return showToast('Esta máquina solo se puede colocar en tu refugio.');
             if(from==='container' && zone==='bag' && getZoneItems('bag').some(o=>o.permanent && slotOf(o)===slot))
-                return showToast('Elegí otra casilla de la mochila.');
+                return showToast('Elige otra casilla de la mochila.');
             if (from === 'shop' && !isAdmin) return;
 
             if((item.skillRole || item.id.startsWith('spell_')) && zone!=='action'){
@@ -11569,7 +11643,7 @@ function connectFirebaseMultiplayer() {
                     return;
                 }
                 if (from === 'shop') {
-                    if (equippedAt(getZoneItems('equip'),slot)) return showToast('Retirá primero la pieza equipada.');
+                    if (equippedAt(getZoneItems('equip'),slot)) return showToast('Retira primero la pieza equipada.');
                     copyShopItemToZone(item.id, 'equip', slot, true);
                     return;
                 }
@@ -12011,11 +12085,11 @@ function connectFirebaseMultiplayer() {
                 }
             }
             if(globalThis.Expedition?.active) return;
-            if(globalThis.Expedition?.reserved(keys,erase)) return showToast('Mové primero la escotilla.');
+            if(globalThis.Expedition?.reserved(keys,erase)) return showToast('Mueve primero la escotilla.');
             if(erase && Object.values(items).some(i=>i.permanent && i.location?.type==='world' &&
                 keys.includes(tileKey(Math.floor(i.location.x/CELL_SIZE),Math.floor(i.location.z/CELL_SIZE)))))
-                return showToast('Mové la máquina inicial antes de quitar esa loseta.');
-            if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elegí una loseta del catálogo.');
+                return showToast('Mueve la máquina inicial antes de quitar esa loseta.');
+            if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elige una loseta del catálogo.');
             const updates = Dungeon.brush(floorTiles, keys, erase ? null : 't:'+selectedTexture, floorLimit, arenaBase);
             if (!updates) return showToast('Límite de suelo alcanzado.');
             saveFloorBrush(keys, updates, erase);
@@ -12404,7 +12478,10 @@ function findTilePath(start, goal) {
                 root.worldMaterials?.forEach(mat=>mat.dispose());
                 root.traverse(node=>{
                     if(node.userData.isDefaultHitbox || node.userData.isPaintedFloor || node===root) node.geometry?.dispose();
-                    if(node.isSprite && node.material.map?.isCanvasTexture){
+                    if(node.userData.stationGlow){
+                        node.material.dispose();
+                        if(node.isMesh) node.geometry.dispose();
+                    }else if(node.isSprite && node.material.map?.isCanvasTexture){
                         node.material.map.dispose();
                         node.material.dispose();
                     }
@@ -12752,7 +12829,6 @@ function findTilePath(start, goal) {
                     const piece = worldModelTemplates[item.model].clone(true);
                     if (Astra.catalog[item.model]) group.animateStation=stationAnimator(piece);
                     if(item.decorative) piece.traverse(node=>{
-                        if(node.userData.floorHalo) node.raycast=()=>{};
                     });
                     if(item.utility==='airlock') group.userData.desert=true;
                     group.add(piece);
@@ -12829,24 +12905,61 @@ function findTilePath(start, goal) {
             updateContainerPanel();
         }
 
+        // Se comparten solo seis texturas pequeñas, una por nivel de almacenamiento.
+        const stockTextures=[];
+        function stockTexture(count){
+            if(stockTextures[count]) return stockTextures[count];
+            const canvas=document.createElement('canvas');
+            canvas.width=128;canvas.height=32;
+            const ctx=canvas.getContext('2d');
+            for(let i=0;i<Astra.capacity;i++){
+                ctx.fillStyle='#10161c';
+                ctx.fillRect(i*26,4,24,24);
+                ctx.fillStyle=i<count?'#60e7bd':'#40505e';
+                ctx.fillRect(i*26+3,7,18,18);
+            }
+            return stockTextures[count]=new THREE.CanvasTexture(canvas);
+        }
         function ensureProgressBar(id) {
-            if (progressBars[id]) return progressBars[id];
-            const group = new THREE.Group();
-            const bg = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.2, 0.14),
-                new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, depthTest: false })
-            );
-            const fill = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.2, 0.14),
-                new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false })
-            );
-            fill.position.z = 0.01;
-            group.add(bg);
-            group.add(fill);
-            group.renderOrder = 10;
+            if(progressBars[id]) return progressBars[id];
+            const group=new THREE.Group();
+            function plane(width,height,color,order){
+                // Los cables transparentes se dibujan antes que toda la interfaz.
+                const node=new THREE.Mesh(new THREE.PlaneGeometry(width,height),
+                    new THREE.MeshBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false}));
+                node.renderOrder=order;
+                group.add(node);
+                return node;
+            }
+            const bg=plane(1.2,.14,0x000000,0),fill=plane(1.2,.14,0xffffff,1);
+            group.renderOrder=10;
             scene.add(group);
-            progressBars[id] = { group: group, fill: fill };
-            return progressBars[id];
+            return progressBars[id]={group,bg,fill,plane};
+        }
+        function updateMachineBar(id,mesh,height,progress,stock,stopped=false){
+            if(progress===null && stock===null){
+                if(progressBars[id]) progressBars[id].group.visible=false;
+                return;
+            }
+            const bar=ensureProgressBar(id);
+            bar.group.visible=true;
+            bar.group.position.set(mesh.position.x,height,mesh.position.z);
+            if(camera) bar.group.quaternion.copy(camera.quaternion);
+            if(bar.stopped!==stopped){
+                bar.fill.material.color.setHex(stopped?0xff4141:0xffffff);
+                bar.stopped=stopped;
+            }
+            const fraction=progress ?? 1;
+            bar.fill.scale.x=Math.max(.01,fraction);
+            bar.fill.position.x=-.6+.6*fraction;
+            if(stock!==null && !bar.stock){
+                bar.stock=bar.plane(.8,.2,0xffffff,2);
+                bar.stock.position.set(-.2,.2,0);
+            }
+            if(bar.stock){
+                bar.stock.visible=stock!==null;
+                if(stock!==null) bar.stock.material.map=stockTexture(stock);
+            }
         }
 
         // Los items con caducidad bajan y recuperan la opacidad suavemente en el ultimo minuto.
@@ -12900,6 +13013,7 @@ function findTilePath(start, goal) {
         let stationFrustum,stationMatrix,stationBounds;
         function updateWorldItemScale() {
             const now = serverNow();
+            loadRoomRGB();
             if(!checkRoomPower(now,now>=nextJobEnd)) tickStationJobs(now);
             globalThis.moveByTouch?.();
             announceBagGains();
@@ -12930,50 +13044,46 @@ function findTilePath(start, goal) {
                     progress = loc.unitMs ? Math.max(0,(loc.pausedAt||now)-loc.stockAt)%loc.unitMs/loc.unitMs
                         : Math.max(0, Math.min(1, (now - startAt) / (readyAt - startAt)));
                 }
+                const job=stationJobs.get(id);
+                if(job && job.end>job.start && (job.pausedAt || now<job.end)){
+                    progress=Math.max(0,Math.min(1,((job.pausedAt||now)-job.start)/(job.end-job.start)));
+                }
+                const stopped=progress!==null && Astra.machine(item) && !!(loc?.pausedAt || job?.pausedAt || !shelterLightsOn());
                 const fadeOpacity = worldItemFadeOpacity(mesh, item, now);
                 const moving = worldPlacement?.id === id;
-                applyWorldItemOpacity(mesh, fadeOpacity * (moving || (progress !== null && !item?.renewable) ? 0.35 : 1));
+                applyWorldItemOpacity(mesh, fadeOpacity * (moving || (progress !== null && !job && !item?.renewable) ? 0.35 : 1));
                 if(item?.decorative) Expedition.neon(mesh,item,now);
+                const growing=item?.renewable && !loc?.idle && now>=startAt && now<readyAt;
+                const enabled=!!loc && !loc.picking && !loc.pausedAt;
+                const active=enabled && (item?.battery || loc.switchedOn || growing || working.has(id) ||
+                    (item?.utility==='restart' && currentRoomPower()?.autoStart?.id===id) ||
+                    (item?.utility==='regulator' && currentRoomPower()?.regulator===id));
                 if (mesh.animateStation) {
-                    const growing=item?.renewable && !loc?.idle && now>=startAt && now<readyAt;
-                    const active=!!loc && !loc.picking && !loc.pausedAt && (item?.battery || loc.switchedOn || (item?.utility==='restart' && currentRoomPower()?.autoStart?.id===id) || (item?.utility==='regulator' && currentRoomPower()?.regulator===id) || growing || working.has(id));
                     const ready=!active && (item?.craftStation ? stationOutputReady(id,now) :
                         item?.renewable && harvestReady(loc,id,now));
-                    const job=stationJobs.get(id);
                     const operator=job ? instances[job.outputId]?.ownerId : loc?.operator || item?.ownerId;
                     const speed=operator===myId && (growing || job) ? 1/Energy.timeFactor(currentRoomPower()) : 1;
                     mesh.animateStation(active,frameDelta*speed,item?.renewable ? (loc?.idle?0:progress) : null,ready,(now-startAt)*speed/1000,item,now);
                 }
 
+                if(Astra.machine(item) && item.utility!=='airlock'){
+                    // La recolectora conserva sus indicadores en espera y con la cosecha lista.
+                    const passive=enabled && (item.renewable || (item.utility && !['switch','restart','regulator'].includes(item.utility)));
+                    Expedition.stationGlow(mesh,!!(active || passive) && shelterLightsOn(),fadeOpacity,visualSettings.machineLight/100);
+                }
+
+                const stock=item?.renewable && loc?.unitMs && !loc.idle ? Astra.stock(loc,now) : null;
                 if(mesh.userData.floating){
                     mesh.visible=fadeOpacity>0;
                     mesh.position.y=worldItemElev(item)+.56+.045*Math.sin(now*.0028);
                     mesh.rotation.y=(now%6000)*Math.PI/3000;
-                    if (progress !== null) {
-                        const bar = ensureProgressBar(id);
-                        bar.group.visible = true;
-                        bar.group.position.set(mesh.position.x, 1.9, mesh.position.z);
-                        if (camera) bar.group.quaternion.copy(camera.quaternion);
-                        bar.fill.scale.x = Math.max(0.01, progress);
-                        bar.fill.position.x = -0.6 + 0.6 * progress;
-                    } else if (progressBars[id]) {
-                        progressBars[id].group.visible = false;
-                    }
+                    updateMachineBar(id,mesh,1.9,progress,stock,stopped);
                     continue;
                 }
 
                 if (mesh.userData.isModel) {
                     // Los modelos del mundo conservan su escala y se desvanece solo el material.
-                    if (progress !== null) {
-                        const bar = ensureProgressBar(id);
-                        bar.group.visible = true;
-                        bar.group.position.set(mesh.position.x, 3.6, mesh.position.z);
-                        if (camera) bar.group.quaternion.copy(camera.quaternion);
-                        bar.fill.scale.x = Math.max(0.01, progress);
-                        bar.fill.position.x = -0.6 + 0.6 * progress;
-                    } else if (progressBars[id]) {
-                        progressBars[id].group.visible = false;
-                    }
+                    updateMachineBar(id,mesh,3.6,progress,stock,stopped);
                     continue;
                 }
                 const fp = mesh.userData.footprint || CELL_SIZE;
@@ -12981,16 +13091,7 @@ function findTilePath(start, goal) {
                 mesh.position.y = worldItemElev(item) + 0.4;
                 mesh.visible = fadeOpacity > 0 && floorMeshVisible;
 
-                if (progress !== null) {
-                    const bar = ensureProgressBar(id);
-                    bar.group.visible = true;
-                    bar.group.position.set(mesh.position.x, 1.2, mesh.position.z);
-                    if (camera) bar.group.quaternion.copy(camera.quaternion);
-                    bar.fill.scale.x = Math.max(0.01, progress);
-                    bar.fill.position.x = -0.6 + 0.6 * progress;
-                } else {
-                    if (progressBars[id]) progressBars[id].group.visible = false;
-                }
+                updateMachineBar(id,mesh,1.2,progress,stock,stopped);
             }
         }
 
@@ -13047,7 +13148,7 @@ function findTilePath(start, goal) {
             root.updateMatrixWorld(true);
             const origin = new THREE.Matrix4().makeTranslation(-root.position.x,-root.position.y,-root.position.z);
             root.traverse(node => {
-                if (!node.isMesh || node.userData.isHitbox || node.userData.isHoverBox || !node.visible) return;
+                if (!node.isMesh || node.userData.isHitbox || node.userData.isHoverBox || node.userData.stationGlow || !node.visible) return;
                 const piece = new THREE.Mesh(node.geometry, material);
                 piece.matrixAutoUpdate = false;
                 piece.matrix.multiplyMatrices(origin, node.matrixWorld);
@@ -13118,8 +13219,9 @@ function findTilePath(start, goal) {
         // solo si hay un item seleccionado, estas CERCA y hiciste hover sobre el
         // (o sobre la propia barra) recently; se oculta WORLD_CONTROLS_HIDE_MS
         // despues de quitar el mouse. Se proyecta 3D->pantalla cada frame (suave).
-        function isDecorLocked(item) {
-            return !!(item && item.decorative && decorLocked);
+        function isDecorLocked(item,allowPickup=false) {
+            if(allowPickup && item?.defId==='astra-faro' && canBuild && item.ownerId===myId) return false;
+            return !!(item?.decorative && decorLocked);
         }
 
         function syncDecorLockButton() {
@@ -13277,11 +13379,11 @@ function findTilePath(start, goal) {
             const hide = () => { bar.hidden=true; bar.controlId=null; hoverControlId=null; worldControlsMouseOver=false; worldControlsHoverUntil=0; };
             if (worldPlacement || !item || !item.location || item.location.type !== 'world' || !camera || !me) { hide(); return; }
             if(globalThis.Expedition?.active){hide();return;}
-            if (visualSettings.buildingHover && item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
+            if (item.craftStation && item.id===stationId && Arrival.guidingPrinter() && !document.getElementById('craft-panel').hidden) {
                 hide();
                 return;
             }
-            if (isDecorLocked(item)) { hide(); return; }
+            if (isDecorLocked(item,true)) { hide(); return; }
             if (item.location.picking || item.location.collecting) { hide(); return; }
             const dist = Math.hypot((Number(item.location.x) || 0) - me.x, (Number(item.location.z) || 0) - me.z);
             if (Astra.machine(item) ? !atMachine(item) : dist > WORLD_ITEM_UI_RANGE) { hide(); return; }
@@ -13297,6 +13399,7 @@ function findTilePath(start, goal) {
             upgrade.hidden=!(item.renewable || item.battery || Astra.controller(item,(item.location.tier||0)+1) || (item.utility==='regulator' && (item.location.tier||0)<4)) || !mine || worldItemStatus(item).busy;
             const collect=document.getElementById('collect-item');
             const status=worldItemStatus(item);
+            if(typeof updateRGBPanel==='function') updateRGBPanel(item,mine && !status.busy);
             const expanded=worldControlsExpandedFor===item.id;
             const expandBtn=document.getElementById('world-controls-expand');
             if (expandBtn) {
@@ -13307,7 +13410,8 @@ function findTilePath(start, goal) {
             collect.hidden=!!(item.npcId && !canBuild && !ownsDungeon) || !!(item.renewable ? false : status.busy || ((item.recycler || item.battery || item.utility) && !mine));
             const pendingItems=item.recycler ? recyclePending(item.id) : [];
             const craftedPending=item.craftStation ? craftPendingAt(item.id) : [];
-            if(item.permanent && !item.renewable && !craftedPending.length) collect.hidden=true;
+            const removableLamp=mine && item.defId==='astra-faro';
+            if(item.permanent && !item.renewable && !craftedPending.length && !removableLamp) collect.hidden=true;
             const harvestPending=item.renewable ? harvestPendingAt(item.id) : [];
             const loc=item.location;
             const now=serverNow();
@@ -13336,21 +13440,19 @@ function findTilePath(start, goal) {
             if(!modes.hidden){
                 const pool=currentRoomPower();
                 const limits=Energy.limits(loc.tier);
-                const current=pool?.regulator===item.id?Energy.percent(pool):0;
+                const current=regulatorValue(item.id,pool);
                 for(const button of modes.children){
                     const center=button.dataset.mode==='current';
                     const up=button.dataset.mode==='up';
-                    const value=center?0:Energy.adjust(current,up?1:-1,limits);
-                    button.dataset.value=value;
                     if(center){
                         const label=(current>0?'+':'')+current+'%';
                         if(button.textContent!==label) button.textContent=label;
                         button.style.color=current<0?'#76e5ad':current>0?'#ffb16d':'#8ad1ff';
                     }
-                    button.disabled=(center?value===current:up?current>=limits.max:current<=-limits.max) || tradingNow || !!(pool?.regulator && pool.regulator!==item.id);
+                    button.disabled=(center?current===0:up?current>=limits.max:current<=-limits.max) || !!(pool?.regulator && pool.regulator!==item.id);
                 }
             }
-            network.hidden=!item.utility || ['regulator','relay','airlock'].includes(item.utility) || !mine;
+            network.hidden=!item.utility || ['regulator','relay','airlock','rgb'].includes(item.utility) || !mine;
             network.classList.toggle('boost-benefit',!!item.boostTarget && !!Astra.boostPartner(item,items));
             const restart=document.getElementById('restart-percent');
             restart.hidden=!mine || item.utility!=='restart';
@@ -13391,20 +13493,22 @@ function findTilePath(start, goal) {
             if (gathering) upgrade.hidden=true;
             const text=job?.pausedAt ? 'EN PAUSA' : !gathering && stationJobs.has(item.id) ? 'EN CURSO' : gathering ? 'RECOGIENDO · '+Math.max(0,Math.ceil((harvesting.end-serverNow())/1000))+' s' : label;
             if(label==='RECOGER' && !expanded) collect.hidden=true;
-            if (collect.textContent!==text) collect.textContent=text;
+            if(removableLamp && !status.busy) collect.hidden=false;
+            const collectLabel=removableLamp?'RETIRAR FARO':text;
+            if (collect.textContent!==collectLabel) collect.textContent=collectLabel;
             if(!upgrade.hidden){
                 const next=(loc.tier||0)+1;
                 const limits=Energy.limits(next);
-                const price=Astra.controller(item)?controllerUpgradeLabel(item):item.utility==='regulator'?'±'+limits.max+'% · pasos '+limits.step+'% · '+Astra.upgradeCost(next-1)+' CR':upgrade.matches?.(':hover')
+                const price=Astra.controller(item)?controllerUpgradeLabel(item):item.utility==='regulator'?'±'+limits.max+'% · pasos '+limits.step+'% · '+Astra.regulatorCost(next-1)+' CR':upgrade.matches?.(':hover')
                     ? (item.battery?'+'+(next+1)+' ⚡/s':'1 cada '+fmtNum(growthInterval(item,next)/1000)+' s')
                     : 'MEJORAR · '+Astra.upgradeCost(loc.tier||0,item.battery)+' CR';
                 if(upgrade.textContent!==price) upgrade.textContent=price;
             }
             ['world-rot-left', 'world-rot-right', 'world-up', 'world-down', 'world-reposition'].forEach((btnId) => {
                 const btn = document.getElementById(btnId);
-                if (btn) btn.hidden = !mine || !expanded || (item.utility==='airlock' && btnId!=='world-reposition');
+                if (btn) btn.hidden = !mine || !expanded || isDecorLocked(item) || (item.utility==='airlock' && btnId!=='world-reposition');
             });
-            document.getElementById('delete-world-item').hidden = !expanded || !mine || !!item.permanent;
+            document.getElementById('delete-world-item').hidden = !expanded || !mine || !!item.permanent || isDecorLocked(item);
             bar.hidden = false;
             bar.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
             bar.style.top = Math.max(bar.offsetHeight+4,(-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
@@ -13668,8 +13772,33 @@ function findTilePath(start, goal) {
             const scroll=queue.dataset.station===source ? queue.scrollTop : 0;
             queue.dataset.station=source;
             queue.hidden=!jobs.length;
-            queue.replaceChildren(...jobs.map((job,i)=>{
+            if(!queue.dragJob) queue.replaceChildren(...jobs.map((job,i)=>{
                 const tag=document.createElement('div');
+                tag.draggable=true;
+                tag.title='Arrastra para cambiar el orden';
+                tag.ondragstart=e=>{
+                    e.stopPropagation();
+                    queue.dragJob={source,start:job.start};
+                    e.dataTransfer.effectAllowed='move';
+                    e.dataTransfer.setData('text/plain',String(job.start));
+                };
+                tag.ondragover=e=>{
+                    if(queue.dragJob?.source!==source) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    tag.classList.add('drop-target');
+                };
+                tag.ondragleave=()=>tag.classList.remove('drop-target');
+                tag.ondrop=e=>{
+                    if(!queue.dragJob) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const dragged=queue.dragJob;
+                    queue.dragJob=null;
+                    tag.classList.remove('drop-target');
+                    if(dragged.source===source) reorderPrintQueue(source,dragged.start,job.start);
+                };
+                tag.ondragend=()=>{queue.dragJob=null;scheduleRenderUI();};
                 const label=document.createElement('span');
                 label.textContent=(i+1)+'. '+(craftRecipes[job.recipeId]?.name || job.recipeId);
                 label.title=label.textContent;
@@ -13688,6 +13817,10 @@ function findTilePath(start, goal) {
             }));
             queue.scrollTop=scroll;
             const resume=document.getElementById('craft-resume');
+            const cancel=document.getElementById('craft-cancel');
+            cancel.hidden=!stationJob;
+            cancel.disabled=tradingNow;
+            cancel.onclick=stationJob ? ()=>editPrintQueue(source,stationJob.start,false) : null;
             resume.hidden=!stationJob?.pausedAt;
             resume.onclick=()=>toggleMachinePause(stationId);
             if(stationJob){
@@ -13750,10 +13883,12 @@ function findTilePath(start, goal) {
             }
             const gearLevel=r=>Number(defs[r.resultId]?.levelReq)||1;
             const owned=ownedCraftResults(serverNow());
+            const recommendation=typeof Arrival!=='undefined' && Arrival.printerRecipe();
             const allRecipes=Object.values(craftRecipes).filter(visibleCraftRecipe);
             const recipes=allRecipes.filter(r=>!favoritesOnly || favoriteRecipes.has(r.id)).filter(r=>query ?
                 craftSearchText(r.name+' '+craftDefName(r.resultId)).includes(query) : favoritesOnly || Astra.craftGroup(r,defs)===craftGroup)
-                .sort((a,b)=>Number(owned.has(a.resultId))-Number(owned.has(b.resultId)) ||
+                .sort((a,b)=>Number(b.id===recommendation)-Number(a.id===recommendation) ||
+                    Number(owned.has(a.resultId))-Number(owned.has(b.resultId)) ||
                     gearLevel(a)-gearLevel(b) || a.requiredLevel-b.requiredLevel || a.name.localeCompare(b.name));
             if(!recipes.some(r=>r.id===selectedCraftRecipeId)) selectedCraftRecipeId=recipes[0]?.id || null;
 
@@ -13770,7 +13905,7 @@ function findTilePath(start, goal) {
                     if(!ownedSection && owned.has(recipe.resultId)){
                         const heading=document.createElement('div');
                         heading.className='craft-band';
-                        heading.textContent='Ya tenés';
+                        heading.textContent='Ya tienes';
                         listEl.append(heading);
                         ownedSection=true;
                         band=0;
@@ -13859,7 +13994,7 @@ function findTilePath(start, goal) {
                 const refresh=()=>{
                     const n=Math.min(maximum,Math.max(1,Math.floor(Number(qty.value)||1)));
                     if(qty.value!=='' || document.activeElement!==qty) qty.value=n;
-                    submit.disabled=!availability.canCraft || !qty.value || !!stationJob?.pausedAt;
+                    submit.disabled=!availability.canCraft || !qty.value;
                     durationEl.textContent='Tiempo total · '+craftTimeLabel(printSeconds(recipe,printFactor)*(n||1))+(printFactor<1?' · +'+Math.round(100/printFactor-100)+' % velocidad':'')+' · '+Energy.mode(currentRoomPower());
                     submit.textContent=(stationJob?'PONER EN COLA':'FABRICAR')+(n>1?' × '+n:'')+(availability.canCraft && n===1?' · +'+Dungeon.craftReward(workshop.level,recipe.requiredLevel)+' XP':'');
                     for(const [i,row] of availability.rows.entries()){
@@ -13909,7 +14044,7 @@ function findTilePath(start, goal) {
             resultCell.className = 'slot' + (resultType ? ' slot-type-' + resultType : '') + (availability.canCraft ? ' craft-result-ready' : ' craft-result-missing');
             if(resultItem) setItemTooltip(resultCell,resultItem);
             if(resultItem) appendSlotIcon(resultCell,resultItem);
-            if (!stationJob?.pausedAt && availability.canCraft) {
+            if (availability.canCraft) {
                 resultCell.setAttribute('aria-label',craftDefName(recipe.resultId));
                 resultCell.draggable = true;
                 resultCell.addEventListener('dragstart', (event) => {
@@ -13940,11 +14075,11 @@ function findTilePath(start, goal) {
             }
             resultEl.appendChild(resultCell);
             if((stationJob || ready) && availability.canCraft){
-                statusEl.textContent=stationJob?.pausedAt?'Reanudá la impresora.':'Los materiales se descuentan al confirmar.';
+                statusEl.textContent=stationJob?.pausedAt?'Los materiales se reservan ahora. La cola seguirá en pausa.':'Los materiales se descuentan al confirmar.';
                 return;
             }
             statusEl.textContent = !availability.limit ? 'Límite de 4 máquinas de este tipo.' : !stationReady() ? 'Estación fuera de alcance.' : workshop.level < recipe.requiredLevel ? 'Requiere taller LVL ' + recipe.requiredLevel : tradingNow ? 'Guardando…' : availability.canCraft
-                ? (toBag ? 'Al terminar, recolectá el resultado en la mesa' : 'Arrastrá el resultado a la barra de habilidades.')
+                ? (toBag ? 'Al terminar, recolecta el resultado en la mesa' : 'Arrastra el resultado a la barra de habilidades.')
                 : !resultDef ? 'Resultado no disponible.' : 'Faltan materiales en la mochila.';
         }
 
@@ -14114,7 +14249,7 @@ function findTilePath(start, goal) {
                 const slots = actionBarSlots();
                 const requested=entry.location.actionSlot;
                 const dest=Number.isInteger(requested) && requested>=0 && requested<slots.length ? requested : slots.findIndex(s=>!s);
-                if(dest<0) return showToast('Barra llena. Liberá una casilla antes de recolectar.');
+                if(dest<0) return showToast('Barra llena. Libera una casilla antes de recolectar.');
                 const occupant = slots[dest];
                 if (occupant && occupant.itemId !== entry.id) updates['instances/items/' + occupant.itemId] = null;
                 updates['instances/items/' + entry.id] = {...record, ownerId:myId, kind: 'skill', equipped: true, slot: 0, location: { type: 'inventory' }};
@@ -14272,26 +14407,28 @@ function findTilePath(start, goal) {
             const item = items[itemId];
             if(item?.utility==='airlock' && Expedition.visitorBusy(itemId)) return;
             if(item?.utility==='restart' && currentRoomPower()?.autoStart?.id===itemId)
-                return showToast('Desactivá el relé antes de recogerlo.');
+                return showToast('Desactiva el relé antes de recogerlo.');
             if(item?.utility==='regulator' && currentRoomPower()?.regulator===itemId)
-                return showToast('Desactivá el regulador antes de recogerlo.');
-            if(item?.permanent && !(mode==='collect' && item.renewable)) return;
+                return showToast('Desactiva el regulador antes de recogerlo.');
+            const lamp=item?.defId==='astra-faro';
+            if(lamp && (!canBuild || item.ownerId!==myId || mode!=='collect')) return;
+            if(item?.permanent && !lamp && !(mode==='collect' && item.renewable)) return;
             if (item && !canBuild && !(item.npcId && ownsDungeon) && !item.collectInto && !worldItemDespawns(item)) {
                 showToast('Este objeto pertenece al mapa.');
                 return;
             }
             if (!item || !item.location || item.location.type !== 'world') return;
-            if (isDecorLocked(item)) { showToast('Decoración bloqueada.'); return; }
+            if (isDecorLocked(item,true)) { showToast('Decoración bloqueada.'); return; }
             const withdrawal=mode==='collect' && item.renewable && item.location.unitMs && Astra.stock(item.location,serverNow())>0;
             if ((worldItemStatus(item).busy && !withdrawal) || stationJobs.has(item.id)) return;
             const picker = players[myId];
             if(Astra.machine(item)){
-                if(!atMachine(item)) return showToast('Acercate a la máquina.');
+                if(!atMachine(item)) return showToast('Tienes que acercarte más.');
             }else if (picker) {
                 const ix = Number(item.location.x) || 0;
                 const iz = Number(item.location.z) || 0;
                 if (Math.hypot(ix - picker.x, iz - picker.z) > (mode==='pickup' && looseItem(item)?ARMOR_WORLD_RANGE:PICKUP_RANGE)) {
-                    showToast('Estas muy lejos: acerquate al item para recogerlo.');
+                    showToast('Acércate al objeto para recogerlo.');
                     return;
                 }
             }
@@ -14304,9 +14441,9 @@ function findTilePath(start, goal) {
                 return item.location.idle ? startGenerator(item) : beginHarvest(item);
             }
             if(isContainerItem(item) && containerContents(item.id).length)
-                return showToast('Vaciá la caja antes de recogerla.');
+                return showToast('Vacía la caja antes de recogerla.');
             if((item.recycler || item.craftStation) && containerContents(item.id).length)
-                return showToast('Vaciá la máquina antes de recogerla.');
+                return showToast('Vacía la máquina antes de recogerla.');
             const collectAmount = item.renewable ? Astra.harvestAmount(item) :
                 collecting ? Math.max(1, Math.min(99, Number(item.collectAmount) || 1)) : 1;
             if (collecting && collectInto && item.instId && containerContents(item.id).length) {
@@ -14633,7 +14770,7 @@ function findTilePath(start, goal) {
             if (!name) { showToast('Nombre del enemigo requerido.'); return; }
             const loot = readNpcLootRows();
             if(loot.some(rule=>!rule.itemId && (!rule.category || rule.minLevel>rule.maxLevel))){
-                showToast('Elegí la categoría y revisá los niveles mínimo y máximo del botín.');
+                showToast('Elige la categoría y revisa los niveles mínimo y máximo del botín.');
                 return;
             }
             const data = {
@@ -15241,7 +15378,7 @@ function findTilePath(start, goal) {
                         if (dead) want = 'Death';
                         else if (group.userData.punchAt || Date.now()-enemy.lastAttackAt<500) want = 'Punch';
                         else if (group.userData.spawnAt) want='Spawn';
-                        else if (moving) want = 'Run';
+                        else if (moving) want = moved/dt<2.1 && autoNpcClip(state.clips,'Walk')?'Walk':'Run';
                         const custom=def.animations?.[want];
                         const clip=state.clips.find(c=>c.name===custom) || autoNpcClip(state.clips,want)
                             || autoNpcClip(state.clips,'Idle') || state.clips[0];
@@ -15614,7 +15751,7 @@ function findTilePath(start, goal) {
             if (!canBuild || !myId || !db) return;
             const selected = enemies[selectedEnemyId];
             const dummy = selected?.isDummy ? selected : ownDummy();
-            if (!dummy) return showToast('No tenés un dummy colocado. Si hay otro en la sala, seleccionalo para quitarlo.');
+            if (!dummy) return showToast('No tienes un dummy colocado. Si hay otro en la sala, selecciónalo para quitarlo.');
             try {
                 const result = await db.ref('enemies/' + dummy.id).transaction(current => {
                     if (current?.isDummy && current.createdAt === dummy.createdAt) return null;
@@ -16112,7 +16249,7 @@ function findTilePath(start, goal) {
             instancesRef.on('child_added',snapshot=>receiveInstance(snapshot));
             instancesRef.on('child_changed',snapshot=>receiveInstance(snapshot));
             instancesRef.on('child_removed',snapshot=>receiveInstance(snapshot,true));
-            instancesRef.once('value').then(()=>{roomPowerReady=true;syncEnergy();});
+            instancesRef.once('value').then(()=>{roomPowerReady=true;syncEnergy();syncStats();});
 
             db.ref('trades').on('value', (snapshot) => {
                 trades = snapshot.val() || {};

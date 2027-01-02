@@ -111,7 +111,7 @@ async function tradeWithShop(defId) {
     } catch (error) {
         const msg = document.getElementById('start-shop-msg');
         if (change) await loadUniversalBag(owner, false);
-        msg.textContent = change ? 'No se guardó el intercambio. Revisá el saldo.' : error.message;
+        msg.textContent = change ? 'No se guardó el intercambio. Revisa el saldo.' : error.message;
         showToast(msg.textContent);
     } finally {
         if (change) pendingShopItems.delete(change.id);
@@ -159,7 +159,7 @@ function requestModel(id) {
         updateWorldItemMeshes();
         updateEnemyMeshes();
     }
-    if (model.url) loader.load(model.url, ready, undefined, fail);
+    if (model.url) loadGameModel(loader,model.url).then(ready,fail);
     else loader.parse(base64ToArrayBuffer(model.glb), '', ready, fail);
     return true;
 }
@@ -183,7 +183,7 @@ function applySections(reset = true) {
 function saveCategoryOptions() {
     const selected = document.getElementById('item-category').value;
     const name = (selected === '__new' ? document.getElementById('item-category-new').value : selected).trim().slice(0,30);
-    if (!name || !isAdmin) return showToast('Elegí una categoría.');
+    if (!name || !isAdmin) return showToast('Elige una categoría.');
     const fields = Object.fromEntries(categoryFields().map(field => [field.dataset.section, field.checked]));
     return db.ref('meta/itemCategories/' + accountKeyFor(name)).set({ name, fields }).then(() => true)
         .catch(error => { showToast('No se guardó la categoría. ' + error.message); return false; });
@@ -272,6 +272,15 @@ function commitInventory(updates, success, message='No se pudo guardar.', cost=0
         records.set(id, key ? {...before,[key]:value} : value);
     }
     for (const [id,record] of records) {
+        // Las unidades nuevas vuelven al espacio asignado aunque la pila se haya agotado.
+        if(isInventoryBagItem(record,myId) && typeof consumableSlotFor==='function'){
+            const quick=consumableSlotFor(record.defId,updates['playerInventoryState/'+myId+'/consumables']);
+            if(quick!==null && record.slot!==quick){
+                record.slot=quick;
+                const path='instances/items/'+id;
+                if(!updates[path]) updates[path+'/slot']=quick;
+            }
+        }
         pendingShopItems.add(id);
         updates['playerInventories/' + myId + '/' + id] = isInventoryBagItem(record,myId) ? record : null;
         updates['playerEquipment/' + myId + '/' + id] =
@@ -403,7 +412,7 @@ function syncTileOwnership() {
     buy.textContent='Comprar · '+Dungeon.settings.tilePrice+' CR';
     document.getElementById('tile-selection').textContent=tile
         ? tile.name+' · '+(owned?'Adquirida':'Sin comprar')+(canEditFloor()?'':' · Solo lectura')
-        : canEditFloor()?'Elegí una loseta':'Solo lectura en este mapa';
+        : canEditFloor()?'Elige una loseta':'Solo lectura en este mapa';
 }
 
 function selectFloorTile(id) {
@@ -436,7 +445,7 @@ async function buyFloorTile() {
         if(!result.snapshot.val()?.floorDesigns?.[id]) return showToast('Créditos insuficientes.');
         if(inspectedTile===id) selectFloorTile(id);
     } catch {
-        showToast('No se pudo confirmar la compra. Revisá el catálogo.');
+        showToast('No se pudo confirmar la compra. Revisa el catálogo.');
     } finally { tradingNow=button.disabled=false; }
 }
 
@@ -492,7 +501,7 @@ function initFloorLibrary(baseLimit) {
 
 async function saveFloorBrush(keys, updates, erase) {
     if (tradingNow || !canEditFloor() || walletOwner !== myId) { lastPaintKey = null; return; }
-    if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elegí una loseta adquirida.');
+    if (!erase && !ownsFloorTile(selectedTexture)) return showToast('Elige una loseta adquirida.');
     for (const key of new Set(keys)) {
         const path = 'world/tiles/' + key;
         const old = floorTiles[key];
@@ -514,7 +523,7 @@ async function saveFloorBrush(keys, updates, erase) {
         await db.ref().update(updates);
         globalThis.gameAudio?.play(erase ? 'drop' : 'build');
     }
-    catch { lastPaintKey = null; showToast('No se guardó el suelo. Reintentá.'); }
+    catch { lastPaintKey = null; showToast('No se guardó el suelo. Reintenta.'); }
     finally { tradingNow = false; }
 }
 
@@ -549,7 +558,18 @@ function craftTimeLabel(seconds) {
 function saveMachineJob(work,updates){
     const printing=work.kind==='craft';
     const key=work.powerKey || (printing?'craft_'+stationId:work.kind);
-    if(tradingNow || walletOwner!==myId || !startPowerJob(key,work.end,updates,work.start)) return false;
+    if(tradingNow || walletOwner!==myId) return false;
+    if(printing && work.pausedAt){
+        const job=stationJobs.get(stationId),pool=currentRoomPower();
+        if(!pool || job?.pausedAt!==work.pausedAt || job.queueEnd!==work.start || pool.jobs?.[key])
+            return showToast('La cola cambió. Vuelve a intentar.');
+        // El relé debe reanudar también el lote añadido durante un corte.
+        if(pool.waiting?.[key]){
+            updates['playerInventoryState/'+myId+'/energy/rooms/'+activeDungeonId+'/waiting/'+key+'/end']=work.end;
+        }
+        return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo guardar la cola en pausa.');
+    }
+    if(!startPowerJob(key,work.end,updates,work.start)) return false;
     return commitInventory(updates,()=>globalThis.gameAudio?.play('start'),
         'No se pudo iniciar el trabajo.');
 }
@@ -561,13 +581,14 @@ function waitForCraft(recipe,zone,slot,destination=null,copies=1){
     if(!Number.isSafeInteger(copies) || copies<1 || (copies>1 && (zone!=='auto' || copies>craftAvailability(recipe).maxCopies))) return false;
     if(!stationId || tradingNow) return false;
     const job=stationJobs.get(stationId);
-    if(job && (job.kind!=='craft' || job.pausedAt || instances[job.outputId]?.ownerId!==myId)){
-        showToast('Reanudá la impresora antes de agregar trabajos.');
+    if(job && (job.kind!=='craft' || instances[job.outputId]?.ownerId!==myId)){
+        showToast('La impresora está ocupada por otro trabajo.');
         return false;
     }
-    const start=Math.max(serverNow(),job?.queueEnd || job?.end || 0);
+    const start=job?.pausedAt ? job.queueEnd : Math.max(serverNow(),job?.queueEnd || job?.end || 0);
     const work={kind:'craft',recipeId:recipe.id,level:recipe.requiredLevel,
         copies,start,boosted:Astra.productionFactor(items[stationId],items)<1,end:start+printSeconds(recipe)*1000*copies,destination};
+    if(job?.pausedAt) work.pausedAt=job.pausedAt;
     return finishCraftPending(recipe,zone,slot,stationId,work);
 }
 function showCraftItem(cell,id){
@@ -608,7 +629,7 @@ function loadSpellFields(skill={}){
     passive.checked=!!skill.passive;
     const previous=field('spell-legacy');
     previous.hidden=!skill.passiveStat;
-    previous.textContent=skill.passiveStat ? 'Bonificación anterior · '+spellStats[skill.passiveStat]+' '+skill.passiveValue+'. Revisá los efectos y su duración antes de guardar como habilidad automática.' : '';
+    previous.textContent=skill.passiveStat ? 'Bonificación anterior · '+spellStats[skill.passiveStat]+' '+skill.passiveValue+'. Revisa los efectos y su duración antes de guardar como habilidad automática.' : '';
     field('spell-level').value=skill.unlockLevel||1;
     field('spell-publish').checked=!skill.skillRole || skill.published!==false;
     function sync(){
@@ -652,7 +673,7 @@ function togglePassive(d){
         else next[d.id]=true;
         return next;
     }).then(result=>{
-        if(!result.committed) showToast('Solo podés activar tres pasivas.');
+        if(!result.committed) showToast('Solo puedes activar tres pasivas.');
     }).catch(()=>showToast('No se guardaron las pasivas.'));
 }
 function spellDescription(d){
@@ -685,7 +706,7 @@ function renderSpells(){
                 const slots=actionBarSlots();
                 const prior=slots.findIndex(e=>e?.itemId==='spell_'+myId+'_'+d.id);
                 const slot=prior>=0?prior:slots.findIndex(e=>!e);
-                if(slot<0) return showToast('Barra llena. Arrastrá el spell al espacio que quieras reemplazar.');
+                if(slot<0) return showToast('Barra llena. Arrastra el spell al espacio que quieras reemplazar.');
                 copyShopSkillToAction(d.id,slot);
             };
             row.draggable=true;

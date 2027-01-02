@@ -138,15 +138,16 @@ function stormLayer({grain,wind,exposure}){
 
 // Probar el recorrido entero para que un paso largo no atraviese la roca.
 function desertRockBlocks(from,x,z,radius=.35){
-    if(!desertCache) return false;
     const dx=x-from.x,dz=z-from.z,length2=dx*dx+dz*dz;
-    return desertCache.rocks.some(rock=>{
-        const u=from.x-rock.x,v=from.z-rock.z;
+    function intersects(center,size){
+        const u=from.x-center.x,v=from.z-center.z;
         const dot=u*dx+v*dz;
         if(dot>=0) return false; // Permitir salir si el jugador ya estaba dentro.
         const t=Math.min(1,-dot/length2);
-        return (u+t*dx)**2+(v+t*dz)**2<(rock.radius+radius)**2;
-    });
+        return (u+t*dx)**2+(v+t*dz)**2<(size+radius)**2;
+    }
+    if(desertCache?.rocks.some(rock=>intersects(rock,rock.radius))) return true;
+    return globalThis.Expedition?.chestBlocks?.(intersects) || false;
 }
 
 function refreshDesert(scene,me,tiles,heights,preview){
@@ -232,12 +233,20 @@ function refreshDesert(scene,me,tiles,heights,preview){
         const a=points[k],b=points[k+1],c=points[k+stride+1],d=points[k+stride];
         const gx=left+i,gz=top+j;
         if(outside[n]!==1){
-            // Silueta opaca sin luces, materiales ni geometría interior.
-            const roof=[a,b,c,d].map(([x,y,z])=>[x,y+1.45,z]);
-            sand.quad(...roof,0);
+            // Carcasa exterior opaca. Las losetas vecinas comparten las esquinas
+            // del techo incluso en pendientes. Todo se dibuja en el lote de arena.
             const corners=[a,b,c,d];
+            const roof=corners.map(([x,y,z])=>[x,y+4.2,z]);
+            const panel=roof.map(([x,y,z],i)=>[x+(i===0 || i===3 ? .045 : -.045),y+.035,z+(i<2 ? .045 : -.045)]);
+            sand.quad(...panel,(gx+gz)&1?0x394550:0x35404b);
             for(const [k,neighbor] of [[0,n-size],[1,n+1],[2,n+size],[3,n-1]]){
-                if(outside[neighbor]===1) sand.quad(corners[k],corners[(k+1)%4],roof[(k+1)%4],roof[k],0);
+                const j=(k+1)%4;
+                sand.quad(roof[k],roof[j],panel[j],panel[k],0x1a232b);
+                if(outside[neighbor]!==1) continue;
+                const rim=p=>[p[0],p[1]-.22,p[2]];
+                const l=rim(roof[k]),r=rim(roof[j]);
+                sand.quad(corners[k],corners[j],r,l,k%2?0x293039:0x414650);
+                sand.quad(l,r,roof[j],roof[k],0x886448);
             }
             continue;
         }
@@ -292,6 +301,18 @@ function refreshDesert(scene,me,tiles,heights,preview){
     }
     const mesh=sand.mesh(old?.mesh.material || desertMaterial());
     setWallDistances(mesh.geometry,tiles,left,top,size);
+    // La arena usa un material sin iluminación. Una segunda pasada comparte
+    // la geometría y recibe únicamente las sombras del sol.
+    if(away && !preview && THREE.ShadowMaterial){
+        mesh.geometry.computeVertexNormals();
+        const shadow=new THREE.Mesh(mesh.geometry,new THREE.ShadowMaterial({
+            opacity:.52,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+        }));
+        shadow.receiveShadow=true;
+        shadow.raycast=()=>{};
+        mesh.add(shadow);
+        mesh.shadowReceiver=shadow;
+    }
     const layer=old?.layer || (away && THREE.ShaderMaterial ? stormLayer(mesh.material.userData.sand) : null);
     if(layer && away) mesh.add(layer);
     mesh.onBeforeRender=()=>{
@@ -304,7 +325,11 @@ function refreshDesert(scene,me,tiles,heights,preview){
         if(away) advanceWind(state,now,dt);
     };
     mesh.userData.desert=true;
-    if(old){old.scene.remove(old.mesh);old.mesh.geometry.dispose();}
+    if(old){
+        old.scene.remove(old.mesh);
+        old.mesh.shadowReceiver?.material.dispose();
+        old.mesh.geometry.dispose();
+    }
     scene.add(mesh);
     const cache={layer,rocks,scene,tiles,heights,mesh,cx,cz,size,left,top,stride,points};
     if(preview) preview.cache=cache;

@@ -1,4 +1,38 @@
 // Taller y excursiones. El terreno y las cajas exteriores nunca son objetos movibles.
+
+// Ajustes del Control RGB locales a este personaje y refugio.
+let rgbKey=null, roomRGB={};
+function loadRoomRGB(){
+    const key='astra.rgb.'+myId+'.'+activeDungeonId;
+    if(key===rgbKey) return;
+    rgbKey=key;
+    roomRGB={};
+    try{
+        const saved=JSON.parse(localStorage.getItem(key));
+        if(saved){
+            for(const field of ['wall','lamp']) if(/^#[0-9a-f]{6}$/i.test(saved[field])) roomRGB[field]=saved[field];
+            roomRGB.pulse=saved.pulse===true;
+        }
+    }catch{}
+}
+function updateRGBPanel(item,available){
+    const panel=document.getElementById('rgb-panel');
+    panel.hidden=!available || item.utility!=='rgb';
+    if(panel.hidden || panel.key===rgbKey) return;
+    panel.key=rgbKey;
+    for(const field of ['wall','lamp','pulse']){
+        const input=document.getElementById('rgb-'+field);
+        const prop=field==='pulse'?'checked':'value';
+        input[prop]=roomRGB[field]??(field==='wall'?visualSettings.neonColor:field==='lamp'?'#ffc860':false);
+        input.oninput=()=>{roomRGB[field]=input[prop];};
+        input.onchange=()=>{
+            roomRGB[field]=input[prop];
+            try{localStorage.setItem(rgbKey,JSON.stringify(roomRGB));}
+            catch{showToast('No se pudo guardar el color en este navegador.');}
+        };
+    }
+}
+
 globalThis.Expedition=(()=>{
     let trip=null, hud,storm,arrow,air,filter,action,status,glow;
     let stored=[],cargoOwner,openingBox,warning;
@@ -61,7 +95,7 @@ globalThis.Expedition=(()=>{
             };
             slots.append(slot);
         }
-        panel.querySelector('small').textContent=list.length+'/10 · '+(trip?'Volvé con vida':'Clic para retirar');
+        panel.querySelector('small').textContent=list.length+'/10 · '+(trip?'Vuelve con vida':'Clic para retirar');
     }
     function withdraw(index,id){
         if(trip || tradingNow || cargoOwner!==myId || stored[index]?.id!==id || !defs[id]) return;
@@ -189,44 +223,139 @@ globalThis.Expedition=(()=>{
             };
             el.append(select);
         }
-        if(links.length<2) el.append('Vinculá dos recolectores del mismo recurso para iniciar.');
+        if(links.length<2) el.append('Vincula dos recolectores del mismo recurso para iniciar.');
     }
-    function neon(mesh,item,now){
+    function haloTexture(){
         if(!glow){
             const c=document.createElement('canvas');c.width=c.height=64;
             const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32);
             g.addColorStop(0,'white');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
             glow=new THREE.CanvasTexture(c);
         }
-        if(!mesh.neon){
-            const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,blending:THREE.AdditiveBlending,depthWrite:false}));
-            sprite.raycast=()=>{};
-            sprite.scale.setScalar(3.3);sprite.position.y=.95;
-            mesh.add(sprite);mesh.neon=sprite;
+        return glow;
+    }
+    // Dar espesor al brillo hacia la cámara sin desplazar su centro en pantalla.
+    // Se conserva el test de profundidad frente a obstáculos más cercanos.
+    function haloMaterial(Material,reach){
+        const material=new Material({map:haloTexture(),transparent:true,
+            blending:THREE.AdditiveBlending,depthWrite:false});
+        material.onBeforeCompile=shader=>{
+            shader.uniforms.haloReach={value:reach};
+            shader.vertexShader='uniform float haloReach;\n'+shader.vertexShader.replace(
+                '#include <logdepthbuf_vertex>',
+                `
+                vec4 front = projectionMatrix * vec4(mvPosition.xy, min(-0.1, mvPosition.z + haloReach), 1.0);
+                gl_Position.z = front.z * gl_Position.w / front.w;
+                #include <logdepthbuf_vertex>`);
+        };
+        return material;
+    }
+    // Un halo en los pilotos y un reflejo en el suelo, sin sumar luces dinámicas
+    // al shader de cada objeto. Los materiales ya son propios de esta máquina.
+    function stationGlow(root,powered,opacity,brightness=1){
+        if(!root.lighting){
+            const emitters=new Map(),sources=[];
+            root.traverse(node=>{
+                if(!node.isMesh) return;
+                const m=node.material;
+                if(!m?.emissiveIntensity || !m.emissive?.getHex()) return;
+                if(!emitters.has(m)) sources.push(node);
+                emitters.set(m,m.emissiveIntensity);
+            });
+            const halos=[];
+            root.lighting={emitters,halos};
+            if(!sources.length) return;
+            const score=node=>node.name==='baliza'?10:node.name==='luzRecolectora'?9:node.material.emissiveIntensity;
+            sources.sort((a,b)=>score(b)-score(a));
+            for(const node of sources.slice(0,2)){
+                const halo=new THREE.Sprite(haloMaterial(THREE.SpriteMaterial,.78));
+                // Al agrupar piezas por material, su pivote queda en el suelo.
+                if(node.geometry){
+                    if(!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+                    node.geometry.boundingBox.getCenter(halo.position);
+                }
+                halo.scale.setScalar(node.name==='baliza' && node.position?.y>1.5 ? 1.38*.7 : 1.38);
+                halo.raycast=()=>{};
+                halo.userData.stationGlow=true;
+                node.add(halo);
+                halos.push({mesh:halo,source:node.material,strength:.29});
+                if(halos.length===1){
+                    const pool=new THREE.Mesh(new THREE.PlaneGeometry(3.5,3.5),haloMaterial(THREE.MeshBasicMaterial,.12));
+                    pool.rotation.x=-Math.PI/2;
+                    pool.position.y=.035;
+                    pool.raycast=()=>{};
+                    pool.userData.stationGlow=true;
+                    root.add(pool);
+                    halos.push({mesh:pool,source:node.material,strength:.38});
+                }
+            }
         }
-        mesh.neon.material.color.setHex(colors[item.location.neon||0]);
-        mesh.neon.material.opacity=.65+.14*Math.sin(now*.001);
+        const {emitters,halos}=root.lighting;
+        const intensity=powered ? brightness : 0;
+        const changed=root.lighting.intensity!==intensity;
+        if(!changed && (!intensity || root.lighting.opacity===opacity)) return;
+        if(changed){
+            root.lighting.intensity=intensity;
+            for(const [material,base] of emitters) material.emissiveIntensity=base*intensity;
+        }
+        root.lighting.opacity=opacity;
+        for(const {mesh,source,strength} of halos){
+            mesh.visible=intensity>0;
+            if(!intensity) continue;
+            // El animador cambia este mismo Color al cambiar el estado del piloto.
+            mesh.material.color=source.emissive;
+            mesh.material.opacity=strength*opacity*intensity;
+        }
+    }
+    function neon(mesh,item,now,preview=false){
+        if(!mesh.neon){
+            const sprite=new THREE.Sprite(haloMaterial(THREE.SpriteMaterial,1.15));
+            sprite.raycast=()=>{};
+            sprite.scale.setScalar(3.3);
+            sprite.position.y=item.defId==='astra-faro'?1.6:item.defId==='astra-aurora'?1.8:1.03;
+            mesh.add(sprite);mesh.neon=sprite;
+            mesh.lampMaterials=new Map();
+            mesh.traverse(node=>{
+                const m=node.material;
+                if(m?.emissiveIntensity>0) mesh.lampMaterials.set(m,m.emissiveIntensity);
+            });
+        }
+        const custom=!preview && roomRGB.lamp;
+        const tint=custom ? parseInt(custom.slice(1),16) : colors[item.location.neon||0];
+        if(mesh.neon.tint!==tint){
+            mesh.neon.tint=tint;
+            mesh.neon.material.color.setHex(tint);
+            if(custom) for(const m of mesh.lampMaterials.keys()){
+                m.color?.setHex(tint);
+                m.emissive?.setHex(tint);
+            }
+        }
+        const powered=preview || shelterLightsOn();
+        if(mesh.neon.powered!==powered){
+            mesh.neon.powered=powered;
+            mesh.neon.visible=powered;
+            mesh.neon.material.opacity=.4;
+            for(const [material,base] of mesh.lampMaterials) material.emissiveIntensity=powered?base:0;
+        }
+        if(powered) mesh.neon.material.opacity=.4*(!preview && roomRGB.pulse ? 1+.06*Math.sin(now*.0008) : 1);
         mesh.children[0].rotation.y=now*.00016;
     }
     function interact(m){
         if(trip || !m || m.location?.type!=='world' || m.ownerId!==myId) return false;
-        if(m.decorative && atMachine(m)){
-            db.ref('instances/items/'+m.id+'/location/neon').set(((m.location.neon||0)+1)%colors.length).catch(()=>showToast('No se pudo cambiar el color.'));
-        }
         if(m.utility!=='airlock' || !atMachine(m)) return false;
         const l=m.location,home=edge(l.x,l.z),out={x:l.x,z:l.z};
         if(casting || players[myId].rush) return true;
         if(!home){
-            showToast('Mové la escotilla a un cuadrado exterior junto a una pared.');
+            showToast('Mueve la escotilla a un cuadrado exterior junto a una pared.');
             return true;
         }
         if(!Dungeon.isLobby(activeDungeonId) || worldItemStatus(m).busy){
-            showToast('Usá una escotilla terminada del borde de tu refugio.');
+            showToast('Usa una escotilla terminada del borde de tu refugio.');
             return true;
         }
         if(visitorBusy(m.id)) return true;
         if(cargoOwner===myId && stored.length){
-            showToast('Retirá el botín de la expedición anterior.');
+            showToast('Retira el botín de la expedición anterior.');
             return true;
         }
         dismissWorldControls();
@@ -234,10 +363,11 @@ globalThis.Expedition=(()=>{
         const landing=blockedByHitbox(home.x,home.z,.35)?{x:me.x,z:me.z}:home;
         const exit={x:2*out.x-home.x,z:2*out.z-home.z};
         if(floorTiles[cell(exit)]){
-            showToast('Dejá libre la salida del túnel.');
+            showToast('Deja libre la salida del túnel.');
             return true;
         }
-        trip={id:m.id,owner:myId,room:activeDungeonId,home:landing,out,exit,cargo:[],opened:new Set(),
+        const lesson=typeof Arrival!=='undefined' && Arrival.fieldReady() ? {} : null;
+        trip={id:m.id,lesson,owner:myId,room:activeDungeonId,home:landing,out,exit,cargo:[],opened:new Set(),
             seed:Math.floor(Math.random()*2147483647),rolls:new Map()};
         renderCargo();
         initHud();
@@ -327,6 +457,7 @@ globalThis.Expedition=(()=>{
         }
         if(t.returning) return finish(true);
         t.airUntil=now+150000;t.filterUntil=now+100000;t.outside=true;t.anchor=null;t.next=0;
+        globalThis.recordSupplyTrip?.();
         refreshDesert(scene,players[myId],floorTiles,floorHeights);
     }
     function relocate(p){
@@ -340,12 +471,13 @@ globalThis.Expedition=(()=>{
             door(trip,'outerDoor',0);
         }
         stopMovement(false);
-        const {owner,cargo}=trip;
+        const {owner,cargo,lesson}=trip;
         closeLoot();
         clearSandEnemy(trip);
         trip=null;openingBox=null;
         if(returnHome && cargo.length){
             loadCargo(owner,cargo);
+            if(lesson?.collected && cargo.includes(lesson.collected)) Arrival.backWithLoot();
             db.ref('playerInventoryState/'+owner+'/expeditionCargo').set(cargo)
                 .catch(()=>showToast('No se pudo guardar el botín de la expedición.'));
         }else renderCargo();
@@ -357,6 +489,8 @@ globalThis.Expedition=(()=>{
         refreshDesert(scene,players[myId],floorTiles,floorHeights);
     }
     function initHud(){
+        const toast=document.getElementById('toast');
+        if(toast?.shelter) toast.hidden=true;
         if(!hud){
             storm=document.createElement('div');storm.id='sandstorm';
             hud=document.createElement('div');hud.id='expedition';
@@ -365,6 +499,7 @@ globalThis.Expedition=(()=>{
             document.body.append(storm,hud);
             [air,filter]=hud.querySelectorAll('progress');
             arrow=hud.querySelector('b');status=hud.querySelector('strong');action=hud.querySelector('button');
+            action.id='expedition-action';
         }
         storm.style.setProperty('--radius','64vmin');
         storm.style.setProperty('--dark','0');
@@ -458,6 +593,12 @@ globalThis.Expedition=(()=>{
         if(!t.rolls.has(key)) t.rolls.set(key,rollSalvage(tileRandom(t.seed+t.rolls.size,719)));
         return t.rolls.get(key);
     }
+    function chestBlocks(intersects){
+        if(trip?.outside) for(const box of boxes.values()){
+            if(intersects(box.position,.57)) return true;
+        }
+        return false;
+    }
     function oldChest(box,rand){
         box.rotation.y=rand()*Math.PI*2;
         box.rotation.z=(rand()-.5)*.1;
@@ -484,16 +625,44 @@ globalThis.Expedition=(()=>{
         }
     }
     function wreckSite(x,z,seed){
+        // Desplazar la cuadrícula completa por salida conserva la separación entre cajas.
+        const shift=tileRandom(seed,917);
+        const dx=32*shift()-16,dz=32*shift()-16;
         const rand=tileRandom(x+seed,z-seed);
         if(rand()>.74) return;
-        return {x:x*32+10+rand()*12,z:z*32+10+rand()*12,rand};
+        return {x:x*32+10+rand()*12+dx,z:z*32+10+rand()*12+dz,rand};
     }
     // El barrido de 16 m se actualiza cada 2 m. Ocultar antes de entrar o salir del barrido.
     function salvageOpacity(distance){
         const t=Math.min(1,Math.max(0,(13-distance)/4));
         return t*t*(3-2*t);
     }
+    // Una caja alcanzable desde el combate, con la misma apertura y botín que las demás.
+    function placeLessonChest(t,me){
+        const bearing=Math.atan2(t.exit.z-t.out.z,t.exit.x-t.out.x)+(tileRandom(t.seed,732)()-.5)*Math.PI;
+        for(const range of [6,4,2.8]) for(let i=0;i<24;i++){
+            const angle=bearing+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12;
+            const x=me.x+range*Math.cos(angle),z=me.z+range*Math.sin(angle);
+            if(distance(t.out,{x,z})<5 || npcLineBlocked({x:me.x,z:me.z,expedition:true},{x,z},.7)) continue;
+            const box=new THREE.Group();
+            box.userData.desert=true;
+            box.userData.key='iria';
+            box.position.set(x,desertHeight(x,z),z);
+            oldChest(box,tileRandom(t.seed,731));
+            box.traverse(n=>{if(n.material) n.material.transparent=true;});
+            scene.add(box);
+            boxes.set('iria',box);
+            t.lesson.chest=box;
+            return;
+        }
+    }
     function salvage(me){
+        if(trip.lesson){
+            const lesson=trip.lesson;
+            if(lesson.killedAt && !lesson.chest && !lesson.retreat && serverNow()>=lesson.killedAt+8000)
+                placeLessonChest(trip,me);
+            return;
+        }
         // Solo construir restos dentro del área de terreno ya muestreada.
         if(trip.anchor && distance(me,trip.anchor)<2) return;
         trip.anchor={x:me.x,z:me.z};
@@ -520,6 +689,13 @@ globalThis.Expedition=(()=>{
         }
         for(const [key,box] of boxes) if(!keep.has(key)){dispose(box);boxes.delete(key);}
     }
+    function hoverName(ray){
+        if(!trip?.outside) return;
+        const tunnel=worldItemMeshes[trip.id];
+        if(tunnel && ray.intersectObject(tunnel,true).length) return items[trip.id]?.name || 'Escotilla';
+        const box=boxUnderPointer(ray);
+        if(box) return box.userData.unlocked?'Caja abierta':'Caja de suministros';
+    }
     function click(ray){
         if(!trip) return false;
         if(!trip.outside || trip.suffocating) return true;
@@ -528,16 +704,20 @@ globalThis.Expedition=(()=>{
             enterTunnel(true);
             return true;
         }
-        const hit=ray.intersectObjects([...boxes.values()].filter(box=>box.visible),true)[0];
-        if(!hit) return true;
-        const point=hit.point.clone().project(camera);
-        if(Math.hypot(point.x*innerWidth,point.y*innerHeight)*.5>=trip.lightRadius) return true;
-        let box=hit.object;
-        while(box && !box.userData.key) box=box.parent;
+        const box=boxUnderPointer(ray);
         if(!box) return true;
-        if(distance(players[myId],box.position)>2.6) showToast('Acercate a la caja.');
+        if(distance(players[myId],box.position)>2.6) showToast('Acércate a la caja.');
         else inspect(box);
         return true;
+    }
+    function boxUnderPointer(ray){
+        const hit=ray.intersectObjects([...boxes.values()].filter(box=>box.visible),true)[0];
+        if(!hit) return;
+        const point=hit.point.clone().project(camera);
+        if(Math.hypot(point.x*innerWidth,point.y*innerHeight)*.5>=trip.lightRadius) return;
+        let box=hit.object;
+        while(box && !box.userData.key) box=box.parent;
+        return box;
     }
     function inspect(box){
         if(!trip?.outside || boxes.get(box.userData.key)!==box || trip.suffocating || openingBox || distance(players[myId],box.position)>2.6) return;
@@ -555,12 +735,13 @@ globalThis.Expedition=(()=>{
         function collect(index){
             if(panel.hidden || trip?.viewing!==box || !trip.outside || trip.suffocating ||
                 players[myId].health<=0 || distance(players[myId],box.position)>2.6) return;
-            takeLoot(trip.cargo,loot,index);
+            const before=trip.cargo.length;
+        takeLoot(trip.cargo,loot,index);
+        if(trip.lesson && key==='iria' && trip.cargo.length>before) trip.lesson.collected=trip.cargo[before];
             renderCargo();
             if(!loot.some(Boolean)){
                 trip.opened.add(key);
                 closeLoot();
-                showToast('Caja vacía.','info');
             }else{
                 if(trip.cargo.length===10) showToast('Bolsa de expedición llena.');
                 inspect(box);
@@ -637,14 +818,16 @@ globalThis.Expedition=(()=>{
             if(speed>0) fight(e,e,me,distance(e,me),speed,false,[e],now);
             return;
         }
-        if(!t.spawnAt) t.spawnAt=now+14000+Math.random()*16000;
-        if(now<t.spawnAt || distance(me,t.out)<4) return;
+        if(t.lesson?.killedAt || t.lesson?.retreat) return;
+        if(!t.spawnAt) t.spawnAt=now+(t.lesson?1800:14000+Math.random()*16000);
+        if(now<t.spawnAt || distance(me,t.out)<(t.lesson?1.7:4)) return;
         t.spawnAt=now+1000;
         if(requestModel('monster-goleling')) return;
         for(let i=0;i<12;i++){
             const angle=Math.random()*Math.PI*2;
             const x=me.x+4*Math.cos(angle),z=me.z+4*Math.sin(angle);
             if(hasFloorAt(x,z) || desertRockBlocks(me,x,z,.45)) continue;
+            if(t.lesson && npcLineBlocked({x:me.x,z:me.z,expedition:true},{x,z},.45)) continue;
             const id='dune_'+t.seed+'_'+now;
             t.enemyId=id;t.spawnAt=0;
             enemies[id]=sandEnemy(id,me,x,z,now);
@@ -655,6 +838,7 @@ globalThis.Expedition=(()=>{
     function enemyDrop(enemy){
         if(!trip?.outside || trip.enemyId!==enemy.id || enemy.deathAt) return;
         enemy.deathAt=Date.now();
+        if(trip.lesson) trip.lesson.killedAt=serverNow();
         const pool=Math.random()<.2?Astra.relics.slice(0,3):Astra.parts;
         const id=pool[Math.floor(Math.random()*pool.length)];
         const stack=trip.cargo.find(entry=>entry.id===id);
@@ -664,6 +848,31 @@ globalThis.Expedition=(()=>{
         renderCargo();
         if(trip.viewing) inspect(trip.viewing);
         showToast('+1 '+defs[id].name+' · Expedición '+trip.cargo.length+'/10','info');
+    }
+
+    // El último tramo puede quedar oculto por el refugio. Solo recalcular al
+    // desplazarse, y reutilizar las mismas colisiones que los NPC del exterior.
+    function returnGuide(t,me,now){
+        const direct=distance(me,t.out);
+        if(direct<=2.6) return {target:t.out,meters:direct,detour:false};
+        const cached=t.guide;
+        if(!cached || cached.tiles!==floorTiles || (now>=cached.next && distance(cached,me)>.35)){
+            const start={x:me.x,z:me.z,expedition:true};
+            const blocked=npcLineBlocked(start,t.out,.35);
+            let path=blocked ? npcPath(start,t.out,.35) : null;
+            if(blocked && !path){
+                // Desde lejos es más barato buscar el rodeo desde la escotilla.
+                const reverse=npcPath({...t.out,expedition:true},start,.35);
+                if(reverse) path=reverse.reverse().slice(1);
+            }
+            path=path || [];
+            if(path.at(-1)!==t.out) path.push(t.out);
+            let tail=0;
+            for(let i=1;i<path.length;i++) tail+=distance(path[i-1],path[i]);
+            t.guide={...start,tiles:floorTiles,next:now+350,target:path[0],tail,detour:path.length>1,blocked};
+        }
+        const g=t.guide;
+        return {target:g.target,meters:distance(me,g.target)+g.tail,detour:g.detour,blocked:g.blocked};
     }
 
     function updateTrip(now){
@@ -709,8 +918,10 @@ globalThis.Expedition=(()=>{
             t.speedAt=now+500;
         }
         const speed=t.speed;
-        const margin=Math.floor(air.value-5-d*1.25/Math.max(.01,speed));
-        warning.textContent=filter.value<=0?'Filtro roto · Perdés vida':margin<=10?'Oxígeno bajo':'';
+        const guide=returnGuide(t,me,now);
+        const margin=Math.floor(air.value-5-guide.meters*1.25/Math.max(.01,speed));
+        if(t.lesson && margin<=25) t.lesson.retreat=true;
+        warning.textContent=filter.value<=0?'Filtro roto · Pierdes vida':margin<=10?'Oxígeno bajo':'';
         warning.style.color=margin<=10?'#ff826a':'#ffe3ae';
         if(air.value<=0){
             action.hidden=true;
@@ -728,9 +939,10 @@ globalThis.Expedition=(()=>{
             myRef.child('health').transaction(h=>h>0?Math.max(0,h-loss):undefined)
                 .catch(()=>showToast('No se pudo sincronizar el daño del filtro.'));
         }
-        const dx=t.out.x-me.x,dz=t.out.z-me.z;
+        const dx=guide.target.x-me.x,dz=guide.target.z-me.z;
         arrow.style.transform='rotate('+Math.atan2(dx-dz,-.78*(dx+dz))+'rad)';
-        status.textContent='';
+        status.textContent='Escotilla · '+Math.ceil(guide.meters)+' m'+
+            (guide.detour?' · Sigue la flecha para rodear':guide.blocked?' · Rodea el obstáculo':'');
         action.hidden=false;
         if(d<=2.6){
             const visitor=visitors.get(t.id);
@@ -779,6 +991,9 @@ globalThis.Expedition=(()=>{
             if(node.textContent!==label) node.textContent=label;
         }
     }
-    return {airLight,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
-        loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};
+    return {airLight,stationGlow,chestBlocks,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
+        get guidedTrip(){return trip?.lesson ? trip : null;},
+        get cargoCount(){return cargoOwner===myId ? stored.length : null;},
+        oxygenRemaining(now){return trip?.outside ? Math.max(0,(trip.airUntil-now)/1000) : 150;},
+        loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,hoverName,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};
 })();

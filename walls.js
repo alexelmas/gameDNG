@@ -28,12 +28,12 @@ function toggleGateAtPointer(){
     if(!tile) return false;
     const key=tile.gateKey,me=players[myId];
     if(!me || Math.hypot(me.x-tile.position.x,me.z-tile.position.z)>12){
-        showToast('Acercate a menos de 12 m para bloquear la puerta.');
+        showToast('Acércate a menos de 12 m para bloquear la puerta.');
         return true;
     }
     const lock=!gateLocks[key];
     if(lock && Object.values(players).some(p=>Math.hypot(p.x-tile.position.x,p.z-tile.position.z)<1.3)){
-        showToast('Despejá el paso antes de bloquear la puerta.');
+        showToast('Despeja el paso antes de bloquear la puerta.');
         return true;
     }
     db.ref('world/gateLocks/'+key).set(lock||null).then(()=>showToast(lock?'Puerta bloqueada':'Puerta desbloqueada','info'),
@@ -103,8 +103,7 @@ function installCornerLights(tile,edges,gx,gz,height){
         tube.raycast=()=>{};
         neonDirty=true;
         addDetail(tile,tube);
-        const now=performance.now()/1000;
-        (tile.cornerLights??=[]).push({tube,x,z,gx,gz,base:base+height*.53,next:now+90+Math.random()*150});
+        (tile.cornerLights??=[]).push({tube,x,z,gx,gz,base:base+height*.53});
         if(tile.userData.preview) tube.material.color.set(visualSettings.neonColor);
         else neonTiles.add(tile);
     }
@@ -140,26 +139,26 @@ function linkCornerLights(preview){
 
 function animateCornerLights(time,preview){
     if(!preview && neonDirty) linkCornerLights();
+    const powered=preview || typeof shelterLightsOn==='undefined' || shelterLightsOn();
+    const rgb=!preview && typeof roomRGB!=='undefined' && roomRGB;
+    const color=rgb?.wall || visualSettings.neonColor;
+    const pulse=rgb?.pulse ? 1+.04*Math.sin(time*.8) : 1;
     for(const tile of (preview?.lit || litFloors)){
-        if(tile.neon.color===visualSettings.neonColor) continue;
-        tile.neon.color=visualSettings.neonColor;
+        if(tile.neon.color===color) continue;
+        tile.neon.color=color;
         tile.neon.tint.set(tile.neon.color);
     }
     for(const tile of preview?.corners || neonTiles){
         const visible=tile.visible;
         for(const light of tile.cornerLights){
             const {tube}=light;
-            tube.visible=visible && visualSettings.neonRange>0;
+            tube.visible=visible && !!powered && visualSettings.neonRange>0;
 
-            if(light.color!==visualSettings.neonColor){
-                light.color=visualSettings.neonColor;
+            if(light.color!==color){
+                light.color=color;
                 tube.material.color.copy(tile.neon.tint).lerp(new THREE.Color(0xffffff),.55);
             }
-            const elapsed=time-light.next;
-            const dim=elapsed>=0 && elapsed<.12;
-            if(elapsed>=.12) light.next=time+90+Math.random()*150;
-            tube.material.opacity=dim ? .25 : 1;
-            const radius=dim || !tube.visible ? 0 : 3.3*visualSettings.neonRange/100;
+            const radius=tube.visible ? 3.3*visualSettings.neonRange/100*pulse : 0;
             for(const {lamps,index} of light.receivers) lamps[index]=radius;
         }
     }
@@ -799,12 +798,15 @@ function buildMachineCables(items,floorTiles,tileMeshes,cableGrid,wiredTiles,flo
             core(strip,.019,.036);
         }
         tile.cable=wire.mesh(preview || cableMaterial);
-        if(!preview && !cableMaterial && tile.cable.material){
-            // Conservar la iluminación del suelo sin alterar el material de las paredes.
-            cableMaterial=tile.cable.material.clone();
-            cableMaterial.onBeforeCompile=sight.shadeFloor;
-            cableMaterial.transparent=true;
-            cableMaterial.opacity=.48;
+        if(!preview){
+            // El cable refleja la luz de la sala. Los colores solo indican el flujo.
+            tile.cable.geometry.computeVertexNormals();
+            if(!cableMaterial){
+                cableMaterial=new THREE.MeshLambertMaterial({
+                    vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.48,color:0xaaaaaa
+                });
+                cableMaterial.onBeforeCompile=sight.shadeFloor;
+            }
             tile.cable.material=cableMaterial;
         }
         const colors=tile.cable.geometry?.getAttribute('color');

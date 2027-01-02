@@ -64,9 +64,11 @@ function createDungeonSight(baseRange,previewTiles,previewBoxes=[]) {
     texture.minFilter = THREE.LinearFilter;
     const center = {value:new THREE.Vector2()};
     const radius = {value:0};
+    const ambient = {value:1};
     let field, dirty = true, last = -Infinity;
 
     function applyLight(shader, floor) {
+        shader.uniforms.sightAmbient = ambient;
         shader.uniforms.sightCenter = center;
         shader.uniforms.sightRadius = radius;
         if (floor) shader.uniforms.sightMask = {value:texture};
@@ -76,7 +78,7 @@ function createDungeonSight(baseRange,previewTiles,previewBoxes=[]) {
             : 'transformed';
         shader.vertexShader = 'varying vec2 sightXZ;\n' + shader.vertexShader.replace(
             '#include <begin_vertex>', '#include <begin_vertex>\nsightXZ = (modelMatrix * vec4('+sample+',1.)).xz;');
-        shader.fragmentShader = 'varying vec2 sightXZ; uniform vec2 sightCenter; uniform float sightRadius; uniform sampler2D sightMask;\n'
+        shader.fragmentShader = 'varying vec2 sightXZ; uniform vec2 sightCenter; uniform float sightRadius; uniform float sightAmbient; uniform sampler2D sightMask;\n'
             + shader.fragmentShader.replace('#include <dithering_fragment>', `
                 #include <dithering_fragment>
                 if (sightRadius > 0.) {
@@ -84,7 +86,7 @@ function createDungeonSight(baseRange,previewTiles,previewBoxes=[]) {
                     float light = 1. - smoothstep(.23, 1., length(p));
                     ${floor ? 'light *= texture2D(sightMask, p * .5 + .5).r;' : ''}
                     // Atenuar el escenario sin cambiar el alcance de visión de los actores.
-                    gl_FragColor.rgb *= mix(0.45, 1.0, light);
+                    gl_FragColor.rgb *= mix(0.45 * sightAmbient, 1.0, light);
                 }`);
     }
 
@@ -154,7 +156,7 @@ function createDungeonSight(baseRange,previewTiles,previewBoxes=[]) {
             for (const node of hidden) node.visible = true;
         }
     }
-    return {update,setBonus,shadeFloor,shadeObject,visible,seen,render,dispose(){texture.dispose();},invalidate(){dirty=true;}};
+    return {update,setBonus,setAmbient(value){ambient.value=value;},shadeFloor,shadeObject,visible,seen,render,dispose(){texture.dispose();},invalidate(){dirty=true;}};
 }
 
 // Las colisiones de construcción solo cambian cuando se modifica el mapa.

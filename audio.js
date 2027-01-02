@@ -4,6 +4,35 @@ globalThis.gameAudio = (() => {
     let music, musicLevel=.35;
     let battle, newEncounter=false, battleMix=0, dangerUntil=0, lastMixTime=0;
 
+    let outage=false, fadingOut=false, transitionAt=0, initialPower=1, musicPower=1;
+    let musicGain=1, musicSpeed=1;
+    function applySpeed(track){
+        if(!track || track.playbackRate===musicSpeed) return;
+        track.preservesPitch=musicSpeed===1;
+        track.playbackRate=musicSpeed;
+    }
+    function musicCondition(blackout,air,now){
+        if(blackout!==fadingOut){
+            fadingOut=blackout;
+            initialPower=musicPower;
+            transitionAt=now;
+        }
+        const elapsed=Math.max(0,now-transitionAt)/2400;
+        musicPower=fadingOut?Math.max(0,initialPower-elapsed):Math.min(1,initialPower+elapsed);
+        outage=musicPower===0;
+        const recovery=musicPower;
+        const low=Math.max(0,1-air/35);
+        const pulse=.5+.5*Math.sin(now/410);
+        const speed=(.55+.45*recovery)*(1-low*(.18+.09*pulse));
+        const gain=recovery*(1-low*(.36+.35*pulse));
+        if(speed===musicSpeed && gain===musicGain) return;
+        musicSpeed=speed;
+        musicGain=gain;
+        applySpeed(music);
+        applySpeed(battle);
+        syncMusic();
+    }
+
     function combatMusic(me,enemies,now){
         if(!music) return;
         let detected=false;
@@ -27,13 +56,14 @@ globalThis.gameAudio = (() => {
             const pickBattle=()=>nextTrack('combate');
             battle=new globalThis.Audio(pickBattle());
             battle.loop=tracks.combate.length===1;
-            battle.onended=()=>{battle.src=pickBattle();if(battleMix && !document.hidden) battle.play().catch(()=>{});};
+            battle.onended=()=>{battle.src=pickBattle();if(battleMix && !outage && !document.hidden) battle.play().catch(()=>{});};
             battle.volume=0;
         }
         if(danger && newEncounter){
             newEncounter=false;
             battle.src=nextTrack('combate');
         }
+        applySpeed(battle);
         if(danger && battle.paused && volume && musicLevel && !battle.error)
             battle.play().catch(()=>{});
         const playing=danger && !battle.paused && !battle.error && battle.currentTime>0;
@@ -167,9 +197,12 @@ globalThis.gameAudio = (() => {
         xp:[['sine',587,587,.28,.045],['noise',1200,3800,.2,.09]],
         level:[...[147,220,294,440,587].map((f,i)=>['triangle',f,f,1.3,.095,i*.075])],
         build:[['noise',2700,900,.16,.25],['impact',1.2,1.2,.4,.28],['sine',146,55,.33,.22]],
+        powerOff:[['powerOff',1,1,1.12,.58],['sine',134,32,1.08,.18,.06],['noise',1850,85,.81,.12,.09]],
+        powerOn:[['powerOn',1,1,.65,.47],['noise',490,2600,.32,.14,.93],['sine',49,118,1.18,.14,.95],['triangle',95,213,.84,.05,.96]],
         gateOpen:[['noise',400,3200,.36,.12],['sine',95,165,.22,.04]],
         gateClose:[['noise',2700,260,.36,.12],['sine',130,55,.14,.045,.21]],
         start:[['noise',140,1600,.47,.3],['sine',62,113,.45,.17],['noise',2400,480,.12,.19,.16]],
+        mission:[['sine',510,1020,.13,.12],['triangle',1020,1020,.24,.07,.08],['sine',1530,1530,.36,.055,.13]],
         ready:[['sine',440,440,.35,.12],['sine',660,660,.52,.09,.1]]
     };
 
@@ -342,6 +375,11 @@ globalThis.gameAudio = (() => {
         if(name==='login') name='intro';
         if(stageName===name) return;
         stageName=name;
+        outage=false;
+        fadingOut=false;
+        initialPower=musicPower=1;
+        transitionAt=0;
+        musicGain=musicSpeed=1;
         if(!music) return;
         clearTimeout(gapTimer);
         gapTimer=null;
@@ -388,18 +426,19 @@ globalThis.gameAudio = (() => {
         const time=music.currentTime||0;
         if(switchAt!==null && time>=switchAt) return advanceTrack();
         if(music.loop && switchAt===null){
-            music.volume=volume*musicLevel*(1-battleMix);
+            music.volume=volume*musicLevel*musicGain*(1-battleMix);
             return;
         }
         const end=Math.min(music.duration||Infinity,switchAt??Infinity);
         const gain=Math.max(0,Math.min(1,time/intro,(end-time)/fadeSeconds));
-        music.volume=volume*musicLevel*gain*(1-battleMix);
+        music.volume=volume*musicLevel*musicGain*gain*(1-battleMix);
     }
     function syncMusic(){
         if(!music) return;
-        const muted=document.hidden || !volume || !musicLevel;
+        applySpeed(music);
+        const muted=outage || document.hidden || !volume || !musicLevel;
         if(battle){
-            battle.volume=volume*musicLevel*battleMix*.72;
+            battle.volume=volume*musicLevel*musicGain*battleMix*.72;
             if(muted) battle.pause();
         }
         if(muted || battleMix===1 || gapTimer!==null){
@@ -447,7 +486,8 @@ globalThis.gameAudio = (() => {
             noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.6),ctx.sampleRate);
             const data=noise.getChannelData(0);
             for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
-            for(const [name,pcm,rate] of [['impact',globalThis.astraImpactPCM,24000],['soul',globalThis.astraSoulPCM,16000],['breath',globalThis.astraBreathPCM,16000]]){
+            for(const [name,pcm,rate] of [['impact',globalThis.astraImpactPCM,24000],['soul',globalThis.astraSoulPCM,16000],['breath',globalThis.astraBreathPCM,16000],
+                ['powerOff',globalThis.astraPowerOffPCM,24000],['powerOn',globalThis.astraPowerOnPCM,24000]]){
                 if(!pcm) continue;
                 const bytes=Uint8Array.from(atob(pcm),c=>c.charCodeAt(0));
                 const raw=new Int16Array(bytes.buffer);
@@ -544,11 +584,11 @@ globalThis.gameAudio = (() => {
         if(!pos) return;
         const loudness=pos.gain*Math.min(1,level/100);
         last.set(name,t);
-        const pitch=['gold','heal','level','ready','xp','pickup'].includes(name) ? 1 : .94+Math.random()*.12;
+        const pitch=['gold','heal','level','ready','xp','pickup','powerOff','powerOn'].includes(name) ? 1 : .94+Math.random()*.12;
         for(const [type,from,to,duration,amp,delay=0] of layers){
             const start=t+delay, end=start+duration, gain=ctx.createGain();
             let src, tone;
-            const sample=type==='impact' || type==='soul' || type==='breath';
+            const sample=type==='impact' || type==='soul' || type==='breath' || type==='powerOff' || type==='powerOn';
             if(sample){
                 if(!samples[type]) continue;
                 src=tone=ctx.createBufferSource();
@@ -599,7 +639,11 @@ globalThis.gameAudio = (() => {
     function update(me,camera,items,meshes,working,now,enemies={}){
         if(!ctx || document.hidden || performance.now()<nextUpdate) return;
         nextUpdate=performance.now()+90;
-        combatMusic(me,enemies,now);
+        if(stageName==='normal' && music){
+            musicCondition(typeof shelterAmbient==='function' && shelterAmbient()===0,
+                globalThis.Expedition?.oxygenRemaining?.(now)??150,now);
+        }
+        if(!outage) combatMusic(me,enemies,now);
         const previous=listener;
         listener=me && volume ? {x:me.x,z:me.z}:null;
         const e=camera?.matrixWorld?.elements;
@@ -611,7 +655,7 @@ globalThis.gameAudio = (() => {
         }else stride=0;
 
         const nearby=[];
-        if(listener) for(const id in meshes){
+        if(listener && (typeof shelterLightsOn==='undefined' || shelterLightsOn())) for(const id in meshes){
             const item=items[id],loc=item?.location;
             if(!loc || loc.picking || loc.pausedAt || loc.type!=='world') continue;
             const growing=item.renewable && !loc.idle && now>=(loc.startAt||0) && now<loc.readyAt;

@@ -2,6 +2,121 @@
 
 ## Pendiente de publicación
 
+- Durante el apagón la música baja de volumen y se ralentiza en 2,4 segundos. Cuando vuelve la corriente, recupera gradualmente la velocidad y el volumen.
+- Los NPC caminan con pasos más largos y una cadencia más relajada sin modificar la velocidad de desplazamiento ni la carrera.
+- La tecla Y alterna entre cámara fija y libre.
+- Al volver de la tercera salida sin consumibles disponibles en la barra, Iria explica cómo colocarlos, asignarles teclas y usarlos. La guía se completa una sola vez por personaje en este navegador.
+- Al salir el último visitante y quedar el refugio sin NPC, el personaje dice una frase al azar sin repetir la anterior.
+
+- Los visitantes del refugio comentan el apagón y festejan cuando vuelve la electricidad.
+- Los textos y botones del reciclaje manual se ajustan al ancho de la mochila.
+- El contador de energía pasa de tonos suaves a rojo o verde intensos según el déficit o superávit.
+- La cámara se aleja al máximo al salir y recupera el zoom de interior al volver.
+- Cada entrega de misión confirmada tiene un sonido propio.
+- Se pueden arrastrar los trabajos en espera de la impresora, incluso en pausa, sin interrumpir la impresión actual.
+- Se retiraron el filtro de color y sus controles de Opciones. Se conserva el oscurecimiento por falta de energía.
+- Control RGB, disponible en Tecnología, permite elegir por separado el color de las lámparas y de los neones de pared. La configuración se guarda en este navegador por personaje y refugio.
+- El Control RGB ofrece un pulso suave opcional para los halos y el alcance de los neones.
+- Los controles de los edificios se abren con clic. Al pasar el cursor se conserva el nombre y el contorno.
+
+- El casco enciende una linterna al bajar del 40 % de carga dentro del refugio.
+- El regulador muestra un aviso prioritario de balance con un color para cada estado de energía (Estable, Superávit o Déficit).
+- La arena exterior recibe las sombras del personaje y de los NPC.
+- La música se corta durante el apagón y recupera su velocidad en 2,4 segundos. En los últimos 35 segundos de oxígeno, el volumen y la velocidad oscilan y disminuyen.
+- Los refugios nuevos comienzan sin faros decorativos. Los existentes conservan los suyos.
+- Las balizas de los techos de las máquinas son un 30 % más pequeñas.
+- La impresora permite cancelar desde una cruz roja en la esquina superior derecha.
+- La ventana de misiones de visitantes es más baja y se alinea con la parte inferior de la pantalla.
+- La selección de personajes muestra la armadura equipada, incluidas las piezas de expedición, con la cámara más cerca.
+- El reciclaje manual se puede cancelar incluso en pausa. La devolución del objeto y la eliminación de los materiales pendientes se guardan juntas.
+
+- Se pueden agregar trabajos a una impresora en pausa. Los materiales se reservan al confirmar y la cola espera hasta que se reanude la máquina.
+- Al guardar el báculo, el personaje levanta el codo y lo lleva al hombro antes de dejar el arma en la espalda.
+- El propietario puede retirar sus faros a la mochila con la decoración fija, incluidos los del refugio inicial.
+- Cada visitante ofrece cinco encargos distintos. Se añadieron diez misiones y, al rechazar una, la rotación continúa a partir del encargo que se mostró.
+- Solo los administradores acceden a la rueda de configuración. La intensidad de las máquinas, la luz ambiente, el color y el alcance del neón se comparten entre jugadores al confirmar el ajuste. El audio y el rendimiento siguen siendo locales.
+
+- En el exterior, la flecha de regreso indica el siguiente giro hacia la escotilla y muestra la distancia estimada en metros. El aviso de oxígeno tiene en cuenta el rodeo.
+- Desde el desierto se ven muros altos y un techo de paneles que cubre el refugio. El interior permanece oculto.
+- Durante las expediciones se pueden consultar las misiones y los tiempos de visita. Los avisos de producción siguen silenciados.
+- Los visitantes dan consejos sobre las máquinas que observan. Las descripciones de los aceleradores aclaran que sus efectos no se acumulan y se admite uno de cada tipo por máquina.
+- Al ganar experiencia, la barra se ilumina y avanza. Al subir de nivel se completa antes de mostrar el nuevo progreso.
+- Los avisos de materiales, impresiones y cosechas indican en qué máquina retirar el resultado.
+- El reciclaje manual envía los materiales a la mochila al terminar. Si falta espacio, los conserva y vuelve a intentar la entrega al cambiar el inventario.
+- El cursor muestra el nombre de objetos, personajes y cajas visibles incluso a distancia, sin cambiar el alcance de interacción.
+- Las barras de producción se vuelven rojas al pausar la máquina o perder energía. También se muestra el progreso de impresión y reciclaje sobre las máquinas.
+
+- La impresora permite cancelar el trabajo en curso, incluso en pausa. Devuelve sus materiales si hay espacio y adelanta el resto de la cola.
+- En el tutorial exterior el diálogo acompaña a Iria con ambas cámaras. Al vaciar una caja se cierra el panel sin el aviso «Caja vacía».
+- Los cuatro espacios de consumibles liberan sitio en la mochila. Con la barra desbloqueada, arrastra la pila a un espacio libre o usa el clic derecho para devolverla.
+- Las barras de progreso se dibujan sobre los cables. Las recolectoras muestran cinco indicadores de almacenamiento sobre la barra, alineados a la izquierda.
+- Los botones de misión, finalizar visita y cerrar quedan sobre la ventana del visitante, fuera del contenido desplazable.
+- La placa del personaje muestra el historial de daño recibido debajo de la energía.
+
+- Opciones permite ajustar la luz de todas las máquinas del 0 al 200 % con un único control. El ajuste afecta a pilotos, halos y reflejos y respeta los apagones.
+
+- Las máquinas y lámparas combinan las piezas fijas de distintos colores para reducir las llamadas de dibujo. Los halos solo se actualizan cuando cambia la energía, el color o la opacidad.
+
+- Los tubos, bobinas y paneles luminosos del refugio tienen textura, sombras y reflejos. Se suavizó el halo para que no tape el detalle del material.
+
+- Los halos de las máquinas y lámparas se centran en sus emisores y ganan profundidad para evitar cortes en el piso y las carcasas.
+
+- Los cables se oscurecen con la sala y conservan los colores del flujo eléctrico.
+- Las cuatro recolectoras tienen luz frontal y mantienen sus indicadores en espera y al completar la cosecha. Se apagan al pausarlas o al cortarse la energía.
+- El recuadro blanco y la vista previa al mover un edificio excluyen los efectos de luz. Se respetan los límites de cada modelo y las cajas configuradas en el editor.
+
+- Los DPS nuevos empiezan con Pulso en Q, Área gélida en W y Liberación en E. Se priorizan los hechizos disponibles del catálogo y se incluyen versiones básicas de respaldo.
+- Las cajas del exterior cambian de posición en cada salida y conservan su ubicación durante la misma expedición.
+- Los NPC bípedos caminan con pasos cortos y apoyan el pie trasero sin ejecutar la animación de carrera. Los modelos con animación de caminata la usan a baja velocidad.
+- «No me interesa» permite rechazar o cancelar un encargo. El visitante sigue disponible para comerciar y ofrece una misión distinta en la próxima visita.
+- Las descripciones de objetos ya no muestran precios. Se mantiene el bloqueo de venta en la tienda y se conservan los intercambios con visitantes.
+- La luz ambiente, la luz direccional y la niebla del refugio se oscurecen con la reserva hasta llegar a negro. Las esquinas y los faros siguen encendidos hasta el corte total.
+- Los pilotos de las máquinas encendidas proyectan halos de su color y un reflejo sobre el suelo. Se apagan al detenerse la máquina.
+- El corte de energía tiene sonido de desconexión. Tras cuatro segundos se reanuda la generación. Cuando vuelve la carga, se oye el relé, las luces parpadean dos veces y se encienden gradualmente según la reserva disponible.
+- El resaltado de edificios al pasar el cursor tiene la mitad de opacidad y destaca los bordes.
+- El círculo de destino también se ve al hacer clic en el exterior.
+- Los avisos de producción y energía del refugio y los mensajes de visitantes se ocultan durante las expediciones.
+- Los avisos normales y de error aparecen 50 píxeles más abajo.
+
+- Los trabajos de recolección, fabricación y reciclaje consumen la mitad de energía y mantienen su duración. Los módulos conservan su coste fijo.
+- Las cuatro mejoras del regulador de consumo cuestan 30, 60, 120 y 240 CR.
+- El regulador agrupa los clics rápidos y muestra el ajuste elegido mientras se guarda. En el nivel máximo se puede bajar hasta −60 % de a un punto.
+- El refugio avisa una vez cuando el consumo supera la generación. El aviso no aparece durante las expediciones.
+- Las cajas del exterior, incluida la del tutorial de Iria, bloquean el paso incluso en desplazamientos largos.
+
+- Los administradores pueden usar `/change mensaje` desde el juego publicado por HTTPS. El navegador pide elegir el archivo local `.local/changes.json` y autorizar la escritura. Las tareas quedan en ese archivo, sin servidor local, chat público ni Firebase.
+- El panel de `/change` separa pendientes y realizados. Permite editar el texto, cambiar la prioridad, completar tareas y reabrirlas.
+- Antes de la primera visita, Iria aparece en el refugio con una exclamación celeste para explicar los encargos y las recompensas. La visita espera a que termine la conversación.
+- Los visitantes buscan puntos accesibles distintos de su posición y dejan de elegir la escotilla como máquina de interés.
+- La tienda de los visitantes explica los puntos de reputación por intercambio y misión y cómo se desbloquean nuevas y mejores ofertas.
+
+- El tutorial pasa de Bolsa a Equipamiento sin detenerse en Losetas. Al seleccionar una máquina fuera de alcance, aparece el aviso rojo «Tienes que acercarte más». Los diálogos, menús y avisos usan español neutro.
+
+- Los personajes nuevos tienen al menos dos poderes asignados. El tanque empieza con Golpe en Q y Arremetida en W. El healer hace daño mágico y recupera vida al acertar Disparo vital (Q). Amparo (W) lo cura y le da un escudo temporal.
+
+- Al completar el primer Catalizador termina la fase de fabricación. Iria acompaña al jugador por la escotilla, lo ayuda a combatir en el desierto y le explica cómo controlar el oxígeno.
+- La primera expedición guiada incluye un cofre cercano, el regreso al refugio y el traslado del botín a la bolsa. Iria se despide al terminar.
+
+- La carga oculta el mundo mientras se prepara la partida y muestra el logo, el progreso por etapas y mensajes de humor. El prólogo comienza con un fundido y primeros planos de la carrera antes del diálogo.
+- Iria sigue la recolección aunque cierres su burbuja, avisa cuando podés retirar los recursos y te guía para fabricar un Catalizador orgánico con un agua y dos brotes de aloe.
+- La guía deja libre la impresora, resalta los botones del menú y cierra Losetas al pasar a Equipamiento. El acceso a Mazmorras pasa a Amigos.
+
+- La primera toma de construcciones recupera su ritmo anterior y corta al llegar a la mitad del catálogo.
+
+- La cámara, las máquinas y los personajes de la portada vuelven a su ritmo natural. Las tomas se acortan con cortes, menos ejemplos y menos espera entre acciones.
+
+## 1.7.0
+
+- La ventana de versiones mantiene el marco y las cuatro esquinas redondeadas mientras se desplaza el contenido.
+
+- La portada abre con un único recorrido del refugio. Iria y Gael hablan de misiones de historia. Los seis refugios cambian cada dos segundos con cámara fija y todas las construcciones se muestran en cuatro segundos.
+- Se conserva una búsqueda de cofre y el plano exterior empieza más lejos de la escotilla. Cada combate del desierto dura cuatro segundos. Se retiraron las tandas de componentes y reliquias y la puerta del muestrario de paredes.
+- Los sets y combinaciones tienen movimiento en reposo. Se acortaron los cambios de piezas, cascos y armas, y las demostraciones de combate conservan el ataque completo en la mitad de tiempo.
+- La portada ajusta el apoyo de los pies y la sombra sobre el suelo y la arena. Los modelos de Vanguardia llevan escudos angulares, las lámparas pierden los aros del suelo y el cabezal de la impresora solo se desplaza horizontalmente, sin filamento.
+
+- En línea, cada jugador comparte con la sala el diseño de las piezas que lleva puestas. El aspecto se actualiza al equipar y quitar piezas aunque el inventario de la sala llegue tarde.
+- Los modelos web reintentan descargas interrumpidas. La portada prioriza a los guías y permite reproducir la animación con movimiento reducido. La introducción avisa si sigue cargando y espera a los modelos en conexiones lentas.
+
 - Durante la primera guía de Iria, recolectar y fabricar tarda 10 segundos por unidad. Al terminar, los recolectores recuperan su ritmo normal sin perder el avance.
 - La X minimiza el diálogo de Iria y el signo de interrogación permite continuar en el mismo paso. El signo es más grande y el círculo queda dos píxeles más abajo.
 - El recuadro verde del tutorial parpadea suavemente y las líneas blancas al señalar construcciones quedan al 50 % de opacidad.
@@ -64,6 +179,8 @@
 - Cada personaje nuevo recibe un cubículo de 7 × 7 losetas con cinco acabados desbloqueados, cuatro faros, impresora, cuatro recolectores y escotilla. La salida queda libre de rocas grandes. Los refugios anteriores conservan su distribución.
 - Iria permanece como guía en el búnker, acompaña al jugador y explica las máquinas, los recursos y la ampliación con burbujas. El signo de interrogación permite repetir las indicaciones. El avance se guarda por personaje en el navegador.
 - Corregido el salto al tutorial al confundir la ficha de catálogo con la escotilla instalada. La introducción se puede repetir desde Configuración en el refugio inicial. Si falla la carga, se ofrece reintentar.
+
+## 1.6.2
 
 ### Neón de esquina
 

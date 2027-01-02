@@ -24,7 +24,7 @@ async function openProfile(user, operation) {
     const email = normalizeEmail(user.email);
     const admin = user.uid === ADMIN_UID;
     if (!admin && !user.emailVerified) {
-        throw Error('Verificá tu correo y volvé a iniciar sesión. Si falta el mensaje, usá Reenviar verificación.');
+        throw Error('Verifica tu correo y vuelve a iniciar sesión. Si falta el mensaje, usa Reenviar verificación.');
     }
     const ref = db.ref('profiles/' + user.uid);
     let profile = (await ref.once('value')).val();
@@ -41,16 +41,16 @@ async function openProfile(user, operation) {
 
 function authMessage(error) {
     const messages = {
-        'auth/invalid-email': 'Revisá el correo.',
-        'auth/invalid-credential': 'Correo o contraseña incorrectos. Si todavía no tenés cuenta, registrate.',
-        'auth/invalid-login-credentials': 'Correo o contraseña incorrectos. Si todavía no tenés cuenta, registrate.',
-        'auth/wrong-password': 'Revisá la contraseña de Firebase.',
-        'auth/user-not-found': 'Registrá tu correo para continuar.',
-        'auth/weak-password': 'Elegí una contraseña más segura de al menos seis caracteres.',
-        'auth/email-already-in-use': 'El correo ya está registrado. Iniciá sesión o recuperá tu contraseña.',
-        'auth/too-many-requests': 'Demasiados intentos. Volvé a probar más tarde.',
-        'auth/network-request-failed': 'Revisá tu conexión y volvé a intentar.',
-        'auth/requires-recent-login': 'Volvé a iniciar sesión antes de borrar la cuenta.',
+        'auth/invalid-email': 'Revisa el correo.',
+        'auth/invalid-credential': 'Correo o contraseña incorrectos. Si todavía no tienes cuenta, regístrate.',
+        'auth/invalid-login-credentials': 'Correo o contraseña incorrectos. Si todavía no tienes cuenta, regístrate.',
+        'auth/wrong-password': 'Revisa la contraseña de Firebase.',
+        'auth/user-not-found': 'Registra tu correo para continuar.',
+        'auth/weak-password': 'Elige una contraseña más segura de al menos seis caracteres.',
+        'auth/email-already-in-use': 'El correo ya está registrado. Inicia sesión o recupera tu contraseña.',
+        'auth/too-many-requests': 'Demasiados intentos. Vuelve a probar más tarde.',
+        'auth/network-request-failed': 'Revisa tu conexión y vuelve a intentar.',
+        'auth/requires-recent-login': 'Vuelve a iniciar sesión antes de borrar la cuenta.',
         'PERMISSION_DENIED': 'Firebase no autorizó el acceso al perfil.'
     };
     return messages[error.code] || error.message || 'No se pudo completar la operación.';
@@ -64,7 +64,7 @@ async function submitAuth(action = authMode) {
     const input = document.getElementById('password-input');
     const password = input.value;
     if (!email || (!password && action !== 'reset')) {
-        setAuthStatus('Completá los datos de acceso.', true);
+        setAuthStatus('Completa los datos de acceso.', true);
         return;
     }
     const operation = ++authOperation;
@@ -76,7 +76,7 @@ async function submitAuth(action = authMode) {
         await sessionPersistence();
         if (action === 'reset') {
             await auth.sendPasswordResetEmail(email);
-            setAuthStatus('Si el correo tiene una cuenta, revisá tu bandeja de entrada.');
+            setAuthStatus('Si el correo tiene una cuenta, revisa tu bandeja de entrada.');
             return;
         }
         const { user } = action === 'register'
@@ -86,7 +86,7 @@ async function submitAuth(action = authMode) {
             await user.sendEmailVerification();
             await auth.signOut();
             setAuthMode('login');
-            setAuthStatus('Te enviamos un enlace. Verificá tu correo y después iniciá sesión.');
+            setAuthStatus('Te enviamos un enlace. Verifica tu correo y después inicia sesión.');
             return;
         }
         if (!await openProfile(user, operation)) return;

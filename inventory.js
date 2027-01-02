@@ -19,7 +19,19 @@ function starterActionBar(characterId,role,catalog) {
     const spells=Object.entries(catalog)
         .filter(([,d])=>d?.kind==='skill' && d.skillRole && canUseSpell(d,player))
         .sort(([,a],[,b])=>a.unlockLevel-b.unlockLevel || a.name.localeCompare(b.name));
-    const slots=spells.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
+    // Respetar el Golpe configurado en el catálogo si ya existe.
+    const melee=spells.find(([id,d])=>id!=='astra-golpe' && (d.punch || /^golpe\b/i.test(d.name)));
+    const charge=spells.find(([id,d])=>id==='astra-carga' || d.targetMode==='charge' || /^arremetida$/i.test(d.name));
+    // Usar primero los hechizos del catálogo del administrador si están habilitados.
+    const named=(name,fallback)=>spells.find(([id,d])=>id!==fallback &&
+        d.name.trim().localeCompare(name,'es',{sensitivity:'base'})===0)?.[0] || fallback;
+    const preferred=role==='caster' ? [named('Pulso','astra-pulso'),named('Área gélida','astra-area-gelida'),'astra-liberacion'] :
+        role==='tanque' ? [melee?.[0] || 'astra-golpe',charge?.[0]] :
+        role==='healer' ? ['astra-pulso-vital','astra-amparo'] : [];
+    const priority=id=>preferred.includes(id)?preferred.indexOf(id):preferred.length;
+    const ordered=spells.filter(([id])=>!melee || id!=='astra-golpe')
+        .sort(([a],[b])=>priority(a)-priority(b));
+    const slots=ordered.slice(0,3).map(([id],i)=>({itemId:'spell_'+characterId+'_'+id,key:'qwe'[i]}));
     return packActionBar(characterId,slots,{});
 }
 
@@ -106,13 +118,14 @@ async function syncUniversalBagToDungeon(characterId, dungeonId) {
     const equipmentRef = db.ref('playerEquipment/' + characterId);
     const state='playerInventoryState/'+characterId+'/';
     const room='dungeonData/'+dungeonId+'/';
-    const [bagSnapshot, equipmentSnapshot, roomSnapshot, initialized, barSnapshot, previous] = await Promise.all([
+    const [bagSnapshot, equipmentSnapshot, roomSnapshot, initialized, barSnapshot, previous, quickSnapshot] = await Promise.all([
         bagRef.once('value'),
         equipmentRef.once('value'),
         db.ref('dungeonData/' + dungeonId + '/instances/items').once('value'),
         db.ref(state+'initialized').once('value'),
         db.ref(state+'actionBar').once('value'),
-        db.ref(room+'players/'+characterId+'/actionBar').once('value')
+        db.ref(room+'players/'+characterId+'/actionBar').once('value'),
+        db.ref(state+'consumables').once('value')
     ]);
     let bag = bagSnapshot.val();
     let equipment = equipmentSnapshot.val();
@@ -145,7 +158,13 @@ async function syncUniversalBagToDungeon(characterId, dungeonId) {
     Object.entries(roomItems).forEach(([id, item]) => {
         if (isInventoryBagItem(item, characterId) && !bag[id]) updates['dungeonData/' + dungeonId + '/instances/items/' + id] = null;
     });
+    const shortcuts=quickSnapshot.val()||{};
     Object.entries(bag).forEach(([id, item]) => {
+        const quick=consumableSlotFor(item.defId,shortcuts);
+        if(quick!==null && item.slot!==quick){
+            item={...item,slot:quick};
+            updates['playerInventories/'+characterId+'/'+id+'/slot']=quick;
+        }
         updates['dungeonData/' + dungeonId + '/instances/items/' + id] = Object.assign({}, item, { id: item.id || id, ownerId: characterId, equipped: false, location: { type: 'inventory' } });
     });
     Object.entries(roomItems).forEach(([id, item]) => {
@@ -434,7 +453,7 @@ function makeUniversalBagSlot(slot, record) {
                 !document.getElementById('recycler-panel').hidden) return quickRecycle(items[record.id]);
             if (isCapsule(def)) {
                 if (window._gameStarted && myId===universalBagOwnerId) return useCapsule(record.id);
-                return showToast('Usá la cápsula en la mochila dentro del juego.');
+                return showToast('Usa la cápsula en la mochila dentro del juego.');
             }
             const compatibleSlots = equipCellsForPart(def.armorPart);
             if (!compatibleSlots.length) {
@@ -597,7 +616,7 @@ function renderStartShop() {
     if (msg) {
         if (!pendingDungeonAccount) msg.textContent = 'Selecciona un personaje para usar el shop.';
         else if (universalBagOwnerId !== pendingDungeonAccount.id) msg.textContent = 'Cargando la mochila del personaje...';
-        else msg.textContent = 'Clic o arrastrá a la mochila para comprar.';
+        else msg.textContent = 'Clic o arrastra a la mochila para comprar.';
     }
     list.forEach((item, index) => {
         const cell = document.createElement('div');
@@ -630,7 +649,7 @@ function universalCapacity() {
 }
 // Al cambiar a una mochila menor se pueden retirar los objetos sobrantes.
 function visibleCapacity(list,capacity) {
-    return Math.max(capacity,...list.map(item=>Math.min(200,Number(item.slot)+1 || 0)));
+    return Math.max(capacity,...list.map(item=>item.slot<QUICK_SLOT_BASE ? Number(item.slot)+1 || 0 : 0));
 }
 const roleSymbols = {
     tanque:'M12 1L22 5V11Q22 18 12 23Q2 18 2 11V5Z M12 5V19Q18 15 18 11V8Z',
@@ -726,11 +745,14 @@ async function capturePiece(item,design,side,preview=false){
     const size=bounds.translate(group.position).applyMatrix4(camera.matrixWorldInverse).getSize(new THREE.Vector3());
     camera.zoom=1.85*radius/Math.max(size.x/aspect,size.y);
     camera.updateProjectionMatrix();
+    return renderPortrait(stage,camera,width,height);
+}
+function renderPortrait(stage,camera,width,height){
     if(!portraitRenderer){
         portraitRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
         portraitRenderer.outputEncoding=THREE.sRGBEncoding;
     }
-    if(portraitRenderer.domElement.width!==width) portraitRenderer.setSize(width,height);
+    if(portraitRenderer.domElement.width!==width || portraitRenderer.domElement.height!==height) portraitRenderer.setSize(width,height);
     portraitRenderer.render(stage,camera);
     return portraitRenderer.domElement.toDataURL();
 }
@@ -752,6 +774,13 @@ function slotPortrait(cell,item){
 
 // Los atajos siguen a la definición, incluso si se vacía o se divide una pila.
 const CONSUMABLE_SLOTS=4;
+// La mochila admite como máximo 200 espacios. Los cuatro siguientes son de la barra.
+const QUICK_SLOT_BASE=200;
+function consumableSlotFor(defId,slots=consumableBar){
+    if(defId) for(let i=0;i<CONSUMABLE_SLOTS;i++)
+        if(slots[i]?.defId===defId) return QUICK_SLOT_BASE+i;
+    return null;
+}
 const MENU_KEYS=Object.freeze({
     z:'dashboard-toggle', x:'shop-toggle', c:'bag-toggle', v:'equip-toggle',
     b:'friends-toggle', n:'spells-toggle', m:'floor-toggle'
@@ -764,10 +793,41 @@ function barKey(key){
 }
 
 let consumableBar={};
-function saveConsumables(slots,updates={}){
+function saveConsumables(slots,updates={},preferred=null){
     if(actionLocked) return;
     updates['playerInventoryState/'+myId+'/consumables']=slots;
+    const changed=Array.from({length:CONSUMABLE_SLOTS},(_,i)=>i).some(i=>slots[i]?.defId!==consumableBar[i]?.defId);
+    if(changed){
+        const occupied=new Set(),returning=[];
+        for(const item of getZoneItems('bag')){
+            if(!isInventoryBagItem(item,myId)) continue;
+            const next=consumableSlotFor(item.defId,slots);
+            if(next!==null){
+                if(item.slot!==next) updates['instances/items/'+item.id+'/slot']=next;
+            }else if(consumableSlotFor(item.defId)!==null) returning.push(item);
+            else occupied.add(Number(item.slot));
+        }
+        const capacity=bagCapacity();
+        for(const item of returning){
+            let slot=preferred??0;
+            if(preferred!==null && (slot<0 || slot>=capacity || occupied.has(slot)))
+                return showToast('Elige un espacio libre de la mochila.');
+            while(occupied.has(slot)) slot++;
+            if(slot>=capacity) return showToast('Libera espacio en la mochila para retirar el consumible.');
+            occupied.add(slot);
+            preferred=null;
+            updates['instances/items/'+item.id+'/slot']=slot;
+        }
+        return commitInventory(updates,()=>scheduleRenderUI(),'No se pudo actualizar la barra de consumibles.');
+    }
     db.ref().update(updates).catch(()=>showToast('No se pudieron guardar los atajos.'));
+}
+function returnConsumable(index,slot=null){
+    if(actionLocked || !consumableBar[index]) return;
+    bindingSlot=null;
+    const slots={...consumableBar};
+    delete slots[index];
+    return saveConsumables(slots,{},slot);
 }
 function useConsumableSlot(index){
     const defId=consumableBar[index]?.defId;
@@ -827,7 +887,7 @@ function renderConsumables(){
                 bindingSlot=ACTION_SLOT_COUNT+i;
                 renderActionBar();
             };
-        }else cell.title='Arrastrá una cápsula desde la mochila';
+        }else cell.title='Arrastra una cápsula desde la mochila';
         if(actionLocked){cell.ondragstart=e=>e.preventDefault();continue;}
         cell.ondragover=e=>e.preventDefault();
         cell.ondrop=e=>{
@@ -841,10 +901,7 @@ function renderConsumables(){
         cell.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({from:'consumable',slot:i}));
         cell.oncontextmenu=e=>{
             e.preventDefault();
-            bindingSlot=null;
-            const slots={...consumableBar};
-            delete slots[i];
-            saveConsumables(slots);
+            returnConsumable(i);
         };
     }
 }

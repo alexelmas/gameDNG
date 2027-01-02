@@ -2,6 +2,17 @@
 
 ## Pendiente de publicación
 
+- Al completar el primer Catalizador termina la fase de fabricación. Iria acompaña al jugador por la escotilla, lo ayuda a combatir en el desierto y le explica cómo controlar el oxígeno.
+- La primera expedición guiada incluye un cofre cercano, el regreso al refugio y el traslado del botín a la bolsa. Iria se despide al terminar.
+
+- La carga oculta el mundo mientras se prepara la partida y muestra el logo, el progreso por etapas y mensajes de humor. El prólogo comienza con un fundido y primeros planos de la carrera antes del diálogo.
+- Iria sigue la recolección aunque cierres su burbuja, avisa cuando podés retirar los recursos y te guía para fabricar un Catalizador orgánico con un agua y dos brotes de aloe.
+- La guía deja libre la impresora, resalta los botones del menú y cierra Losetas al pasar a Equipamiento. El acceso a Mazmorras pasa a Amigos.
+
+- La primera toma de construcciones recupera su ritmo anterior y corta al llegar a la mitad del catálogo.
+
+- La cámara, las máquinas y los personajes de la portada vuelven a su ritmo natural. Las tomas se acortan con cortes, menos ejemplos y menos espera entre acciones.
+
 ## 1.7.0
 
 - La ventana de versiones mantiene el marco y las cuatro esquinas redondeadas mientras se desplaza el contenido.

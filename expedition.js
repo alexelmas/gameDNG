@@ -237,7 +237,8 @@ globalThis.Expedition=(()=>{
             showToast('Dejá libre la salida del túnel.');
             return true;
         }
-        trip={id:m.id,owner:myId,room:activeDungeonId,home:landing,out,exit,cargo:[],opened:new Set(),
+        const lesson=typeof Arrival!=='undefined' && Arrival.fieldReady() ? {} : null;
+        trip={id:m.id,lesson,owner:myId,room:activeDungeonId,home:landing,out,exit,cargo:[],opened:new Set(),
             seed:Math.floor(Math.random()*2147483647),rolls:new Map()};
         renderCargo();
         initHud();
@@ -340,12 +341,13 @@ globalThis.Expedition=(()=>{
             door(trip,'outerDoor',0);
         }
         stopMovement(false);
-        const {owner,cargo}=trip;
+        const {owner,cargo,lesson}=trip;
         closeLoot();
         clearSandEnemy(trip);
         trip=null;openingBox=null;
         if(returnHome && cargo.length){
             loadCargo(owner,cargo);
+            if(lesson?.collected && cargo.includes(lesson.collected)) Arrival.backWithLoot();
             db.ref('playerInventoryState/'+owner+'/expeditionCargo').set(cargo)
                 .catch(()=>showToast('No se pudo guardar el botín de la expedición.'));
         }else renderCargo();
@@ -365,6 +367,7 @@ globalThis.Expedition=(()=>{
             document.body.append(storm,hud);
             [air,filter]=hud.querySelectorAll('progress');
             arrow=hud.querySelector('b');status=hud.querySelector('strong');action=hud.querySelector('button');
+            action.id='expedition-action';
         }
         storm.style.setProperty('--radius','64vmin');
         storm.style.setProperty('--dark','0');
@@ -493,7 +496,32 @@ globalThis.Expedition=(()=>{
         const t=Math.min(1,Math.max(0,(13-distance)/4));
         return t*t*(3-2*t);
     }
+    // Una caja alcanzable desde el combate, con la misma apertura y botín que las demás.
+    function placeLessonChest(t,me){
+        const bearing=Math.atan2(t.exit.z-t.out.z,t.exit.x-t.out.x);
+        for(const range of [6,4,2.8]) for(let i=0;i<24;i++){
+            const angle=bearing+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12;
+            const x=me.x+range*Math.cos(angle),z=me.z+range*Math.sin(angle);
+            if(distance(t.out,{x,z})<5 || npcLineBlocked({x:me.x,z:me.z,expedition:true},{x,z},.7)) continue;
+            const box=new THREE.Group();
+            box.userData.desert=true;
+            box.userData.key='iria';
+            box.position.set(x,desertHeight(x,z),z);
+            oldChest(box,tileRandom(t.seed,731));
+            box.traverse(n=>{if(n.material) n.material.transparent=true;});
+            scene.add(box);
+            boxes.set('iria',box);
+            t.lesson.chest=box;
+            return;
+        }
+    }
     function salvage(me){
+        if(trip.lesson){
+            const lesson=trip.lesson;
+            if(lesson.killedAt && !lesson.chest && !lesson.retreat && serverNow()>=lesson.killedAt+8000)
+                placeLessonChest(trip,me);
+            return;
+        }
         // Solo construir restos dentro del área de terreno ya muestreada.
         if(trip.anchor && distance(me,trip.anchor)<2) return;
         trip.anchor={x:me.x,z:me.z};
@@ -555,7 +583,9 @@ globalThis.Expedition=(()=>{
         function collect(index){
             if(panel.hidden || trip?.viewing!==box || !trip.outside || trip.suffocating ||
                 players[myId].health<=0 || distance(players[myId],box.position)>2.6) return;
-            takeLoot(trip.cargo,loot,index);
+            const before=trip.cargo.length;
+        takeLoot(trip.cargo,loot,index);
+        if(trip.lesson && key==='iria' && trip.cargo.length>before) trip.lesson.collected=trip.cargo[before];
             renderCargo();
             if(!loot.some(Boolean)){
                 trip.opened.add(key);
@@ -637,14 +667,16 @@ globalThis.Expedition=(()=>{
             if(speed>0) fight(e,e,me,distance(e,me),speed,false,[e],now);
             return;
         }
-        if(!t.spawnAt) t.spawnAt=now+14000+Math.random()*16000;
-        if(now<t.spawnAt || distance(me,t.out)<4) return;
+        if(t.lesson?.killedAt || t.lesson?.retreat) return;
+        if(!t.spawnAt) t.spawnAt=now+(t.lesson?1800:14000+Math.random()*16000);
+        if(now<t.spawnAt || distance(me,t.out)<(t.lesson?1.7:4)) return;
         t.spawnAt=now+1000;
         if(requestModel('monster-goleling')) return;
         for(let i=0;i<12;i++){
             const angle=Math.random()*Math.PI*2;
             const x=me.x+4*Math.cos(angle),z=me.z+4*Math.sin(angle);
             if(hasFloorAt(x,z) || desertRockBlocks(me,x,z,.45)) continue;
+            if(t.lesson && npcLineBlocked({x:me.x,z:me.z,expedition:true},{x,z},.45)) continue;
             const id='dune_'+t.seed+'_'+now;
             t.enemyId=id;t.spawnAt=0;
             enemies[id]=sandEnemy(id,me,x,z,now);
@@ -655,6 +687,7 @@ globalThis.Expedition=(()=>{
     function enemyDrop(enemy){
         if(!trip?.outside || trip.enemyId!==enemy.id || enemy.deathAt) return;
         enemy.deathAt=Date.now();
+        if(trip.lesson) trip.lesson.killedAt=serverNow();
         const pool=Math.random()<.2?Astra.relics.slice(0,3):Astra.parts;
         const id=pool[Math.floor(Math.random()*pool.length)];
         const stack=trip.cargo.find(entry=>entry.id===id);
@@ -710,6 +743,7 @@ globalThis.Expedition=(()=>{
         }
         const speed=t.speed;
         const margin=Math.floor(air.value-5-d*1.25/Math.max(.01,speed));
+        if(t.lesson && margin<=25) t.lesson.retreat=true;
         warning.textContent=filter.value<=0?'Filtro roto · Perdés vida':margin<=10?'Oxígeno bajo':'';
         warning.style.color=margin<=10?'#ff826a':'#ffe3ae';
         if(air.value<=0){
@@ -780,5 +814,7 @@ globalThis.Expedition=(()=>{
         }
     }
     return {airLight,oldChest,wreckage,sandEnemy,sandNpcTick,enemyDrop,takeLoot,prepareSupply,visitorGates,beginVisit,releaseVisit,visitorBusy,passage,crossing,
+        get guidedTrip(){return trip?.lesson ? trip : null;},
+        get cargoCount(){return cargoOwner===myId ? stored.length : null;},
         loadCargo,addRewards,rewardFor,rollSalvage,wreckSite,salvageOpacity,opening,syncDoors,yaw,tick,click,interact,scan,panel,edge,reserved,neon,get active(){return !!trip;},get sealed(){return trip && !trip.outside;},get exterior(){return !!(trip?.exterior || trip?.outside);},get outside(){return !!trip?.outside;}};
 })();

@@ -78,35 +78,23 @@
             background: rgba(0, 0, 0, 0.85);
             z-index: 200;
         }
+        #game-loading[hidden]{display:none}
         #game-loading {
-            position: fixed;
-            inset: 0;
-            z-index: 10000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: rgba(0, 0, 0, 0.9);
-            color: #ffffff;
-            font: 14px monospace;
-            letter-spacing: 1px;
+            position:fixed;inset:0;z-index:1000001;display:grid;place-items:center;
+            background:radial-gradient(ellipse at 50% 45%,#142238 0%,#070e19 46%,#030609 84%);
+            color:#f5f9ff;font:13px/1.5 system-ui,sans-serif;
         }
-        #game-loading .game-loading-card {
-            min-width: 220px;
-            padding: 22px 26px;
-            border: 1px solid var(--gold-dim);
-            background: #080808;
-            text-align: center;
-        }
-        #game-loading .game-loading-mark {
-            width: 26px;
-            height: 26px;
-            margin: 0 auto 12px;
-            border: 2px solid #444444;
-            border-top-color: var(--gold);
-            border-radius: 50%;
-            animation: game-loading-spin 0.8s linear infinite;
-        }
-        @keyframes game-loading-spin { to { transform: rotate(360deg); } }
+        .game-loading-card{width:min(410px,82vw);text-align:center}
+        .game-loading-card img{display:block;width:min(100%,46vh);margin:0 auto clamp(16px,5vh,42px);max-height:39dvh;object-fit:contain}
+        .game-loading-card header{display:flex;align-items:center;justify-content:space-between;font:bold 12px monospace;letter-spacing:2px}
+        #game-loading-percent{color:#81edff}
+        #game-loading progress{display:block;appearance:none;width:100%;height:6px;background:#273447;border:0;border-radius:6px;overflow:hidden;margin:12px 0 18px;accent-color:#81edff}
+        #game-loading progress::-webkit-progress-bar{background:#273447}
+        #game-loading progress::-webkit-progress-value{background:linear-gradient(90deg,#428ebf,#8ef6ff);transition:width .35s}
+        #game-loading progress::-moz-progress-bar{background:#81edff}
+        #game-loading-message{font-weight:600}
+        #game-loading-joke{margin-top:5px;color:#acbfd5;min-height:3em}
+
         #login-modal .modal-content {
             width: min(420px, 92vw);
             max-height: 90vh;
@@ -1231,8 +1219,11 @@
 
     <div id="game-loading" hidden role="status" aria-live="polite">
         <div class="game-loading-card">
-            <div class="game-loading-mark" aria-hidden="true"></div>
-            <div id="game-loading-message">Cargando...</div>
+            <img src="assets/logo.png" alt="PBE Dungeons">
+            <header><label for="game-loading-bar">CARGANDO</label><span id="game-loading-percent"></span></header>
+            <progress id="game-loading-bar" max="100" value="0"></progress>
+            <div id="game-loading-message"></div>
+            <div id="game-loading-joke" aria-live="off"></div>
         </div>
     </div>
 
@@ -1243,7 +1234,6 @@
         <button id="mobile-menu" aria-expanded="false">MENÚ</button>
         <div id="move-stick" aria-label="Movimiento"><i></i></div>
         <div id="top-buttons">
-            <button id="dashboard-toggle" hidden>MAZMORRAS</button>
             <button id="shop-toggle" hidden>TIENDA</button>
             <button id="bag-toggle">BOLSA</button>
             <button id="equip-toggle">EQUIPAMIENTO</button>
@@ -1614,7 +1604,7 @@
             </div>
 
             <div class="window" id="friends-panel" hidden>
-                <div class="window-title">AMIGOS</div>
+                <div class="window-title">AMIGOS <button id="dashboard-toggle" type="button" hidden>MAZMORRAS</button></div>
                 <form id="friend-search">
                     <input required maxlength="15" placeholder="Nombre exacto del personaje" aria-label="Nombre del personaje" autocomplete="off">
                     <button>Agregar</button>
@@ -2624,16 +2614,34 @@
             status.classList.toggle('error', !!isError);
         }
 
+        const loadingLines=[
+            'Despertando a los NPC… cinco minutitos más.',
+            'Sacudiendo la arena de los circuitos.',
+            'Convenciendo a los gólems de que esperen afuera.',
+            'Buscando el tornillo que sobró al armar el búnker.',
+            'Poniendo el agua a condensar. El mate lo traés vos.',
+            'Contando los brotes de aloe. Uno, dos… ¿quién se comió el tercero?'
+        ];
+        let loadingTimer,loadingLine=0;
+        function gameLoadStep(percent,message){
+            document.getElementById('game-loading-message').textContent=message;
+            document.getElementById('game-loading-bar').value=percent;
+            document.getElementById('game-loading-percent').textContent=percent+' %';
+        }
         function showGameLoading(message) {
-            const overlay = document.getElementById('game-loading');
-            const label = document.getElementById('game-loading-message');
-            if (label) label.textContent = message || 'Cargando...';
-            if (overlay) overlay.hidden = false;
+            const overlay=document.getElementById('game-loading');
+            const joke=()=>document.getElementById('game-loading-joke').textContent=loadingLines[loadingLine++%loadingLines.length];
+            if(overlay.hidden){
+                joke();
+                loadingTimer=setInterval(joke,2800);
+            }
+            overlay.hidden=false;
+            gameLoadStep(8,message || 'Preparando la partida…');
         }
 
         function hideGameLoading() {
-            const overlay = document.getElementById('game-loading');
-            if (overlay) overlay.hidden = true;
+            clearInterval(loadingTimer);
+            document.getElementById('game-loading').hidden=true;
         }
 
         function openDungeonDashboard(account) {
@@ -2944,12 +2952,13 @@
             account = Object.assign({}, account, { key: account.key || accountKeyFor(account.name) });
             const lobbyId = Dungeon.lobby(account.id);
             gameReady = false;
-            showGameLoading('Cargando Mi refugio...');
+            showGameLoading('Preparando tu refugio…');
             try {
                 activeDungeonId = lobbyId;
                 activeCharacterAccount = account;
                 myId = account.id;
                 await ensureCharacterLobby(currentUser.id,account.id);
+                gameLoadStep(24,'Abriendo la escotilla…');
                 await configureEditor(lobbyId);
                 myName = account.name;
                 myRole = account.role || null;
@@ -2962,10 +2971,11 @@
                 const floorRef = db.ref('world/tiles/0_0');
                 const floorSnapshot = await floorRef.once('value');
                 if (!floorSnapshot.exists()) await floorRef.set('grid');
+                gameLoadStep(42,'Revisando la bolsa y la armadura…');
                 await syncUniversalBagToDungeon(account.id, lobbyId);
+                gameLoadStep(58,'Instalando las máquinas del refugio…');
                 await initFirebaseAndGame();
-                hideGameLoading();
-                Arrival.start(account.id);
+                if(!Arrival.start(account.id)) hideGameLoading();
                 setCharacterStatus('');
             } catch (error) {
                 hideGameLoading();
@@ -3682,6 +3692,7 @@
                     db.ref('enemies').once('value')
                 ]);
 
+                gameLoadStep(78,'Montando el equipo y las losetas…');
                 instances = instancesSnapshot.val() || {};
                 bagSnapshot=null;
                 floorTiles = arenaBase ? Arenas.floor(tilesSnapshot.val()) : (tilesSnapshot.val()||{});
@@ -5030,7 +5041,7 @@ function connectFirebaseMultiplayer() {
             const enemy = enemies[targetId];
             if (!enemy || !(Number(amount) > 0)) return false;
             if(enemy.expedition && (!enemy.health || sourcePlayerId!==myId || !Expedition.outside)) return false;
-            if(players[sourcePlayerId]){
+            if(!meta?.companion && players[sourcePlayerId]){
                 const attacker=players[sourcePlayerId];
                 attacker.combatUntil=serverNow()+(attacker.character?.twoHanded?2000:6000);
             }
@@ -5627,7 +5638,7 @@ function connectFirebaseMultiplayer() {
             updatePlayerFlashes();
             Expedition.tick();
             Arrival.updateGuide(frameDelta);
-            sight.render(scene, camera, renderer, worldPlacement?.ghost);
+            sight.render(scene, Arrival.shot || camera, renderer, worldPlacement?.ghost);
             if(!document.getElementById('equip-panel').hidden) drawCharacterPortrait(players[myId]);
         }
 
@@ -6344,6 +6355,20 @@ function connectFirebaseMultiplayer() {
                     stationId = itemId;
                     if (visualSettings.buildingHover) dismissWorldControls();
                     selectedWorldItemId = !isDecorLocked(worldItem) ? itemId : null;
+                    const guidedRecipe=craftRecipes[Arrival.printerRecipe()];
+                    if(guidedRecipe){
+                        for(const id of ['bag-panel','equip-panel','floor-panel','container-panel','inspect-panel','recycler-panel']){
+                            setWindowVisible(id,false);
+                        }
+                        syncMenuButtons();
+                        selectedCraftRecipeId=guidedRecipe.id;
+                        craftGroup=Astra.craftGroup(guidedRecipe,defs);
+                        favoritesOnly=false;
+                        craftHistory.length=0;
+                        document.getElementById('craft-search').value='';
+                        document.getElementById('craft-quantity').value='1';
+                        document.getElementById('craft-recipes').scrollTop=0;
+                    }
                     setWindowVisible('craft-panel', true);
                     renderCraftPlayerPanel();
                     scheduleRenderUI();
@@ -6450,6 +6475,7 @@ function connectFirebaseMultiplayer() {
                         if (pair[0] === 'creator-toggle') restoreLastItemForm();
                         if (pair[0] === 'skill-toggle') restoreLastSkillForm();
                         if(pair[0]==='dashboard-toggle'){
+                            document.getElementById('friends-panel').hidden=true;
                             pendingDungeonAccount=activeCharacterAccount;
                             document.getElementById('character-shop').hidden=true;
                             watchDungeonCatalog();
@@ -13295,7 +13321,7 @@ function findTilePath(start, goal) {
             const hide = () => { bar.hidden=true; bar.controlId=null; hoverControlId=null; worldControlsMouseOver=false; worldControlsHoverUntil=0; };
             if (worldPlacement || !item || !item.location || item.location.type !== 'world' || !camera || !me) { hide(); return; }
             if(globalThis.Expedition?.active){hide();return;}
-            if (visualSettings.buildingHover && item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
+            if ((visualSettings.buildingHover || Arrival.guidingPrinter()) && item.craftStation && item.id===stationId && !document.getElementById('craft-panel').hidden) {
                 hide();
                 return;
             }
@@ -13768,10 +13794,12 @@ function findTilePath(start, goal) {
             }
             const gearLevel=r=>Number(defs[r.resultId]?.levelReq)||1;
             const owned=ownedCraftResults(serverNow());
+            const recommendation=typeof Arrival!=='undefined' && Arrival.printerRecipe();
             const allRecipes=Object.values(craftRecipes).filter(visibleCraftRecipe);
             const recipes=allRecipes.filter(r=>!favoritesOnly || favoriteRecipes.has(r.id)).filter(r=>query ?
                 craftSearchText(r.name+' '+craftDefName(r.resultId)).includes(query) : favoritesOnly || Astra.craftGroup(r,defs)===craftGroup)
-                .sort((a,b)=>Number(owned.has(a.resultId))-Number(owned.has(b.resultId)) ||
+                .sort((a,b)=>Number(b.id===recommendation)-Number(a.id===recommendation) ||
+                    Number(owned.has(a.resultId))-Number(owned.has(b.resultId)) ||
                     gearLevel(a)-gearLevel(b) || a.requiredLevel-b.requiredLevel || a.name.localeCompare(b.name));
             if(!recipes.some(r=>r.id===selectedCraftRecipeId)) selectedCraftRecipeId=recipes[0]?.id || null;
 

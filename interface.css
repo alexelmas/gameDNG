@@ -1020,4 +1020,18 @@ body.iria-speaking #player-info-panel {display:none !important}
     #arrival p{margin:2px 0 6px;min-height:0}
 }
 
-button.arrival-target {outline:2px solid #46ff86;outline-offset:2px}
+button.arrival-target,#expedition-slots .slot.arrival-target {outline:2px solid #46ff86;outline-offset:2px;animation:guide-pulse 1.1s ease-in-out infinite}
+@keyframes guide-pulse {
+    0%,100% {outline-color:#46ff86;box-shadow:0 0 10px #46ff8677}
+    50% {outline-color:#46ff862b;box-shadow:0 0 0 transparent}
+}
+@media(prefers-reduced-motion:reduce){button.arrival-target,#expedition-slots .slot.arrival-target{animation:none}}
+#arrival.arrival-guide .beside:not(.quiet):after {
+    top:24px;left:-8px;bottom:auto;border-width:0 0 2px 2px;
+}
+#arrival.arrival-guide .below:not(.quiet):after {
+    top:-8px;bottom:auto;border-width:2px 0 0 2px;
+}
+#arrival.arrival-guide .below:not(.quiet){max-width:min(92vw,520px)}
+body.iria-printing #inventory-panels :is(#craft-panel,#bag-panel) {max-height:var(--iria-printer-height,55dvh);overflow:auto}
+#friends-panel #dashboard-toggle{margin-left:auto;font:600 11px monospace;padding:5px 9px}

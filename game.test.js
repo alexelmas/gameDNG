@@ -978,14 +978,14 @@ test('El cambio de equipo preserva todas las piezas salvo la enfocada',()=>{
     }
     const sets=['A','B','C','D','E','F'].map(suit);
     let previous=sets[0];
-    const order=Array.from(ctx.welcomeAscent(sets,sets),gear=>{
+    const order=Array.from(ctx.welcomeAscent(sets,sets),({gear})=>{
         const changes=gear.filter((piece,i)=>piece!==previous[i]);
         assert.equal(changes.length,1);
         previous=gear;
         return changes[0].armorPart;
     });
     assert.deepEqual(order,['pies','piernas','arma','torso','cabeza','hombros']
-        .flatMap((part,i)=>Array([5,4,4,4,4,3][i]).fill(part)));
+        .flatMap((part,i)=>Array([2,1,2,1,1,1][i]).fill(part)));
 });
 
 test('La portada recorre el catálogo construible y todas las familias de efectos',()=>{
@@ -1008,19 +1008,26 @@ test('La portada recorre el catálogo construible y todas las familias de efecto
 test('Montaje de portada: una salida, un cofre y tiempos reales por escena',()=>{
     const ctx=vm.createContext({Astra:require('./astra.js'),ARMOR_PARTS:[],floorCatalog:new Map()});
     vm.runInContext(read('welcome.js'),ctx);
-    const catalog=ctx.welcomeCatalog(),speed=vm.runInContext('welcomeSpeed',ctx);
-    const shots=ctx.welcomeShots(catalog,[],[],[],[],[],['filo','hielo','abismo']);
+    const catalog=ctx.welcomeCatalog();
+    const shots=ctx.welcomeShots(catalog,Array(21),Array(6),Array(4),Array(8),Array(5),['filo','hielo','abismo']);
     const count=name=>shots.filter(([id])=>id===name).length;
-    const seconds=name=>shots.find(([id])=>id===name)[1]/speed;
+    const seconds=name=>shots.find(([id])=>id===name)[1];
     for(const name of ['base','exit','scout','supply','resources','weapon']) assert.equal(count(name),1);
     for(const name of ['parts','relic']) assert.equal(count(name),0);
     const plans=shots.filter(([name])=>name==='plan');
     assert.equal(plans.length,2);
-    assert.ok(plans.every(([,time,list])=>time/speed===2 && list.length===3));
+    assert.ok(plans.every(([,time,list])=>time===2 && list.length===3));
     assert.equal(seconds('fight'),4);
-    assert.ok(Math.abs(seconds('build')*catalog.buildings.length-4)<1e-8);
-    for(const [name,time] of Object.entries({mix:1.13,cabeza:.84,arma:1.65,ascent:.74,weapon:3.55}))
-        assert.equal(seconds(name),time/2/speed);
+    const builds=shots.find(([id])=>id==='build')[2];
+    assert.equal(seconds('build'),.44);
+    assert.deepEqual(builds,catalog.buildings.slice(0,Math.ceil(catalog.buildings.length/2)));
+    for(const [name,time] of Object.entries({mix:1.13,cabeza:.84,arma:1.65,ascent:.74,set:.94,brasalete:1.55}))
+        assert.equal(seconds(name),time);
+    const length=name=>ctx.welcomeShotDuration(shots.find(([id])=>id===name));
+    assert.equal(length('cabeza'),7*.84);
+    assert.equal(length('arma'),2*1.65);
+    assert.equal(length('weapon'),6*1.77);
+    assert.equal(length('plan'),6);
     const {x,z}=vm.runInContext('welcomeChest',ctx);
     const arena=vm.runInContext('welcomeArena',ctx);
     assert.ok(Math.hypot(x-arena.x,z-arena.z)-arena.radius>2);
@@ -2181,7 +2188,7 @@ test('Controles del item: recoger, mover y girar quedan bajo el botón desplegab
     let t=1200;
     ctx.stationId=null;
     ctx.items.printer={id:'printer',name:'Impresora 3D',ownerId:'p',craftStation:true,location:{type:'world',x:1,z:1}};
-    Object.assign(ctx,{Astra,looseItem:()=>false,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
+    Object.assign(ctx,{Astra,Arrival:{guidingPrinter:()=>false},looseItem:()=>false,performance:{now:()=>t},worldControlsMouseOver:false,scene:{},pointerOnCanvas:true,
         _hoverCheckAt:0,mouseNdc:{},hoverEnemyId:null,draggingItemId:null,isStartScreenOpen:()=>false,
         sight:null,worldItemMeshes:{printer:{}},worldItemRootOf:()=>'printer',enemyUnderPointer:()=>null,
         setHoveredWorldItem(){},worldControlsDismissed:false,WORLD_CONTROLS_HIDE_MS:3000,raycaster:{setFromCamera(){},intersectObjects:()=>[{object:{}}]}});
@@ -3152,7 +3159,7 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     const help={},speech={dataset:{}},guideNext={},bubble=buttons[1];
     bubble.querySelector=selector=>selector==='button'?help:selector==='.guide-next'?guideNext:speech;
     bubble.classList={toggle(){}};
-    const panel={querySelectorAll:()=>buttons.slice(1),style:{removeProperty(){}}};
+    const panel={querySelectorAll:()=>buttons.slice(1),style:{removeProperty(){},setProperty(){}}};
     let opened=0;
     const ctx=vm.createContext({
         localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
@@ -3165,7 +3172,7 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     const shots=[];
     ctx.shots=shots;
     ctx.Expedition={crossing:1400};
-    const arrival=vm.runInContext(read('arrival.js').replace('return {register,start,render','return {showEnergyLesson,farewell:()=>explain(guide.length-1),register,start,render').replace('film={loading:true};','film={draw:(...args)=>shots.push(args)};')+';Arrival',ctx);
+    const arrival=vm.runInContext(read('arrival.js').replace('return {register,start,render','return {runningFace,showEnergyLesson,farewell:()=>explain(guide.length-1),register,start,render').replace('film={loading:true};','film={draw:(...args)=>shots.push(args)};')+';Arrival',ctx);
     arrival.start('p');
     arrival.register('q');
     arrival.start('q');
@@ -3175,6 +3182,14 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     assert.equal(opened,1);
     assert.match(buttons[2].textContent,/5530/);
     const next=buttons[8];
+    assert.deepEqual([0,1.7,3.1,4.5,5.8,6.5].map(arrival.runningFace),[-1,0,1,2,-1,-1]);
+    arrival.render(.2);
+    assert.equal(buttons[4].textContent,'');
+    assert.equal(shots.at(-1)[3],true);
+    assert.equal(next.disabled,true);
+    arrival.render(6.3);
+    assert.equal(shots.at(-1)[3],false);
+    assert.equal(next.disabled,false);
     arrival.render(.2);
     assert.equal(buttons[4].textContent,'Antes');
     arrival.render(60);
@@ -3220,17 +3235,14 @@ test('Solo inicia para el personaje nuevo. Al saltar queda Iria y se puede repet
     help.onclick();
     bubble.onclick({target:bubble});
     assert.equal(speech.dataset.line,farewell);
-    assert.equal(saved.get('arrival:p'),'guide:11');
+    assert.equal(saved.get('arrival:p'),'guide:13');
     assert.match(speech.dataset.line,/Nos vemos pronto/);
     assert.equal(guideNext.textContent,'Terminar');
     assert.equal(guideNext.hidden,false);
     guideNext.onclick();
     assert.equal(arrival.guided(),false);
-    assert.equal(saved.get('arrival:p'),'companion');
-    help.onclick();
-    assert.equal(saved.get('arrival:p'),'companion');
-    bubble.onclick({target:bubble});
-    assert.equal(saved.get('arrival:p'),'guide:0');
+    assert.equal(saved.get('arrival:p'),'done');
+    assert.equal(bubble.hidden,true);
     arrival.start('p');
     assert.equal(opened,1);
     assert.equal(saved.get('arrival:q'),'story');
@@ -3294,7 +3306,7 @@ test('La patrulla entra una sola vez en grupo por las dos puertas y termina aden
     vm.runInContext(game.slice(game.indexOf('function movementSpeedFromBonus('),game.indexOf('function getMoveSpeedFor(')),ctx);
     vm.runInContext(read('expedition.js'),ctx);
     const src=read('arrival.js');
-    const move=vm.runInContext(src.replace('return {register,start,render,canReplay,replay,updateGuide,powerLost,guided};','return positionParty;')+';Arrival',ctx);
+    const move=vm.runInContext(src.replace(/return \{register,start,render.*$/m,'return positionParty;')+';Arrival',ctx);
     const hatch={id:'door',returning:true,entered:0,until:ctx.Expedition.crossing+400,
         from:{x:1,z:11},out:{x:1,z:9},home:{x:1,z:7}};
     const party=Array.from({length:3},()=>({mesh:{rotation:{},position:{set(){}}},frames:0,z:50}));
@@ -3323,18 +3335,162 @@ test('La patrulla entra una sola vez en grupo por las dos puertas y termina aden
     assert.equal(ctx.Expedition.active,false);
 });
 
-test('Iria reconoce la fabricación terminada o retirada, pero no una impresión en curso',()=>{
-    const ctx={workshop:{level:1,xp:0},myId:'p',instances:{},serverNow:()=>100};
-    const src=read('arrival.js');
-    const done=vm.runInNewContext('const craftStart={level:1,xp:0};'+src.slice(src.indexOf('function craftFinished('),src.indexOf('function typeLine('))+';craftFinished',ctx);
+test('Iria reconoce el Catalizador terminado o retirado, no otro trabajo ni una impresión en curso',()=>{
+    const ctx={Astra:require('./astra.js'),myId:'p',instances:{},serverNow:()=>100};
+    const done=vm.runInNewContext(read('arrival.js').replace('return {register,start,render','return {craftFinished,register,start,render')+';Arrival.craftFinished',ctx);
     const work={end:101};
-    ctx.instances.a={ownerId:'p',location:{containerId:'printer',craftDest:'bag',work}};
-    assert.equal(done('printer'),false);
+    ctx.instances.a={ownerId:'p',defId:'astra-red-catalizador',location:{containerId:'printer',craftDest:'bag',work}};
+    assert.equal(done(),false);
     work.end=99;
-    assert.equal(done('printer'),true);
-    delete ctx.instances.a;
-    ctx.workshop.xp=10;
-    assert.equal(done('printer'),true);
+    assert.equal(done(),true);
+    ctx.instances.a.location={type:'inventory'};
+    assert.equal(done(),true);
+    ctx.instances.a.defId='astra-filtro';
+    assert.equal(done(),false);
+});
+
+test('Iria sigue la recolección minimizada y espera una unidad de agua y dos de aloe',()=>{
+    const Astra=require('./astra.js'),bag=new Map(),saved=new Map(),els={};
+    const classes=()=>({values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k);},
+        add(k){this.values.add(k);},remove(k){this.values.delete(k);}});
+    const el=id=>els[id]??={classList:classes(),hidden:true,style:{},dataset:{},offsetWidth:100};
+    const bubble=el('bubble'),speech=el('speech'),button=el('next');
+    bubble.querySelector=query=>query==='button'?el('help'):query==='.guide-next'?button:speech;
+    const water={id:'w',defId:'astra-mod-agua',ownerId:'p',collectInto:'astra-agua',location:{type:'world',idle:true}};
+    const aloe={id:'a',defId:'astra-mod-brote',ownerId:'p',collectInto:'astra-brote',location:{type:'world',idle:true}};
+    const printer={id:'p1',defId:'astra-mod-forja',ownerId:'p',location:{type:'world'}};
+    const panel={style:{removeProperty(){}},querySelectorAll:()=>[bubble,...Array.from({length:7},(_,i)=>el(i))]};
+    let now=100;
+    const ctx={myId:'p',Astra,Dungeon:rules,activeDungeonId:'home_p',items:{water,aloe,printer},instances:{},
+        worldItemMeshes:{},document:{getElementById:el,createElement:()=>panel,body:{append(){},classList:classes()}},
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},matchMedia:()=>({matches:false}),
+        window:{removeEventListener(){}},craftBagCounts:()=>bag,serverNow:()=>now,
+        armorDesignById:()=>({parts:{torso:true}}),loadArmorPiece:()=>new Promise(()=>{}),
+        setWindowVisible(id,v){el(id).hidden=!v;},syncMenuButtons(){}};
+    saved.set('arrival:p','guide:0');
+    const api=vm.runInNewContext(read('arrival.js').replace('return {register,start,render','return {trackStep,register,start,render')+';Arrival',ctx);
+    api.start('p');
+    const controls=el('world-item-controls'),tick=api.trackStep;
+    Object.assign(controls,{hidden:false,controlId:'w'});
+    tick();
+    assert.equal(saved.get('arrival:p'),'guide:1');
+    assert.equal(button.hidden,true);
+    const start=m=>Object.assign(m.location,{idle:false,stockAt:now,unitMs:10000,readyAt:now+50000});
+    start(water);tick();
+    el('help').onclick();
+    now+=10000;tick();
+    assert.match(speech.dataset.line,/RETIRAR/);
+    assert.ok(el('collect-item').classList.values.has('arrival-target'));
+    el('help').onclick();
+    bag.set('astra-agua',1);tick();
+    assert.equal(bubble.classList.values.has('quiet'),false);
+    assert.equal(button.hidden,false);
+    button.onclick();
+    el('craft-panel').hidden=false;tick();button.onclick();tick();
+    assert.ok(el('bag-toggle').classList.values.has('arrival-target'));
+    el('bag-panel').hidden=false;tick();button.onclick();tick();
+    assert.ok(el('floor-toggle').classList.values.has('arrival-target'));
+    assert.ok(el('craft-panel').hidden);
+    el('floor-panel').hidden=false;tick();button.onclick();tick();
+    assert.ok(el('floor-panel').hidden);
+    el('equip-panel').hidden=false;tick();button.onclick();
+    assert.equal(saved.get('arrival:p'),'guide:7');
+    controls.controlId='a';tick();start(aloe);tick();
+    now+=10000;tick();
+    assert.equal(button.hidden,true);
+    bag.set('astra-brote',1);
+    aloe.location.stockAt+=10000;
+    el('help').onclick();tick();
+    assert.equal(saved.get('arrival:p'),'guide:9');
+    now+=10000;tick();
+    assert.match(speech.dataset.line,/RETIRAR/);
+    bag.set('astra-brote',2);tick();button.onclick();
+    const recipe=Astra.recipes[api.printerRecipe()];
+    assert.equal(recipe.requiredLevel,1);
+    assert.ok(recipe.ingredients.every(i=>bag.get(i.defId)>=i.count));
+    assert.equal(recipe.resultId,'astra-red-catalizador');
+    ctx.instances.job={defId:recipe.resultId,ownerId:'p',location:{type:'inventory'}};
+    tick();
+    assert.equal(saved.get('arrival:p:completed'),'1');
+    assert.equal(saved.get('arrival:p'),'guide:11');
+    assert.match(speech.dataset.line,/escotilla/);
+    assert.equal(button.hidden,true);
+    assert.ok(el('craft-panel').hidden);
+});
+
+test('Iria acompaña la salida, golpea a distancia de puño y espera al guardado del botín',()=>{
+    const saved=new Map([['arrival:p','guide:11']]),els={};
+    const node=id=>els[id]??={hidden:true,dataset:{},style:{},classList:{add(){},remove(){},toggle(){}}};
+    const bubble=node('bubble'),speech=node('speech'),next=node('next');
+    bubble.querySelector=q=>q==='button'?node('x'):q==='.guide-next'?next:speech;
+    const ui={style:{removeProperty(){}},querySelectorAll:()=>[bubble,...Array.from({length:7},(_,i)=>node(i))]};
+    const me={x:1,z:9},actor={id:'iria',mesh:{rotation:{},position:{set(){}}}};
+    const trip={lesson:{},entered:0,until:11400,exit:{x:1,z:11},out:{x:1,z:9},cargo:[]};
+    let now=2000,hits=0;
+    const ctx={myId:'p',Dungeon:rules,activeDungeonId:'home_p',items:{},worldItemMeshes:{},enemies:{},
+        document:{getElementById:node,createElement:()=>ui,body:{append(){},classList:node('body').classList}},
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},matchMedia:()=>({matches:false}),
+        window:{removeEventListener(){}},serverNow:()=>now,Expedition:{crossing:1400,cargoCount:0},
+        armorDesignById:()=>({parts:{torso:true}}),loadArmorPiece:()=>new Promise(()=>{}),
+        setWindowVisible(){},syncMenuButtons(){},tradingNow:false,innerWidth:1280,innerHeight:720,
+        THREE:{PerspectiveCamera:class{position={set(){}};lookAt(){} updateMatrixWorld(){} updateProjectionMatrix(){}}},
+        updatePlayerAnimation(){},desertHeight:()=>0,desertRockBlocks:()=>false,npcNextStep:p=>p,
+        damageEnemyById(id,n,source,meta){assert.equal(id,'g');assert.ok(meta.companion);hits++;}};
+    const api=vm.runInNewContext(read('arrival.js').replace('return {register,start,render',
+        'return {setActor:a=>iria=a,excursion,atHome,register,start,render')+';Arrival',ctx);
+    api.start('p');
+    api.setActor(actor);
+    const tick=()=>api.excursion(trip,me,.05);
+    assert.ok(api.fieldReady());
+    tick();
+    assert.match(speech.dataset.line,/despresuriza/);
+    assert.ok(api.shot);
+    now=8000;tick();
+    assert.match(speech.dataset.line,/te cubro/);
+    trip.outside=true;me.z=11;actor.x=1;actor.z=11;
+    ctx.enemies.g={id:'g',x:1,z:12,health:65,maxHealth:65};
+    trip.enemyId='g';
+    now=15000;tick();
+    assert.equal(hits,0);
+    now+=300;tick();
+    assert.equal(hits,1);
+    now+=1500;tick();
+    ctx.enemies.g.z=15;
+    now+=300;tick();
+    assert.equal(hits,1);
+    ctx.enemies.g.health=0;
+    trip.lesson.killedAt=now;tick();
+    assert.match(speech.dataset.line,/vencimos/);
+    now+=3000;tick();
+    assert.match(speech.dataset.line,/oxígeno/);
+    now+=6000;trip.lesson.chest={position:{x:1,z:17}};tick();
+    assert.match(speech.dataset.line,/cofre/);
+    me.z=16;tick();
+    assert.match(speech.dataset.line,/Abrir caja/);
+    trip.viewing=trip.lesson.chest;tick();
+    assert.match(speech.dataset.line,/Recoger todo/);
+    trip.cargo.push({id:'parte'});
+    ctx.Expedition.cargoCount=1;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:11');
+    trip.lesson.collected={id:'agua'};
+    trip.cargo.push(trip.lesson.collected);tick();
+    assert.match(speech.dataset.line,/vuelta/);
+    trip.lesson.retreat=true;tick();
+    assert.match(speech.dataset.line,/poco oxígeno/);
+    api.backWithLoot();
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:12');
+    assert.match(speech.dataset.line,/Bolsa/);
+    ctx.Expedition.cargoCount=0;
+    ctx.tradingNow=true;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:12');
+    ctx.tradingNow=false;
+    api.atHome(.1);
+    assert.equal(saved.get('arrival:p'),'guide:13');
+    next.onclick();
+    assert.equal(saved.get('arrival:p'),'done');
 });
 
 test('Iria espera en el centro y solo sigue a distancia y a paso lento',()=>{
@@ -6331,6 +6487,31 @@ test('Exterior: una roca bloquea cruces largos, permite bordearla y salir desde 
     assert.ok(ctx.desertRockBlocks({x:0,z:2},0,1.25));
     assert.ok(!ctx.desertRockBlocks({x:-3,z:1.4},3,1.4));
     assert.ok(!ctx.desertRockBlocks({x:0,z:.5},0,1));
+});
+
+test('La caja de Iria evita las rocas, espera al diálogo y aparece una sola vez',()=>{
+    let now=1000,blocked=true;
+    const me={x:1,z:11},lesson={killedAt:now},added=[];
+    const trip={lesson,out:{x:1,z:9},exit:{x:1,z:11},seed:20};
+    const ctx={serverNow:()=>now,trip,boxes:new Map(),scene:{add:b=>added.push(b)},
+        THREE:{Group:class{userData={};position={set(x,y,z){Object.assign(this,{x,y,z});}};traverse(){}}},
+        oldChest(){},desertHeight:()=>2,tileRandom:()=>()=>.5,
+        distance:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),
+        npcLineBlocked(from,to,r){assert.ok(from.expedition);assert.equal(r,.7);return blocked || to.x<2;}};
+    const src=read('expedition.js');
+    const salvage=vm.runInNewContext(src.slice(src.indexOf('function placeLessonChest('),src.indexOf('function click(ray)'))+';salvage',ctx);
+    salvage(me);
+    assert.equal(added.length,0);
+    now+=8001;
+    salvage(me);
+    assert.equal(added.length,0);
+    blocked=false;
+    salvage(me);
+    salvage(me);
+    assert.equal(added.length,1);
+    assert.equal(ctx.boxes.get('iria'),lesson.chest);
+    assert.ok(lesson.chest.position.x>=2);
+    assert.equal(lesson.chest.position.y,2);
 });
 
 test('Exterior: los restos se desvanecen antes de la carga a 16 m con pasos de 2 m',()=>{

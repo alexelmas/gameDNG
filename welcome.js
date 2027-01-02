@@ -295,7 +295,7 @@ async function startWelcome(view){
     function frame(now){
         if(view!==welcomeView) return;
         view.frame=requestAnimationFrame(frame);
-        const realDt=Math.max(0,Math.min(.1,(now-last)/1000));
+        const dt=Math.max(0,Math.min(.1,(now-last)/1000));
         last=now;
         const w=canvas.clientWidth,h=canvas.clientHeight;
         if(!w || !h || document.hidden) return;
@@ -315,23 +315,20 @@ async function startWelcome(view){
         // La selección conserva su ritmo aunque cambie el montaje.
         const paused=reduced.matches && !playAnyway;
         const playing=!runner && !paused;
-        const dt=playing ? realDt*welcomeSpeed : realDt;
 
         if(playing) elapsed+=dt;
-        while(elapsed>=shots[phase][1]*(shots[phase][2]?.length??1) ||
+        while(elapsed>=welcomeShotDuration(shots[phase]) ||
               (!hero && ['exit','scout','oxygen','fight'].includes(shots[phase][0])) ||
               (shots[phase][0]==='tutorial' && guides.length<2) ||
               (shots[phase][0]==='mix' && !sets.length)){
-            elapsed=Math.max(0,elapsed-shots[phase][1]*(shots[phase][2]?.length??1));
+            elapsed=Math.max(0,elapsed-welcomeShotDuration(shots[phase]));
             phase=(phase+1)%shots.length;
         }
         const [name,duration,list]=shots[phase];
         const shot=runner?'selected':paused?'base':name;
         const index=Math.floor(elapsed/duration);
-        // Comprimir el gesto completo, incluido el impacto del proyectil.
-        const tempo=shot==='weapon'?2:1;
-        const t=(elapsed%duration)*tempo;
-        clock+=dt*tempo*1000;
+        const t=elapsed%duration;
+        clock+=dt*1000;
         const entry=list?.[index];
         const key=shot+index,changed=previous!==key;
         previous=key;
@@ -344,7 +341,7 @@ async function startWelcome(view){
         const slow=['base','scout','oxygen','exit'].includes(shot);
         const speed=movementSpeedFromBonus(0,MOVE_TUNE.moveBase);
         const rate=shot==='base' ? .78 : slow ? .55 : 1;
-        const stepTime=dt*rate*tempo;
+        const stepTime=dt*rate;
         const outside=['scout','oxygen','fight'].includes(shot);
         const small=shot==='supply' || shot==='resources';
         const exhibit=small || shot==='build' || shot==='spawn';
@@ -405,7 +402,8 @@ async function startWelcome(view){
                 scale=easePose(t/.47);
             }
         }else if(shot==='exit'){
-            z=1+Math.min(11,t*speed*rate);
+            // Empezar más cerca de la esclusa para conservar el cierre completo.
+            z=Math.min(12,5+t*speed*rate);
             const step=easePose((z-9.85)/.98);
             y=(.01+.15*easePose(z-7))*(1-step)+room.insideHeight(x,z)*step;
             // Dos tomas alineadas con el túnel evitan que los aros tapen al superviviente.
@@ -436,15 +434,17 @@ async function startWelcome(view){
             }
         }else if(shot==='oxygen'){
             gear=weapons.at(-1) || gear;
-            oxygen=welcomeAir(t);
+            // Entrar con el oxígeno ya en descenso y conservar la recuperación.
+            const airTime=t+2;
+            oxygen=welcomeAir(airTime);
             const f=Math.min(1,t*speed*rate/5);
             x=4-3*f;z=22-4*f;
             y=room.heightAt(x,z);
-            if(t>5.88 && t<7.45){
-                p.syncedHandsWork=clock-(t-5.88)*1000;
+            if(airTime>5.88 && airTime<7.45){
+                p.syncedHandsWork=clock-(airTime-5.88)*1000;
                 p.syncedHandsWorkDur=1.57;
             }
-            if(t>6.7 && t<9.35) reward=Astra.catalog['astra-oxygen-3'];
+            if(airTime>6.7 && airTime<9.35) reward=Astra.catalog['astra-oxygen-3'];
             look(x,y+.64,z,1.4+.11*t,.69,9.2);
         }else if(shot==='fight'){
             gear=weapons.at(-1) || gear;
@@ -478,8 +478,9 @@ async function startWelcome(view){
                 gear=welcomeSwap(base,entry,shot);
             }
             if(shot==='ascent'){
-                gear=entry;
-                const progress=elapsed/(duration*ascent.length);
+                gear=entry.gear;
+                // Tres tramos del paneo original, con cortes entre pies, torso y cabeza.
+                const progress=(entry.frame+t/duration)/24;
                 look(1,.15+1.13*progress,1,.48-.58*progress,.34-.16*progress,2.08);
             }else if(detail){
                 const [aim,span,side]=detail;
@@ -510,7 +511,7 @@ async function startWelcome(view){
             p.character.displayGrip=display || shot==='weapon';
             if(changed && p.character.displayGrip) p.character.holstered=p.character.stow=0;
             if(!p.character.displayGrip && shot!=='fight') p.character.gripUntil=0;
-            p.character.shoulderCarry=shot==='weapon' && index<2 && t<1.33;
+            p.character.shoulderCarry=shot==='weapon' && index<2 && t<.55;
             if(shot==='weapon') fx.attack(p,t,stepTime,clock);
             if(duel) fx.fire(p,duel,index*welcomeDuelPeriod+t,clock);
             const closeup=shot==='arma' || shot==='brasalete';
@@ -542,18 +543,21 @@ async function startWelcome(view){
 }
 
 // La portada comparte la generación del mundo, pero nunca registra objetos en la partida.
-// El reloj de la portada corre a 1,5x. Los tiempos de montaje se expresan en segundos reales.
-const welcomeSpeed=1.5;
+// Segundos reales por plano o por modelo. El límite recorta la lista sin acelerar el reloj.
+function welcomeShotDuration([,seconds,list,limit=Infinity]){
+    return seconds*Math.min(list?.length??1,limit);
+}
+
 function welcomeShots(catalog,sets,weapons,shields,ascent,people,encounters){
     return [
-        ['base',6.5],['tutorial',9],['plan',2*welcomeSpeed,[0,1,2]],
-        ['build',4*welcomeSpeed/Math.max(1,catalog.buildings.length),catalog.buildings],
-        ['resources',.88,catalog.resources],['exit',6.5],['scout',9],['oxygen',10],
-        ['fight',4*welcomeSpeed,encounters],['supply',.92,catalog.supplies],
-        ['tile',1.05,catalog.tiles],['npc',1.85,people],['spawn',2.35,catalog.spawns],
-        ['plan',2*welcomeSpeed,[3,4,5]],['set',.94,sets],['mix',.565,ARMOR_PARTS],
-        ['cabeza',.42,sets],['arma',.825,weapons],['brasalete',1.55,shields],
-        ['ascent',.37,ascent],['weapon',3.55/2,weapons]
+        ['base',4.33],['tutorial',6],['plan',2,[0,1,2]],
+        ['build',.44,catalog.buildings.slice(0,Math.ceil(catalog.buildings.length/2))],
+        ['resources',.88,catalog.resources,3],['exit',4.33],['scout',6],['oxygen',6.67],
+        ['fight',4,encounters],['supply',.92,catalog.supplies,8],
+        ['tile',1.05,catalog.tiles,9],['npc',1.23,people],['spawn',1.57,catalog.spawns],
+        ['plan',2,[3,4,5]],['set',.94,sets,14],['mix',1.13,ARMOR_PARTS,3],
+        ['cabeza',.84,sets,7],['arma',1.65,weapons,2],['brasalete',1.55,shields,3],
+        ['ascent',.74,ascent],['weapon',1.77,weapons]
     ];
 }
 
@@ -918,7 +922,7 @@ function welcomeHud(){
     function chat(camera,guides,t,w,h){
         bubble.hidden=!guides;
         if(!guides) return;
-        const i=Number(t>=4.5);
+        const i=Number(t>=3);
         const line=i?'Gael · Cada misión revela qué pasó en la superficie.':'Iria · Tengo una misión para vos. Buscá las pistas del refugio.';
         if(bubble.textContent!==line) bubble.textContent=line;
         const point=guides[i].group.position.clone();
@@ -947,12 +951,12 @@ function welcomeAir(t){
 function welcomeAscent(sets,weapons){
     const frames=[];
     let gear=sets[0];
-    for(const [part,count] of [['pies',5],['piernas',4],['arma',4],['torso',4],['cabeza',4],['hombros',3]]){
+    for(const [part,positions] of [['pies',[3,4]],['piernas',[5]],['arma',[11,12]],
+        ['torso',[13]],['cabeza',[20]],['hombros',[21]]]){
         const pool=part==='arma'?weapons:sets;
-        for(let i=0;i<Math.min(count,pool.length);i++){
-            const donor=pool[(i+1)%pool.length];
-            gear=welcomeSwap(gear,donor,part);
-            frames.push(gear);
+        for(let i=0;i<Math.min(positions.length,pool.length);i++){
+            gear=welcomeSwap(gear,pool[(i+1)%pool.length],part);
+            frames.push({gear,frame:positions[i]});
         }
     }
     return frames;
@@ -973,21 +977,20 @@ function welcomeGreeting(guides,t,dt){
         guide.mesh.rotation.y=guide.standYaw;
         updatePlayerAnimation(guide,dt);
         welcomeFooting(guide.group,guide.character);
-        const local=t-i*4.5;
+        const local=t-i*3;
         const wave=easePose(local/.4)*(1-easePose((local-1.7)/.5));
         const c=guide.character;
         c.shoulderR.rotation.x+=wave*1.95;
         c.elbowR.rotation.x+=wave*(.93+.48*Math.sin(local*10));
-        c.headG.rotation.z+=.06*Math.sin(t*6)*Number(local>0 && local<4.5);
+        c.headG.rotation.z+=.06*Math.sin(t*6)*Number(local>0 && local<3);
     });
 }
 
 // Los cortes omiten el tramo intermedio. La zancada usa la misma velocidad que la partida.
 function welcomePatrol(t,speed){
-    const segments=[[1,1,1,-3],[1,-3,-3,-1],[-3,-1,-3,1],[1,1,5,-1],[5,-1,5,1],[5,1,1,1]];
-    const after=t>=6.5;
-    const beat=6.5/3,local=(t%6.5)/beat;
-    const [x,z,a,b]=segments[(after?3:0)+Math.min(2,Math.floor(local))];
+    const segments=[[1,1,1,-3],[1,-3,-3,-1]];
+    const beat=6.5/3,local=t/beat;
+    const [x,z,a,b]=segments[Math.min(1,Math.floor(local))];
     const duration=Math.hypot(a-x,b-z)/speed,age=(local%1)*beat-duration;
     const f=Math.min(1,1+age/duration);
     return {x:x+(a-x)*f,z:z+(b-z)*f,age,work:age>=0 && (a!==1 || b===-3)};
@@ -1107,7 +1110,7 @@ function welcomeCombat(scene,heightAt){
     function attack(player,t,dt,now){
         preview.player=player;
         const c=player.character;
-        const strike=1.5;
+        const strike=.75;
         player.aimYaw=player.mesh.rotation.y;
         if(!c.cannon && !c.staff){
             if(t>=strike && t-dt<strike){
@@ -1117,7 +1120,7 @@ function welcomeCombat(scene,heightAt){
             }
             return;
         }
-        if(t>=.64 && t<strike) player.charge={ranged:true,end:now+120};
+        if(t<strike) player.charge={ranged:true,end:now+120};
         if(t>=strike && t-dt<strike){
             player.charge=null;
             player.rangedAt=now;
